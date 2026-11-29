@@ -1,0 +1,93 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from events import TOPICS, check_event, from_bytes, make_event, to_bytes
+
+
+def order_event(**changes):
+    event = make_event("order_created", 123, {"order_id": 123, "total_cents": 4990})
+    event.update(changes)
+    return event
+
+
+def test_valid_event_has_no_error():
+    event = order_event()
+
+    assert check_event(event) == []
+    assert event["event_time"].endswith("Z")
+    assert event["aggregate_id"] == "123"
+
+
+def test_each_event_gets_its_own_id():
+    assert order_event()["event_id"] != order_event()["event_id"]
+
+
+def test_event_time_is_converted_to_utc():
+    paris = timezone(timedelta(hours=1))
+    event = make_event("order_created", 1, {}, event_time=datetime(2026, 11, 29, 13, 0, tzinfo=paris))
+
+    assert event["event_time"] == "2026-11-29T12:00:00.000Z"
+
+
+def test_missing_event_id_is_rejected():
+    event = order_event()
+    del event["event_id"]
+
+    assert check_event(event) == ["champ manquant : event_id"]
+
+
+@pytest.mark.parametrize(
+    "changes, error",
+    [
+        ({"event_id": "abc"}, "event_id n'est pas un UUID"),
+        ({"event_id": "0D6F0C3A-8F4E-4C6B-9C1E-1F2A3B4C5D6E"}, "event_id n'est pas un UUID"),
+        ({"event_id": None}, "event_id n'est pas un UUID"),
+        ({"event_type": "order_deleted"}, "event_type inconnu : order_deleted"),
+        ({"schema_version": 2}, "schema_version différent de 1"),
+        ({"schema_version": True}, "schema_version différent de 1"),
+        ({"event_time": "2026-11-29T12:00:00"}, "event_time n'est pas un horodatage UTC"),
+        ({"event_time": "2026-11-29T13:00:00+01:00"}, "event_time n'est pas un horodatage UTC"),
+        ({"event_time": "hier"}, "event_time n'est pas un horodatage UTC"),
+        ({"aggregate_id": ""}, "aggregate_id vide ou non textuel"),
+        ({"aggregate_id": 123}, "aggregate_id vide ou non textuel"),
+        ({"correlation_id": "commande-123"}, "correlation_id n'est pas un UUID"),
+        ({"payload": []}, "payload n'est pas un objet"),
+    ],
+)
+def test_invalid_envelope_is_rejected(changes, error):
+    assert check_event(order_event(**changes)) == [error]
+
+
+@pytest.mark.parametrize("amount", [49.90, -1, True, "4990", None])
+def test_cents_must_be_positive_int(amount):
+    event = order_event(payload={"order_id": 123, "total_cents": amount})
+
+    assert check_event(event) == ["total_cents doit être un entier positif en centimes"]
+
+
+def test_errors_are_all_reported():
+    event = order_event(event_id="abc", event_type="order_deleted", payload={"total_cents": -5})
+
+    assert len(check_event(event)) == 3
+
+
+def test_non_object_is_rejected():
+    assert check_event(["order_created"]) == ["l'événement n'est pas un objet JSON"]
+
+
+def test_bytes_round_trip():
+    event = order_event(payload={"order_id": 123, "total_cents": 4990, "city": "Évry"})
+
+    assert from_bytes(to_bytes(event)) == event
+
+
+def test_every_topic_exists_in_compose():
+    assert set(TOPICS.values()) == {
+        "orders.events",
+        "payments.events",
+        "inventory.events",
+        "logistics.events",
+        "catalog.events",
+        "web.events",
+    }
