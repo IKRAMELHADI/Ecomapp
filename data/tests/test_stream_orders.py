@@ -1,0 +1,112 @@
+import os
+from datetime import datetime, timezone
+
+import pytest
+from delta.tables import DeltaTable
+
+from events import make_event, to_bytes
+from spark import spark_session
+from stream_orders import create_table, merge_batch, orders_per_minute, parse_orders
+
+
+@pytest.fixture(scope="module")
+def spark():
+    session = spark_session("tests")
+    session.sparkContext.setLogLevel("ERROR")
+    yield session
+    session.stop()
+
+
+def order(order_id, total_cents, hour, minute, second=0):
+    moment = datetime(2026, 11, 30, hour, minute, second, tzinfo=timezone.utc)
+    return make_event("order_created", order_id, {"order_id": order_id, "total_cents": total_cents}, event_time=moment)
+
+
+def raw(spark, events):
+    return spark.createDataFrame([(to_bytes(e) if isinstance(e, dict) else e,) for e in events], "value binary")
+
+
+def test_parse_keeps_valid_orders_only(spark):
+    good = order(1, 4990, 12, 0, 30)
+    payment = make_event("payment_failed", 1, {"order_id": 1, "amount_cents": 4990})
+    decimal_total = order(2, 4990, 12, 0)
+    decimal_total["payload"]["total_cents"] = 49.9
+
+    rows = parse_orders(raw(spark, [good, payment, decimal_total, b"pas du json"])).collect()
+
+    assert [(r.event_id, r.total_cents) for r in rows] == [(good["event_id"], 4990)]
+    assert rows[0].event_ts == datetime(2026, 11, 30, 12, 0, 30)
+
+
+def run_stream(spark, tmp_path, batches):
+    source, table = tmp_path / "source", str(tmp_path / "table")
+    source.mkdir()
+    for n, events in enumerate(batches):
+        path = source / f"{n}.json"
+        path.write_bytes(b"\n".join(to_bytes(e) for e in events))
+        # Le source fichier lit par date de modification : on fixe l'ordre des micro-lots.
+        os.utime(path, (1_800_000_000 + n, 1_800_000_000 + n))
+    create_table(spark, table)
+
+    query = (
+        orders_per_minute(parse_orders(spark.readStream.option("maxFilesPerTrigger", 1).text(str(source))))
+        .writeStream.outputMode("update")
+        .foreachBatch(lambda df, batch_id: merge_batch(spark, table, df, batch_id))
+        .option("checkpointLocation", str(tmp_path / "checkpoint"))
+        .trigger(availableNow=True)
+        .start()
+    )
+    query.awaitTermination()
+
+    rows = spark.read.format("delta").load(table).orderBy("window_start").collect()
+    dropped = sum(s["numRowsDroppedByWatermark"] for p in query.recentProgress for s in p["stateOperators"])
+    return [(r.window_start.minute, r.orders, r.revenue_cents) for r in rows], dropped
+
+
+def test_orders_per_minute_dedups_and_windows(spark, tmp_path):
+    first = order(1, 1000, 12, 0, 10)
+    batch = [first, first, order(2, 2500, 12, 0, 50), order(3, 990, 12, 1, 5)]
+
+    rows, dropped = run_stream(spark, tmp_path, [batch])
+
+    assert rows == [(0, 2, 3500), (1, 1, 990)]
+    assert dropped == 0
+
+
+def window_row(spark, minute, orders, revenue):
+    start = datetime(2026, 11, 30, 12, minute)
+    end = datetime(2026, 11, 30, 12, minute + 1)
+    return spark.createDataFrame(
+        [(start, end, orders, revenue)], "window_start timestamp, window_end timestamp, orders long, revenue_cents long"
+    )
+
+
+def test_replayed_batch_is_ignored(spark, tmp_path):
+    path = str(tmp_path / "orders_per_minute")
+    create_table(spark, path)
+
+    merge_batch(spark, path, window_row(spark, 0, 2, 3500), 0)
+    merge_batch(spark, path, window_row(spark, 0, 99, 99000), 0)
+    merge_batch(spark, path, window_row(spark, 0, 3, 4490).union(window_row(spark, 1, 1, 990)), 1)
+    merge_batch(spark, path, window_row(spark, 0, 0, 0).limit(0), 2)
+
+    rows = spark.read.format("delta").load(path).orderBy("window_start").collect()
+    merges = DeltaTable.forPath(spark, path).history().where("operation = 'MERGE'").count()
+    assert [(r.window_start.minute, r.orders, r.revenue_cents) for r in rows] == [(0, 3, 4490), (1, 1, 990)]
+    assert merges == 2
+
+
+def test_stream_drops_late_and_duplicate_events(spark, tmp_path):
+    on_time = order(1, 1000, 12, 30)
+    # Avec deux opérateurs à état (dédup puis agrégat), le filtre des retards utilise le watermark du lot précédent :
+    # le watermark 12:20 issu du lot 0 n'écarte les retardataires qu'à partir du lot 2.
+    batches = [
+        [on_time],
+        [order(3, 700, 12, 30, 20)],
+        [order(2, 500, 12, 5), on_time],
+    ]
+
+    rows, dropped = run_stream(spark, tmp_path, batches)
+
+    assert rows == [(30, 2, 1700)]
+    assert dropped == 1
