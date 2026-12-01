@@ -9,8 +9,8 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Tâche | État | Commentaire |
 |---|---|---|
 | Kafka et Spark | bien avancé | Fenêtres, watermark, déduplication et reprise sur checkpoint fonctionnent sur `orders.events` (preuve T09). Il manque encore un vrai cas d'usage avec des alertes. |
-| Lakehouse et indicateurs | en cours | MinIO et les buckets par zone sont en place. Tous les événements Kafka arrivent en raw, sont contrôlés et dédupliqués en staging, et les invalides vont en quarantaine avec leurs motifs. La zone consumption reçoit l'agrégat. Il reste curated, le batch Olist, le rapport de qualité et l'API Dashboard. |
-| Chargement Olist avec Ameni | commencé | Les 9 CSV sont déposés en zone raw avec leur manifeste (empreintes vérifiées). Il reste le staging (B2) et le bilan des lignes chargées et rejetées (B3). Ameni doit valider les règles métier. |
+| Lakehouse et indicateurs | en cours | MinIO et les buckets par zone sont en place. Tous les événements Kafka arrivent en raw, sont contrôlés et dédupliqués en staging, et les invalides vont en quarantaine avec leurs motifs. La zone consumption reçoit l'agrégat. Olist est en raw et en staging. Il reste curated, le rapport de qualité et l'API Dashboard. |
+| Chargement Olist avec Ameni | bien avancé | Les 9 CSV sont en zone raw avec leur manifeste, puis en staging : typés, en UTC, en centavos, avec les clients pseudonymisés, la quarantaine et les anomalies signalées. Il reste le bilan des lignes chargées et rejetées (B3). Ameni doit valider les règles métier. |
 | Analyse multisource | à faire | Je peux commencer sur Olist, mais il faut d'abord fixer le format de `product_id`. |
 | Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
 | Mesures du streaming | en partie | J'ai le débit, la durée des lots, le lag et le temps de reprise. Il manque le délai entre l'événement et le KPI, et une comparaison avant/après une optimisation. |
@@ -22,7 +22,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Feature store et recommandation | plus tard | Prévu après le premier parcours complet. |
 | ADR-003 et ADR-005 | à faire | La matière est dans la partie « À expliquer dans les ADR ». |
 
-Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à faire. T13 (qualité en staging) est en partie fait : la quarantaine marche pour les événements, il reste les données Olist et la pseudonymisation. T14 (tout démarrer avec le compose) est en partie fait : Kafka, MinIO et le job Spark démarrent déjà avec le compose racine.
+Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à faire. T13 (qualité en staging) est fait : quarantaine des événements et d'Olist, identifiants clients pseudonymisés. Il restera à le rejouer devant le jury avec le rapport de qualité. T14 (tout démarrer avec le compose) est en partie fait : Kafka, MinIO et le job Spark démarrent déjà avec le compose racine.
 
 ## Ce qui a été décidé
 
@@ -74,6 +74,14 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 24. **Les jobs batch sont des services du compose rangés dans un profil `batch`** (01/12). Ils ne démarrent pas avec la plateforme et se lancent avec `docker compose run --rm load-olist`. Les CSV sont montés en lecture seule, puisqu'ils sont exclus de l'image.
 
+25. **En staging Olist, deux niveaux de qualité** (01/12). Une ligne inutilisable part en quarantaine avec ses motifs : clé absente ou mal formée, valeur illisible, montant négatif, note hors de 1 à 5, référence inconnue, même clé avec deux contenus différents, point hors du Brésil. Une ligne suspecte mais réelle est gardée avec ses motifs dans une colonne `anomalies`. Par exemple, une commande dont les dates se contredisent a bien existé : c'est la date source qui est fausse. Les copies exactes sont écartées et comptées, sans passer en quarantaine.
+
+26. **Une table Olist par fichier, réécrite à chaque lancement** (01/12). La source est un instantané complet, donc le plus simple est de tout réécrire. Delta garde les versions précédentes, ce qui servira pour le time travel. Les tables sont traitées dans l'ordre des références : une ligne qui pointe vers une ligne rejetée est rejetée aussi.
+
+27. **Les identifiants et les valeurs d'Olist sont conservés** (01/12). Les identifiants hexadécimaux, les statuts d'origine et la devise BRL restent tels quels. Seuls les noms de colonnes convertis changent (`price_cents`, `order_purchase_ts`), ainsi que la faute « lenght » de la source. Chaque ligne garde son origine : `ingestion_ts`, `source_file` et `staged_at`. La correspondance avec les statuts AquaSave viendra en zone curated.
+
+28. **Les commentaires d'avis et la géolocalisation passent en staging** (01/12). Les commentaires pourraient servir pour un bonus IA. La géolocalisation passe par le même parcours que les autres fichiers, sans ses 261 831 copies exactes.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -83,6 +91,7 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 - **Cas temps réel pour la démo** : rupture de stock, pic de fraude ou panier abandonné.
 - **Pattern Outbox** : est-ce qu'on le fait ou pas ?
 - **Fusion des branches d'Ameni**, et résolution du conflit sur `.gitignore` et `docker-compose.yml`.
+- **Règles de qualité Olist, à valider par Ameni** : ce qui part en quarantaine et ce qui est seulement signalé (décision 25). En particulier, les 203 commandes aux dates incohérentes et les 3 paiements `not_defined` sont gardés et signalés. Le contrôle entre articles et paiements de son script `check_amounts.py` sera repris dans le bilan B3.
 - **`.env.example`** : il contient la valeur `renova` comme mot de passe. Il faut vérifier que ce n'est pas un vrai mot de passe, et choisir entre `market` et `aquasave` pour le nom de la base.
 
 ## À expliquer dans les ADR et le dossier
@@ -97,7 +106,11 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - le chiffre d'affaires est compté dès la création de la commande ;
 - le décalage d'un lot sur le filtre des retards, à expliquer à l'oral ;
 - les tests tournent dans l'image Docker, sans testcontainers, et il n'y a pas encore de CI ;
-- l'image Spark est lourde (2,5 Go).
+- l'image Spark est lourde (2,5 Go) ;
+- Olist n'a pas d'e-mail : c'est `customer_unique_id` qui est pseudonymisé. Le code postal et la ville restent en clair, car ils servent aux analyses ;
+- les commentaires d'avis sont gardés alors qu'ils peuvent contenir un nom ou un numéro de téléphone ;
+- 39 horodatages Olist tombent dans l'heure qui se répète au retour à l'heure normale : leur conversion en UTC peut être fausse d'une heure ;
+- changer `PSEUDO_KEY` change tous les `customer_key`, il faut alors relancer tout le staging Olist.
 
 ## Preuves disponibles
 
@@ -111,13 +124,14 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Qualité et quarantaine des événements** (C2.3) : sur 9 466 messages en raw, 8 500 en staging, 46 en quarantaine avec leurs motifs et 920 doublons écartés, avec un bilan exact.
 - **Rejets cohérents entre KPI et quarantaine** (C2.3) : 72 rejets comptés par le job des KPI, et 72 messages de `orders.events` en quarantaine.
 - **Provenance et intégrité d'Olist en zone raw** (C1.3, C2.3) : 9 fichiers déposés avec leur manifeste, et 9 empreintes sur 9 identiques entre MinIO, le manifeste et les originaux. Pour le rejouer : `docker compose run --rm load-olist`.
+- **Olist en staging** (C2.3, T13) : 1 550 922 enregistrements lus, 1 289 064 chargés, 27 en quarantaine, 261 831 copies exactes écartées et 842 lignes signalées, avec un bilan exact pour chaque table. Les totaux en centavos sont identiques au centavo près aux CSV, et aucun identifiant client en clair ne reste en staging. Le job tourne en une minute environ. Pour le rejouer : `docker compose run --rm stage-olist`.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 53 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+Les 67 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
-3. Lot 2 : staging d'Olist avec contrôles qualité, conversion en UTC et pseudonymisation (B2), puis bilan des lignes chargées et rejetées (B3).
+3. Lot 2 : bilan des lignes Olist chargées et rejetées (B3), avec le rapport de qualité, puis envoi des règles à Ameni pour validation.
 4. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.

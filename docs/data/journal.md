@@ -72,6 +72,50 @@ Contrôles :
 - Avec une copie modifiée d'un fichier, seul celui-ci part dans un nouveau dossier, avec son propre manifeste, et le premier dépôt reste intact. J'ai supprimé ce dépôt de test ensuite, pour ne pas laisser de fausses données en zone raw.
 
 Le premier dépôt prend environ 30 secondes, conteneur compris.
+
+### Lot 2, étape B2 : Olist en staging
+
+Avant d'écrire les règles, j'ai relu les scripts de contrôle d'Ameni et j'ai profilé les 9 fichiers. Il n'y a presque aucun champ vide et aucune clé étrangère orpheline. Les vrais défauts sont ailleurs : des dates qui se contredisent, des paiements à zéro, des copies exactes dans la géolocalisation, et un `review_id` qui n'est pas unique (un même avis peut porter sur plusieurs commandes).
+
+Le job `data/stage_olist.py` lit la dernière version de chaque fichier en zone raw et écrit une table Delta par fichier sous `staging/olist/`. Il se lance avec `docker compose run --rm stage-olist`, après `load-olist`. Ce qu'il fait :
+
+- Toutes les colonnes sont lues en texte, puis typées une par une. Une valeur illisible part ainsi en quarantaine avec son motif au lieu de devenir un `null` silencieux.
+- Les montants passent en centavos entiers, via un décimal : `0.29 * 100` en flottant donne `28.999…`. La devise BRL est écrite à côté.
+- Les dates passent de l'heure de São Paulo à l'UTC, heure d'été comprise. La date de livraison prévue et la date de création des avis sont toujours à minuit : je les garde comme de vraies dates, sans heure.
+- `customer_unique_id` est remplacé par un HMAC-SHA256 calculé avec `PSEUDO_KEY`. Le calcul se fait avant le tri, pour que la quarantaine ne contienne pas non plus l'identifiant en clair.
+- Une ligne inutilisable part en quarantaine. C'est le cas d'une clé absente ou mal formée, d'une valeur illisible, d'un montant négatif, d'une note hors de 1 à 5, d'une référence inconnue, d'une même clé avec deux contenus différents ou d'un point hors du Brésil.
+- Une ligne suspecte mais réelle est gardée, avec ses motifs dans une colonne `anomalies`. C'est le cas d'une chronologie incohérente, d'un paiement à zéro, d'une catégorie absente, etc.
+- Les copies exactes sont écartées et comptées.
+
+Une table n'est contrôlée qu'après celles qu'elle référence. Par exemple, un article dont la commande est en quarantaine y part aussi, pour que les jointures restent justes plus loin.
+
+Le profilage m'a évité une erreur. Avec ma première limite est du Brésil (-34,7), j'aurais mis en quarantaine 11 vrais points de Fernando de Noronha. J'ai élargi le rectangle aux îles.
+
+Résultat sur les vrais fichiers, en une minute environ :
+
+| Table | Lues | Chargées | Quarantaine | Copies écartées | Signalées |
+|---|---|---|---|---|---|
+| commandes | 99 441 | 99 441 | 0 | 0 | 203 |
+| lignes de commande | 112 650 | 112 650 | 0 | 0 | 0 |
+| paiements | 103 886 | 103 886 | 0 | 0 | 11 |
+| avis | 99 224 | 99 224 | 0 | 0 | 0 |
+| clients | 99 441 | 99 441 | 0 | 0 | 0 |
+| produits | 32 951 | 32 951 | 0 | 0 | 628 |
+| vendeurs | 3 095 | 3 095 | 0 | 0 | 0 |
+| catégories | 71 | 71 | 0 | 0 | 0 |
+| géolocalisation | 1 000 163 | 738 305 | 27 | 261 831 | 0 |
+
+Les 203 commandes signalées se répartissent ainsi : 166 remises au transporteur avant l'achat, 23 livrées avant la remise au transporteur, 8 livrées sans date de livraison et 6 annulées avec une date de livraison. Ce sont exactement les chiffres du profilage.
+
+Contrôles :
+
+- Pour chaque table, le nombre d'enregistrements lus est comparé à celui du manifeste ; le job s'arrête en cas d'écart.
+- Les totaux en centavos des articles, des frais de port et des paiements sont identiques au centavo près à la somme calculée directement sur les CSV.
+- 96 096 `customer_key` distincts, autant que d'identifiants clients d'origine. Aucun identifiant en clair ne se retrouve en staging.
+- Une relance redonne les mêmes chiffres et crée simplement une deuxième version de chaque table, toujours lisible.
+
+Deux surprises avec Spark. Il enlève lui-même la marque BOM du fichier des catégories : la ligne que j'avais écrite pour ça ne servait à rien, je l'ai retirée. Il remplace aussi `\r\n` par `\n` dans les commentaires. C'est sans conséquence, et le fichier exact reste en zone raw.
+
 ## Lundi 30 novembre
 
 ### Le producteur de test (`d1bb962`)

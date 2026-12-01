@@ -20,6 +20,8 @@ def spark_session(app):
         .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
         .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
         .config("spark.sql.session.timeZone", "UTC")
+        # Une date illisible donne null (puis un motif de rejet) au lieu d'une exception de compatibilité Spark 2.
+        .config("spark.sql.legacy.timeParserPolicy", "CORRECTED")
         # Une partition d'état par partition Kafka au lieu de 200 ; ne peut plus changer une fois le checkpoint créé.
         .config("spark.sql.shuffle.partitions", "3")
         .config("spark.hadoop.fs.s3a.endpoint", os.environ.get("MINIO_ENDPOINT", "http://minio:9000"))

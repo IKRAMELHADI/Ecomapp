@@ -58,17 +58,19 @@ def minio_client():
     )
 
 
-def known_checksums(client):
-    sums = set()
+def manifests(client):
     for obj in client.list_objects(BUCKET, prefix=f"{PREFIX}/", recursive=True):
         if obj.object_name.endswith("/_manifest.json"):
             response = client.get_object(BUCKET, obj.object_name)
             try:
-                sums |= {f["sha256"] for f in json.loads(response.read())["fichiers"]}
+                yield obj.object_name.rsplit("/", 1)[0], json.loads(response.read())
             finally:
                 response.close()
                 response.release_conn()
-    return sums
+
+
+def known_checksums(client):
+    return {f["sha256"] for _, manifest in manifests(client) for f in manifest["fichiers"]}
 
 
 def main():
