@@ -51,7 +51,7 @@ def run_stream(spark, tmp_path, batches):
     source.mkdir()
     for n, events in enumerate(batches):
         path = source / f"{n}.json"
-        path.write_bytes(b"\n".join(to_bytes(e) for e in events))
+        path.write_bytes(b"\n".join(e if isinstance(e, bytes) else to_bytes(e) for e in events))
         # Le source fichier lit par date de modification : on fixe l'ordre des micro-lots.
         os.utime(path, (1_800_000_000 + n, 1_800_000_000 + n))
     create_table(spark, table)
@@ -68,17 +68,34 @@ def run_stream(spark, tmp_path, batches):
 
     rows = spark.read.format("delta").load(table).orderBy("window_start").collect()
     dropped = sum(s["numRowsDroppedByWatermark"] for p in query.recentProgress for s in p["stateOperators"])
-    return [(r.window_start.minute, r.orders, r.revenue_cents) for r in rows], dropped
+    quality = [p.get("observedMetrics", {}).get("qualite", {}) for p in query.recentProgress]
+    counts = {key: sum(q.get(key, 0) for q in quality) for key in ("lus", "rejetes")}
+    return [(r.window_start.minute, r.orders, r.revenue_cents) for r in rows], dropped, counts
 
 
 def test_orders_per_minute_dedups_and_windows(spark, tmp_path):
     first = order(1, 1000, 12, 0, 10)
     batch = [first, first, order(2, 2500, 12, 0, 50), order(3, 990, 12, 1, 5)]
 
-    rows, dropped = run_stream(spark, tmp_path, [batch])
+    rows, dropped, counts = run_stream(spark, tmp_path, [batch])
 
     assert rows == [(0, 2, 3500), (1, 1, 990)]
     assert dropped == 0
+    assert counts == {"lus": 4, "rejetes": 0}
+
+
+def test_rejected_events_are_counted_not_aggregated(spark, tmp_path):
+    good = order(1, 1000, 12, 0, 10)
+    non_canonical = order(2, 500, 12, 0, 20)
+    non_canonical["event_id"] = non_canonical["event_id"].upper()
+    payment = make_event("payment_failed", 1, {"order_id": 1, "amount_cents": 1000})
+    batch = [good, b"pas du json", order(3, 49.9, 12, 0, 30), non_canonical, payment]
+
+    rows, _, counts = run_stream(spark, tmp_path, [batch])
+
+    # Le paiement est valide mais n'est pas une commande : ni compté dans le KPI, ni rejeté.
+    assert rows == [(0, 1, 1000)]
+    assert counts == {"lus": 5, "rejetes": 3}
 
 
 def window_row(spark, minute, orders, revenue):
@@ -114,7 +131,7 @@ def test_stream_drops_late_and_duplicate_events(spark, tmp_path):
         [order(2, 500, 12, 5), on_time],
     ]
 
-    rows, dropped = run_stream(spark, tmp_path, batches)
+    rows, dropped, _ = run_stream(spark, tmp_path, batches)
 
     assert rows == [(30, 2, 1700)]
     assert dropped == 1

@@ -48,6 +48,14 @@ Deux choses apprises en route :
 - Le journal de progression plantait pour ce job : quand la source est une table Delta, Spark donne une position qui n'est pas du JSON valide. Le job tournait, mais n'affichait plus ses mesures. C'est corrigé et couvert par un test.
 
 J'ai aussi mesuré le coût du contrôle en Python : un lot de 55 955 messages passe en 2,9 secondes, soit environ 19 000 messages par seconde, écritures comprises. C'est très largement suffisant pour notre flux.
+
+### Lot 2, étape A3 : le job des KPI compte ses rejets
+
+Jusqu'ici, le job des KPI écartait les messages invalides sans le dire. Maintenant, il applique exactement la même règle que la quarantaine. J'ai déplacé `event_errors` dans `events.py`, à côté de `check_event`, pour que les deux jobs utilisent la même fonction. Les compteurs passent par `observe` de Spark : pas de requête en plus, et chaque ligne de progression affiche `lus=` et `rejetes=`.
+
+Effet de bord voulu : le KPI est un peu plus strict qu'avant. Un `event_id` écrit en majuscules, par exemple, était compté avant et ne l'est plus, comme en staging.
+
+Contrôle sur toute la chaîne (KPI, raw et staging démarrés ensemble) : j'ai envoyé 300 commandes et 28 messages cassés. Le job des KPI a compté 44 rejets dans l'historique, puis 5 et 23 dans les nouveaux lots, soit 72. La quarantaine contient aussi 72 messages venant de `orders.events`. Les deux côtés sont d'accord.
 ## Lundi 30 novembre
 
 ### Le producteur de test (`d1bb962`)

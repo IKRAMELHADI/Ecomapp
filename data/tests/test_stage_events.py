@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 import pytest
 from delta.tables import DeltaTable
 
-from events import make_event, to_bytes
+from events import event_errors, make_event, to_bytes
 from ingest_raw import to_raw
 from spark import spark_session
-from stage_events import create_tables, event_errors, stage_stream, write_batch
+from stage_events import create_tables, stage_stream, write_batch
 
 KAFKA_SCHEMA = "topic string, partition int, offset long, timestamp timestamp, key binary, value binary"
 
@@ -39,6 +39,7 @@ def tables(spark, tmp_path):
 def test_event_errors():
     assert event_errors(to_bytes(order(1))) == []
     assert event_errors(bytearray(to_bytes(order(1)))) == []
+    assert event_errors(to_bytes(order(1)).decode("utf-8")) == []
     assert event_errors(None) == ["message vide"]
     assert event_errors(b"\xff\xfe") == ["message non UTF-8"]
     assert event_errors(b'{"event_type": ') == ["JSON illisible"]

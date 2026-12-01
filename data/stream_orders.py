@@ -2,8 +2,9 @@ import os
 
 from delta.tables import DeltaTable
 from pyspark.sql import functions as F
-from pyspark.sql.types import IntegerType, LongType, StringType, StructField, StructType, TimestampType
+from pyspark.sql.types import ArrayType, IntegerType, LongType, StringType, StructField, StructType, TimestampType
 
+from events import event_errors
 from spark import ProgressLog, spark_session
 
 TABLE = os.environ.get("ORDERS_PER_MINUTE_TABLE", "s3a://consumption/orders_per_minute")
@@ -35,6 +36,8 @@ ORDER_SCHEMA = StructType(
     ]
 )
 
+errors_udf = F.udf(event_errors, ArrayType(StringType()))
+
 TABLE_SCHEMA = StructType(
     [
         StructField("window_start", TimestampType()),
@@ -47,12 +50,18 @@ TABLE_SCHEMA = StructType(
 
 
 def parse_orders(raw_df):
-    events = raw_df.select(F.from_json(F.col("value").cast("string"), ORDER_SCHEMA).alias("e")).select("e.*")
-    return events.where(
-        (F.col("event_type") == "order_created")
-        & F.col("event_id").isNotNull()
-        & F.col("payload.total_cents").isNotNull()
-    ).select(
+    events = (
+        raw_df.withColumn("errors", errors_udf("value"))
+        .select(F.from_json(F.col("value").cast("string"), ORDER_SCHEMA).alias("e"), "errors")
+        .select("e.*", "errors")
+        # Même règle que la quarantaine du staging : le KPI et la quarantaine comptent les mêmes rejets.
+        .observe(
+            "qualite",
+            F.count(F.lit(1)).alias("lus"),
+            F.count(F.when(F.size("errors") > 0, True)).alias("rejetes"),
+        )
+    )
+    return events.where((F.size("errors") == 0) & (F.col("event_type") == "order_created")).select(
         "event_id",
         F.to_timestamp("event_time").alias("event_ts"),
         F.col("payload.total_cents").alias("total_cents"),

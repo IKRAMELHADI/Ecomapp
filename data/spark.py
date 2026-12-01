@@ -55,11 +55,15 @@ class ProgressLog(StreamingQueryListener):
         # Sans maxOffsetsPerTrigger, Spark lit tout ce qui est disponible : ce lag reste nul et le vrai lag
         # se mesure de l'extérieur (offsets Kafka moins offsets= ci-dessous).
         lag = max(offset_total(source.latestOffset) - offsets, 0)
+        # Compteurs déclarés par les jobs avec DataFrame.observe (ex. lus et rejetés).
+        observed = "".join(
+            f" {key}={value}" for row in p.observedMetrics.values() for key, value in row.asDict().items()
+        )
         print(
             f"batch={p.batchId} input_rows={p.numInputRows} "
             f"input_rate={p.inputRowsPerSecond:.1f}/s processed_rate={p.processedRowsPerSecond:.1f}/s "
             f"duration_ms={p.durationMs.get('triggerExecution', 0)} dropped_late={dropped} "
-            f"offsets={offsets} lag={lag}",
+            f"offsets={offsets} lag={lag}{observed}",
             flush=True,
         )
 

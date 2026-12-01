@@ -90,6 +90,21 @@ def check_event(event):
     return errors
 
 
+def event_errors(raw):
+    # Version de check_event pour un message Kafka brut, qui peut ne même pas être lisible.
+    if raw is None:
+        return ["message vide"]
+    try:
+        text = raw if isinstance(raw, str) else bytes(raw).decode("utf-8")
+    except UnicodeDecodeError:
+        return ["message non UTF-8"]
+    try:
+        event = json.loads(text)
+    except ValueError:
+        return ["JSON illisible"]
+    return check_event(event)
+
+
 def to_bytes(event):
     return json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 

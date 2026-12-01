@@ -1,4 +1,3 @@
-import json
 import os
 import time
 
@@ -15,7 +14,7 @@ from pyspark.sql.types import (
     TimestampType,
 )
 
-from events import check_event
+from events import event_errors
 from spark import ProgressLog, spark_session
 
 RAW_TABLE = os.environ.get("RAW_EVENTS_TABLE", "s3a://raw/kafka_events")
@@ -67,21 +66,6 @@ QUARANTINE_SCHEMA = StructType(
         StructField("quarantined_at", TimestampType()),
     ]
 )
-
-
-def event_errors(value):
-    # Mêmes règles que le producteur (check_event), plus les cas où le message n'est même pas lisible.
-    if value is None:
-        return ["message vide"]
-    try:
-        text = bytes(value).decode("utf-8")
-    except UnicodeDecodeError:
-        return ["message non UTF-8"]
-    try:
-        event = json.loads(text)
-    except ValueError:
-        return ["JSON illisible"]
-    return check_event(event)
 
 
 errors_udf = F.udf(event_errors, ArrayType(StringType()))

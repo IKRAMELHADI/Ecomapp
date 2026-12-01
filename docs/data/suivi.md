@@ -66,6 +66,8 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 20. **Le contrôle en staging réutilise `check_event` dans une fonction Python** (01/12). Les règles n'existent qu'à un seul endroit, partagé avec le producteur. C'est plus lent qu'avec des expressions Spark natives, mais j'ai mesuré environ 19 000 messages par seconde, alors que notre flux en fait 25 à 50.
 
+21. **Le job des KPI applique la même règle de validité que la quarantaine** (01/12). Il compte ses rejets avec `observe`, sans requête supplémentaire. Le KPI et la quarantaine donnent donc les mêmes chiffres, ce qui se vérifie et s'explique facilement à l'oral.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -87,7 +89,6 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 ne protège pas deux écritures en même temps ;
 - le format des événements et `product_id` sont provisoires ;
 - le chiffre d'affaires est compté dès la création de la commande ;
-- le job des KPI ignore encore les événements invalides sans les compter (ils sont en quarantaine côté staging, et le comptage arrive en A3) ;
 - le décalage d'un lot sur le filtre des retards, à expliquer à l'oral ;
 - les tests tournent dans l'image Docker, sans testcontainers, et il n'y a pas encore de CI ;
 - l'image Spark est lourde (2,5 Go).
@@ -102,13 +103,14 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Ingestion brute complète** (C1.3, C2.2) : 8 321 messages dans Kafka et dans `raw/kafka_events`, aucun manquant, en trop ou en double, malgré un arrêt brutal du job.
 
 - **Qualité et quarantaine des événements** (C2.3) : sur 9 466 messages en raw, 8 500 en staging, 46 en quarantaine avec leurs motifs et 920 doublons écartés, avec un bilan exact.
+- **Rejets cohérents entre KPI et quarantaine** (C2.3) : 72 rejets comptés par le job des KPI, et 72 messages de `orders.events` en quarantaine.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 49 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+Les 50 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
-3. Lot 2 : compter les rejets dans le job des KPI (A3), puis charger Olist en batch (raw, staging, contrôles qualité, bilan des rejets).
+3. Lot 2 : charger Olist en batch (raw avec manifeste, staging avec contrôles qualité et pseudonymisation, bilan des rejets).
 4. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
