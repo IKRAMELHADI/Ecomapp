@@ -6,7 +6,7 @@ from delta.tables import DeltaTable
 
 from events import make_event, to_bytes
 from spark import spark_session
-from stream_orders import create_table, merge_batch, orders_per_minute, parse_orders
+from stream_orders import create_table, merge_batch, offset_total, orders_per_minute, parse_orders
 
 
 @pytest.fixture(scope="module")
@@ -24,6 +24,11 @@ def order(order_id, total_cents, hour, minute, second=0):
 
 def raw(spark, events):
     return spark.createDataFrame([(to_bytes(e) if isinstance(e, dict) else e,) for e in events], "value binary")
+
+
+def test_offset_total_sums_partitions():
+    assert offset_total('{"orders.events":{"0":120,"1":95,"2":0}}') == 215
+    assert offset_total(None) == 0
 
 
 def test_parse_keeps_valid_orders_only(spark):
