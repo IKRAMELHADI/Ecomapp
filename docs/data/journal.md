@@ -150,6 +150,30 @@ Résultat sur les vraies données : 63 contrôles OK, aucune alerte, en 40 secon
 
 Le rapport m'a fait trouver un défaut dans B2. Il comptait 58 256 commentaires vides, alors que le profilage en trouvait 58 274. Les 18 qui manquaient ne contenaient que des retours à la ligne, et `trim` de Spark n'enlève que les espaces. La lecture CSV considère maintenant comme vide toute valeur faite uniquement de blancs. Après correction, on retrouve 58 274.
 
+### Lot 3, étape C1 : la zone curated d'Olist et le KPI par catégorie
+
+Le lot 2 terminé, j'ai fait valider le plan du lot 3 en trois étapes : C1 pour la zone curated et l'analyse multisource, C2 pour le catalogue de données, C3 pour le time travel et la compaction. Pour C1, trois choix ont été validés : le chiffre d'affaires provisoire se calcule sans les frais de port et sans les commandes annulées ou indisponibles, le KPI est compté par date UTC, et les produits sans catégorie sont rangés sous `unknown`.
+
+Le job `data/curate_olist.py` écrit trois tables dans `curated/olist/` :
+
+- `orders` : une ligne par commande, avec le client pseudonymisé, les totaux, le montant payé, le cas de cohérence des montants et l'indicateur `is_sale` ;
+- `sales` : une ligne par article, avec la date d'achat, le statut et la catégorie. C'est là que les commandes et le catalogue se croisent par `product_id` ;
+- `products` : chaque produit avec sa catégorie traduite.
+
+Il écrit aussi `consumption/olist_sales_daily`, le KPI par date et catégorie. La zone curated ne rejette rien : elle ajoute des indicateurs, puisque les règles métier attendent encore l'avis d'Ameni. La fonction qui classe les écarts de montant est maintenant partagée avec le rapport de qualité, pour que les deux donnent toujours le même résultat.
+
+En écrivant le job, je comparais d'abord le montant payé au seul prix des articles, en oubliant les frais de port. Je l'ai vu en relisant le code, avant le premier lancement, et un test le couvre maintenant.
+
+Résultat, en 42 secondes : 99 441 commandes, 112 650 articles et 32 951 produits, exactement comme en staging. Le KPI a 18 928 lignes, et son chiffre d'affaires (13 494 400,74 BRL) est égal à celui des ventes en curated. On compte 1 242 commandes qui ne sont pas des ventes : 625 annulées, 609 indisponibles, et 8 sans articles.
+
+Pour la preuve, j'ai écrit `data/validation/olist-multisource/validate.py`. Il recalcule le KPI depuis les CSV d'origine, en Python pur, avec sa propre copie des règles : rien du job contrôlé n'est réutilisé. Il compare ensuite le résultat ligne par ligne avec le lake. Résultat : 0 ligne absente, 0 en trop, 0 différente et 0 doublon. Le script vérifie aussi trois commandes connues, qui ressortent à l'identique :
+
+- une commande livrée ;
+- une commande annulée, bien exclue des ventes ;
+- une commande passée à 21 h 42 à São Paulo, qui compte bien pour le lendemain en UTC.
+
+Pour être sûr que la preuve peut échouer, je l'ai relancée avec une règle différente (les commandes annulées comptées comme ventes). Elle a bien échoué, avec 51 lignes absentes et 392 différentes.
+
 ## Lundi 30 novembre
 
 ### Le producteur de test (`d1bb962`)

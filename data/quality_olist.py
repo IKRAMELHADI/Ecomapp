@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pyspark.sql import functions as F
 
+from curate_olist import amount_case
 from spark import spark_session
 from stage_olist import STAGING_ROOT, TABLES
 
@@ -97,17 +98,9 @@ def cross_checks(orders, items, payments, customers):
         .join(items.groupBy("order_id").agg(F.sum(F.col("price_cents") + F.col("freight_cents")).alias("items")), "order_id", "left")
         .join(payments.groupBy("order_id").agg(F.sum("payment_cents").alias("paid")), "order_id", "left")
         .withColumn("gap", F.col("paid") - F.col("items"))
+        .withColumn("cas", amount_case(F.col("items"), F.col("paid")))
+        .persist()
     )
-    # Tolérance d'un centavo, comme dans le contrôle d'Ameni (arrondis de la source).
-    case = (
-        F.when(F.col("items").isNull() & F.col("paid").isNull(), "ni articles ni paiement")
-        .when(F.col("items").isNull(), "sans articles")
-        .when(F.col("paid").isNull(), "sans paiement")
-        .when(F.abs("gap") <= 1, "montants égaux")
-        .when(F.col("gap") > 0, "paiement supérieur aux articles")
-        .otherwise("paiement inférieur aux articles")
-    )
-    per_order = per_order.withColumn("cas", case).persist()
     try:
         amounts = {r.cas: r["count"] for r in per_order.groupBy("cas").count().orderBy("cas").collect()}
         median_gap = (
