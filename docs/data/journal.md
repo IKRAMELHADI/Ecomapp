@@ -116,6 +116,40 @@ Contrôles :
 
 Deux surprises avec Spark. Il enlève lui-même la marque BOM du fichier des catégories : la ligne que j'avais écrite pour ça ne servait à rien, je l'ai retirée. Il remplace aussi `\r\n` par `\n` dans les commentaires. C'est sans conséquence, et le fichier exact reste en zone raw.
 
+### Lot 2, étape B3 : le rapport de qualité d'Olist
+
+Le job de staging enregistre maintenant son bilan dans `staging/olist/_bilan`, avec une ligne par table et par lancement. Toutes les tables d'un même lancement portent le même `staged_at`. Le bilan est écrit en dernier : il n'existe donc que pour un lancement allé jusqu'au bout.
+
+Le nouveau job `data/quality_olist.py` relit ce bilan, les tables de staging et la quarantaine, puis vérifie pour chaque table :
+
+- que le bilan est exact ;
+- que les lignes annoncées sont bien dans les tables ;
+- que la clé est unique ;
+- que les colonnes obligatoires sont remplies ;
+- que le taux de quarantaine reste d'au plus 1 % ;
+- que toutes les tables viennent du même lancement.
+
+Les colonnes obligatoires sont écrites dans le job de qualité lui-même, comme un contrat de la table. Le contrôle ne dépend donc pas des règles qu'il vérifie.
+
+Il reprend aussi les contrôles entre tables des scripts d'Ameni, à titre informatif : montants des articles comparés aux paiements, statuts des commandes sans articles, champs clients absents.
+
+Il écrit ses résultats à deux endroits :
+
+- la table `consumption/olist_quality`, qui garde l'historique d'un lancement à l'autre et pourra être lue par l'API Dashboard ;
+- un `rapport.md` et un `results.json` dans `data/validation/olist-qualite/run-<horodatage>/`, qui ne sont pas versionnés.
+
+Il se lance avec `docker compose run --rm quality-olist` et renvoie un code d'erreur s'il y a une alerte.
+
+Résultat sur les vraies données : 63 contrôles OK, aucune alerte, en 40 secondes. Les contrôles entre tables retrouvent exactement les chiffres du script d'Ameni :
+
+- 98 362 commandes aux montants égaux à un centavo près ;
+- 264 commandes payées plus que leurs articles, et 39 moins ;
+- 775 commandes sans articles, dont 603 `unavailable` et 164 `canceled` ;
+- 1 commande sans paiement ;
+- aucun client avec un champ absent, aucune commande dont le client est inconnu.
+
+Le rapport m'a fait trouver un défaut dans B2. Il comptait 58 256 commentaires vides, alors que le profilage en trouvait 58 274. Les 18 qui manquaient ne contenaient que des retours à la ligne, et `trim` de Spark n'enlève que les espaces. La lecture CSV considère maintenant comme vide toute valeur faite uniquement de blancs. Après correction, on retrouve 58 274.
+
 ## Lundi 30 novembre
 
 ### Le producteur de test (`d1bb962`)

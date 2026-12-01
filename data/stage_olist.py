@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import reduce
 
 from pyspark.sql import Window
@@ -27,6 +27,11 @@ PAYMENT_TYPES = ["credit_card", "boleto", "voucher", "debit_card"]
 # Rectangle englobant le Brésil, îles atlantiques comprises (Fernando de Noronha, Trindade).
 LAT = (-33.8, 5.3)
 LNG = (-74.0, -28.8)
+
+BILAN_SCHEMA = (
+    "run_ts timestamp, table string, ingestion_ts timestamp, source_file string, lus long, copies long, "
+    "chargees long, quarantaine long, signalees long, rejets map<string,long>, anomalies map<string,long>"
+)
 
 
 def ts(c):
@@ -390,7 +395,7 @@ def reason_counts(df, column):
     return {r.reason: r["count"] for r in rows}
 
 
-def stage_table(spark, spec, source, root, parents, secret):
+def stage_table(spark, spec, source, root, parents, secret, staged_at=None):
     path, ingestion_ts, expected = source
     raw = read_csv(spark, path)
     total = raw.count()
@@ -417,7 +422,7 @@ def stage_table(spark, spec, source, root, parents, secret):
     lineage = [
         F.lit(ingestion_ts).alias("ingestion_ts"),
         F.lit(path).alias("source_file"),
-        F.current_timestamp().alias("staged_at"),
+        F.lit(staged_at or datetime.now(timezone.utc).replace(tzinfo=None)).alias("staged_at"),
     ]
     checked = checked.persist()
     try:
@@ -451,10 +456,21 @@ def stage_table(spark, spec, source, root, parents, secret):
     return report, bad
 
 
+def write_bilan(spark, root, run_ts, sources, reports):
+    rows = [
+        (run_ts, name, sources[name][1], sources[name][0], r["lus"], r["copies"], r["chargees"], r["quarantaine"],
+         r["signalees"], r["rejets"], r["anomalies"])
+        for name, r in reports.items()
+    ]
+    spark.createDataFrame(rows, BILAN_SCHEMA).write.format("delta").mode("append").save(f"{root}/_bilan")
+
+
 def stage_all(spark, sources, root, secret):
+    # Même staged_at pour toutes les tables d'un lancement : le rapport de qualité vérifie qu'elles vont ensemble.
+    run_ts = datetime.now(timezone.utc).replace(tzinfo=None)
     parents, reports, quarantine = {}, {}, []
     for spec in TABLES:
-        report, bad = stage_table(spark, spec, sources[spec["name"]], root, parents, secret)
+        report, bad = stage_table(spark, spec, sources[spec["name"]], root, parents, secret, run_ts)
         reports[spec["name"]] = report
         quarantine.append(bad)
         print(
@@ -472,6 +488,8 @@ def stage_all(spark, sources, root, secret):
         .option("overwriteSchema", "true")
         .save(f"{root}/_quarantine")
     )
+    # Écrit en dernier : un bilan n'existe que pour un lancement allé jusqu'au bout.
+    write_bilan(spark, root, run_ts, sources, reports)
     return reports
 
 

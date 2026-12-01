@@ -181,6 +181,23 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       PSEUDO_KEY: ${PSEUDO_KEY}
 
+  # Rapport de qualité après stage-olist : docker compose run --rm quality-olist
+  quality-olist:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "quality_olist.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      QUALITY_OUT: /out
+    volumes:
+      - ./data/validation/olist-qualite:/out
+
   stage-events:
     build: ./data
     image: market-data

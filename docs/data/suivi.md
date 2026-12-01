@@ -10,11 +10,11 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 |---|---|---|
 | Kafka et Spark | bien avancé | Fenêtres, watermark, déduplication et reprise sur checkpoint fonctionnent sur `orders.events` (preuve T09). Il manque encore un vrai cas d'usage avec des alertes. |
 | Lakehouse et indicateurs | en cours | MinIO et les buckets par zone sont en place. Tous les événements Kafka arrivent en raw, sont contrôlés et dédupliqués en staging, et les invalides vont en quarantaine avec leurs motifs. La zone consumption reçoit l'agrégat. Olist est en raw et en staging. Il reste curated, le rapport de qualité et l'API Dashboard. |
-| Chargement Olist avec Ameni | bien avancé | Les 9 CSV sont en zone raw avec leur manifeste, puis en staging : typés, en UTC, en centavos, avec les clients pseudonymisés, la quarantaine et les anomalies signalées. Il reste le bilan des lignes chargées et rejetées (B3). Ameni doit valider les règles métier. |
+| Chargement Olist avec Ameni | fait côté data | Les 9 CSV sont en zone raw avec leur manifeste, puis en staging : typés, en UTC, en centavos, avec les clients pseudonymisés, la quarantaine et les anomalies signalées. Le rapport de qualité présente le bilan des lignes chargées et rejetées. Il reste la validation des règles par Ameni et son chargement PostgreSQL. |
 | Analyse multisource | à faire | Je peux commencer sur Olist, mais il faut d'abord fixer le format de `product_id`. |
 | Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
 | Mesures du streaming | en partie | J'ai le débit, la durée des lots, le lag et le temps de reprise. Il manque le délai entre l'événement et le KPI, et une comparaison avant/après une optimisation. |
-| Qualité et catalogue de données | à faire | |
+| Qualité et catalogue de données | en partie | Le rapport de qualité d'Olist est fait, avec un historique dans `consumption/olist_quality`. Le catalogue de données reste à faire au lot 3. |
 | Time travel et compaction | à faire | |
 | Cas temps réel pour la démo | à décider | Je propose la rupture de stock pour le rôle logistique. |
 | Route `/v1/dashboard/summary` | à faire | Le contrat est à écrire avec Ikram et Ameni. |
@@ -82,6 +82,12 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 28. **Les commentaires d'avis et la géolocalisation passent en staging** (01/12). Les commentaires pourraient servir pour un bonus IA. La géolocalisation passe par le même parcours que les autres fichiers, sans ses 261 831 copies exactes.
 
+29. **Le staging Olist enregistre son bilan dans `staging/olist/_bilan`** (01/12). C'est une ligne par table et par lancement, écrite en dernier. Le rapport n'a donc pas besoin de relire les CSV, et un lancement interrompu ne laisse pas de bilan.
+
+30. **Le rapport de qualité a des seuils clairs** (01/12). Bilan exact, lignes présentes, clé unique, colonnes obligatoires remplies, taux de quarantaine d'au plus 1 %, tables du même lancement : en cas d'écart, le rapport passe en `ALERTE` et le job renvoie une erreur. Les colonnes obligatoires sont écrites dans le job de qualité, comme un contrat indépendant du staging. Les contrôles entre tables (montants, statuts) restent informatifs en attendant l'avis d'Ameni.
+
+31. **Le rapport sort à deux endroits** (01/12). La table `consumption/olist_quality` garde l'historique et pourra être lue par l'API Dashboard et le catalogue. Le `rapport.md` et le `results.json` locaux servent au dossier, et ne sont pas versionnés, comme les runs de T09.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -91,7 +97,7 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 - **Cas temps réel pour la démo** : rupture de stock, pic de fraude ou panier abandonné.
 - **Pattern Outbox** : est-ce qu'on le fait ou pas ?
 - **Fusion des branches d'Ameni**, et résolution du conflit sur `.gitignore` et `docker-compose.yml`.
-- **Règles de qualité Olist, à valider par Ameni** : ce qui part en quarantaine et ce qui est seulement signalé (décision 25). En particulier, les 203 commandes aux dates incohérentes et les 3 paiements `not_defined` sont gardés et signalés. Le contrôle entre articles et paiements de son script `check_amounts.py` sera repris dans le bilan B3.
+- **Règles de qualité Olist, à valider par Ameni** : ce qui part en quarantaine et ce qui est seulement signalé (décision 25). En particulier, les 203 commandes aux dates incohérentes et les 3 paiements `not_defined` sont gardés et signalés. Il faut aussi décider ce qu'on fait des 303 commandes dont le paiement ne correspond pas aux articles, et des 775 commandes sans articles. Le rapport de qualité donne tous ces chiffres.
 - **`.env.example`** : il contient la valeur `renova` comme mot de passe. Il faut vérifier que ce n'est pas un vrai mot de passe, et choisir entre `market` et `aquasave` pour le nom de la base.
 
 ## À expliquer dans les ADR et le dossier
@@ -125,13 +131,15 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Rejets cohérents entre KPI et quarantaine** (C2.3) : 72 rejets comptés par le job des KPI, et 72 messages de `orders.events` en quarantaine.
 - **Provenance et intégrité d'Olist en zone raw** (C1.3, C2.3) : 9 fichiers déposés avec leur manifeste, et 9 empreintes sur 9 identiques entre MinIO, le manifeste et les originaux. Pour le rejouer : `docker compose run --rm load-olist`.
 - **Olist en staging** (C2.3, T13) : 1 550 922 enregistrements lus, 1 289 064 chargés, 27 en quarantaine, 261 831 copies exactes écartées et 842 lignes signalées, avec un bilan exact pour chaque table. Les totaux en centavos sont identiques au centavo près aux CSV, et aucun identifiant client en clair ne reste en staging. Le job tourne en une minute environ. Pour le rejouer : `docker compose run --rm stage-olist`.
+- **Rapport de qualité Olist** (C2.3, C2.4) : 63 contrôles OK sur 9 tables, aucune alerte, en 40 secondes. Les contrôles entre tables retrouvent exactement les chiffres des scripts d'Ameni. Pour le rejouer : `docker compose run --rm stage-olist`, puis `docker compose run --rm quality-olist`. Le rapport se trouve dans `data/validation/olist-qualite/run-<horodatage>/rapport.md`.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 67 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+Les 75 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
-3. Lot 2 : bilan des lignes Olist chargées et rejetées (B3), avec le rapport de qualité, puis envoi des règles à Ameni pour validation.
-4. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
+3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
+4. Lot 3 : zone curated, catalogue de données, time travel et compaction.
+5. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
