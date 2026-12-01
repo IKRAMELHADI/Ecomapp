@@ -6,7 +6,7 @@ from confluent_kafka import Consumer, KafkaException, TopicPartition
 from confluent_kafka.admin import AdminClient
 
 from events import check_event, iso_utc
-from produce_orders import order_events, send
+from produce_orders import broken_event, order_events, send
 
 NOW = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
 
@@ -67,6 +67,26 @@ def test_event_time_follows_rate():
     ]
 
 
+def test_invalid_messages_fail_the_check():
+    events, stats = order_events(200, seed=5, invalid=0.2, now=NOW)
+
+    broken = [e for e in events if isinstance(e, bytes) or check_event(e)]
+    assert len(broken) == sum(stats["invalid"].values())
+    assert all(count > 0 for count in stats["invalid"].values())
+    assert len(events) - len(broken) == 200
+
+
+def test_each_broken_kind_gives_the_expected_error():
+    moment = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+
+    assert isinstance(broken_event("json_illisible", 1, moment), bytes)
+    assert check_event(broken_event("montant_decimal", 1, moment)) == [
+        "total_cents doit être un entier positif en centimes"
+    ]
+    assert check_event(broken_event("event_id_absent", 1, moment)) == ["champ manquant : event_id"]
+    assert check_event(broken_event("heure_hors_utc", 1, moment)) == ["event_time n'est pas un horodatage UTC"]
+
+
 def test_same_seed_gives_same_orders():
     first, _ = order_events(20, seed=7, duplicates=0.3, late=0.3, now=NOW)
     second, _ = order_events(20, seed=7, duplicates=0.3, late=0.3, now=NOW)
@@ -94,8 +114,8 @@ def test_events_reach_kafka():
     kafka_or_skip(bootstrap)
     before = end_offsets(bootstrap, "orders.events")
 
-    events, _ = order_events(20)
+    events, stats = order_events(20, invalid=0.5)
     errors, _ = send(events, bootstrap)
 
     assert errors == 0
-    assert end_offsets(bootstrap, "orders.events") - before == 20
+    assert end_offsets(bootstrap, "orders.events") - before == 20 + sum(stats["invalid"].values())

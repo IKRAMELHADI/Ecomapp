@@ -24,11 +24,27 @@ PRICES = {
 }
 
 
-def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=15, now=None):
+BROKEN_KINDS = ["json_illisible", "montant_decimal", "event_id_absent", "heure_hors_utc"]
+
+
+def broken_event(kind, order_id, event_time):
+    if kind == "json_illisible":
+        return b'{"event_type": "order_created", "payload": '
+    event = make_event("order_created", order_id, {"order_id": order_id, "total_cents": 4990}, event_time=event_time)
+    if kind == "montant_decimal":
+        event["payload"]["total_cents"] = 49.9
+    elif kind == "event_id_absent":
+        del event["event_id"]
+    else:
+        event["event_time"] = event_time.astimezone(timezone(timedelta(hours=1))).isoformat()
+    return event
+
+
+def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=15, now=None, invalid=0.0):
     rng = random.Random(seed)
     now = now or datetime.now(timezone.utc)
     events = []
-    stats = {"orders": count, "duplicates": 0, "late": 0}
+    stats = {"orders": count, "duplicates": 0, "late": 0, "invalid": {kind: 0 for kind in BROKEN_KINDS}}
 
     for n in range(count):
         items = [
@@ -60,6 +76,13 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
             events.append(event)
             stats["duplicates"] += 1
 
+        # Message cassé envoyé en plus de la commande valide. Tirage seulement si l'option est active,
+        # pour qu'une graine donne toujours les mêmes commandes qu'avant.
+        if invalid and rng.random() < invalid:
+            kind = rng.choice(BROKEN_KINDS)
+            events.append(broken_event(kind, order_id, event_time))
+            stats["invalid"][kind] += 1
+
     return events, stats
 
 
@@ -77,7 +100,10 @@ def send(events, bootstrap, rate=0):
             delay = start + n / rate - time.monotonic()
             if delay > 0:
                 time.sleep(delay)
-        topic, key, value = TOPICS[event["event_type"]], event["aggregate_id"], to_bytes(event)
+        if isinstance(event, bytes):
+            topic, key, value = "orders.events", None, event
+        else:
+            topic, key, value = TOPICS[event["event_type"]], event["aggregate_id"], to_bytes(event)
         try:
             producer.produce(topic, key=key, value=value, on_delivery=on_delivery)
         except BufferError:
@@ -98,14 +124,18 @@ def main():
     parser.add_argument("--duplicates", type=float, default=0.0, help="part des événements renvoyés")
     parser.add_argument("--late", type=float, default=0.0, help="part des événements antidatés")
     parser.add_argument("--late-minutes", type=int, default=15)
+    parser.add_argument("--invalid", type=float, default=0.0, help="part de messages cassés envoyés en plus")
     args = parser.parse_args()
 
-    events, stats = order_events(args.count, args.rate, args.seed, args.duplicates, args.late, args.late_minutes)
+    events, stats = order_events(
+        args.count, args.rate, args.seed, args.duplicates, args.late, args.late_minutes, invalid=args.invalid
+    )
     errors, elapsed = send(events, os.environ.get("KAFKA_BOOTSTRAP", "localhost:9094"), args.rate)
 
     print(f"Commandes uniques : {stats['orders']}")
     print(f"Doublons : {stats['duplicates']}")
     print(f"En retard de {args.late_minutes} min : {stats['late']}")
+    print(f"Invalides : {sum(stats['invalid'].values())} {stats['invalid']}")
     print(f"Messages envoyés : {len(events)}")
     print(f"Erreurs d'envoi : {errors}")
     print(f"Durée : {elapsed:.2f} s, débit : {len(events) / elapsed:.0f} msg/s")
