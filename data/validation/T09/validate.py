@@ -1,6 +1,6 @@
 """T09 : arrêt brutal du job Spark pendant l'envoi de commandes, reprise sur checkpoint, contrôle des pertes et doublons.
 
-Lancer depuis la racine du dépôt : python artifacts/validation/T09/validate.py
+Lancer depuis la racine du dépôt : python data/validation/T09/validate.py
 Prérequis : Docker Desktop. Python standard uniquement côté hôte.
 """
 import json

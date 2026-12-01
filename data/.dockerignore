@@ -1,3 +1,5 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+# Scripts de preuve lancés depuis l'hôte et leurs résultats : rien à faire dans l'image.
+validation/
