@@ -5,8 +5,8 @@ import pytest
 from delta.tables import DeltaTable
 
 from events import make_event, to_bytes
-from spark import spark_session
-from stream_orders import create_table, merge_batch, offset_total, orders_per_minute, parse_orders
+from spark import offset_total, spark_session
+from stream_orders import create_table, merge_batch, orders_per_minute, parse_orders
 
 
 @pytest.fixture(scope="module")
@@ -29,6 +29,7 @@ def raw(spark, events):
 def test_offset_total_sums_partitions():
     assert offset_total('{"orders.events":{"0":120,"1":95,"2":0}}') == 215
     assert offset_total(None) == 0
+    assert offset_total('{"sourceVersion":1,"reservoirVersion":4,"index":-1}') == 0
 
 
 def test_parse_keeps_valid_orders_only(spark):

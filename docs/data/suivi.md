@@ -9,7 +9,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Tâche | État | Commentaire |
 |---|---|---|
 | Kafka et Spark | bien avancé | Fenêtres, watermark, déduplication et reprise sur checkpoint fonctionnent sur `orders.events` (preuve T09). Il manque encore un vrai cas d'usage avec des alertes. |
-| Lakehouse et indicateurs | commencé | MinIO et les buckets par zone sont en place, et la zone consumption reçoit l'agrégat. Il reste les zones raw, staging et curated, le batch, la qualité, la quarantaine et l'API Dashboard. |
+| Lakehouse et indicateurs | commencé | MinIO et les buckets par zone sont en place. La zone raw reçoit tous les événements Kafka, et la zone consumption reçoit l'agrégat. Il reste staging et curated, le batch, la qualité, la quarantaine et l'API Dashboard. |
 | Chargement Olist avec Ameni | à faire | Ameni a déjà fait l'analyse des fichiers sur sa branche. Je m'occupe du staging et du flux batch. |
 | Analyse multisource | à faire | Je peux commencer sur Olist, mais il faut d'abord fixer le format de `product_id`. |
 | Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
@@ -50,6 +50,16 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) et T13 (qu
 
 12. **L'arborescence du prof est sur une branche à part** (01/12). Elle concerne toute l'équipe, donc elle doit pouvoir être fusionnée sans attendre mon travail. Je n'ai pas touché aux fichiers des autres.
 
+13. **Le job des KPI continue de lire Kafka directement** (01/12). Le faire passer par staging donnerait une traçabilité complète, mais ajouterait 10 à 20 secondes à chaque étage. La qualité est assurée en parallèle par la chaîne raw puis staging.
+
+14. **La zone raw garde les messages tels quels** (01/12). Le contenu reste en octets, avec sa provenance Kafka. La table est partitionnée par topic et par date Kafka, pour qu'un même message tombe toujours dans la même partition, et un lot part toutes les 30 secondes.
+
+15. **Les dates Olist seront converties en UTC** (01/12). Elles sont en heure de São Paulo dans les fichiers, et la règle du projet est de tout stocker en UTC.
+
+16. **Les clients Olist seront pseudonymisés avec un HMAC-SHA256** (01/12). La clé est rangée dans `.env` (`PSEUDO_KEY`). Un simple SHA-256 aurait été plus facile à inverser en essayant des identifiants. Olist n'a pas d'e-mail : c'est `customer_unique_id` qui joue ce rôle.
+
+17. **Les CSV Olist restent hors du dépôt et hors de l'image** (01/12). La ligne ajoutée au `.gitignore` est la même que sur la branche d'Ameni, pour limiter les conflits.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -71,7 +81,7 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 ne protège pas deux écritures en même temps ;
 - le format des événements et `product_id` sont provisoires ;
 - le chiffre d'affaires est compté dès la création de la commande ;
-- le streaming n'écrit pas encore en zone raw, et les événements invalides sont filtrés sans quarantaine (à corriger au lot 2) ;
+- les événements invalides sont encore filtrés sans quarantaine par le job des KPI (à corriger au lot 2) ;
 - le décalage d'un lot sur le filtre des retards, à expliquer à l'oral ;
 - les tests tournent dans l'image Docker, sans testcontainers, et il n'y a pas encore de CI ;
 - l'image Spark est lourde (2,5 Go).
@@ -83,12 +93,13 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Durée des lots Spark** (C2.4) : 1 à 2 secondes pour un lot toutes les 10 secondes, visible dans les logs du service `spark-orders`.
 - **Événements en retard écartés** (C2.2) : 72 sur 72 lors du test de bout en bout du 30/11.
 - **Accès anonyme refusé sur MinIO** (C1.3) : réponse 403 sur le bucket `raw`.
+- **Ingestion brute complète** (C1.3, C2.2) : 8 321 messages dans Kafka et dans `raw/kafka_events`, aucun manquant, en trop ou en double, malgré un arrêt brutal du job.
 
-Les 39 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+Les 42 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
-3. Lot 2 : ranger les événements Kafka en zone raw et mettre les invalides en quarantaine, puis charger Olist en batch (raw, staging, contrôles qualité, bilan des rejets).
+3. Lot 2 : contrôler les événements de la zone raw et mettre les invalides en quarantaine (A2), compter les rejets dans le job des KPI (A3), puis charger Olist en batch (raw, staging, contrôles qualité, bilan des rejets).
 4. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.

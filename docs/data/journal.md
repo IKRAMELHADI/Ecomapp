@@ -20,6 +20,18 @@ En testant les fusions, j'ai vu que la branche `feature/olist-etl` d'Ameni est d
 
 Pour finir, j'ai poussé `feat/data-platform`.
 
+### Lot 2, étape A1 : les événements bruts en zone raw
+
+J'ai validé le plan du lot 2 avec quatre choix : le job des KPI continue de lire Kafka directement, les dates Olist seront converties en UTC, les clients seront pseudonymisés avec un HMAC et une clé dans `.env`, et les CSV Olist sont ignorés par Git.
+
+Le nouveau job `data/ingest_raw.py` lit les six topics et range chaque message tel quel dans la table Delta `raw/kafka_events`. Je garde le message en octets, sans le décoder, et j'ajoute seulement sa provenance (topic, partition, offset, horodatage Kafka), la version de schéma quand elle est lisible, et la date d'ingestion. La table est partitionnée par topic et par date Kafka. Un lot part toutes les 30 secondes : il n'y a pas besoin de fraîcheur ici, et des lots plus espacés font moins de petits fichiers.
+
+J'ai déplacé le journal de progression des jobs dans `spark.py` pour le partager entre les deux jobs.
+
+Pour le contrôle, j'ai envoyé 1 500 commandes (153 doublons) et deux messages illisibles dans `web.events`, et j'ai tué le job au bout de 15 secondes avant de le relancer. J'ai ensuite comparé la table à une relecture complète de Kafka, message par message, avec une empreinte du contenu : 8 321 messages des deux côtés, aucun manquant, aucun en trop, aucun doublon. Les deux messages illisibles sont bien gardés, avec une version de schéma vide. La table fait 1,1 Mo répartis en 10 fichiers Parquet, ce qui servira de point de départ pour la compaction.
+
+Au passage, j'ai remarqué que les CSV Olist que je venais de déposer dans `data/raw/olist/` auraient été copiés dans l'image Spark (121 Mo). Je les ai exclus de l'image, en plus de les ignorer dans Git.
+
 ## Lundi 30 novembre
 
 ### Le producteur de test (`d1bb962`)

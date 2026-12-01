@@ -1,6 +1,8 @@
+import json
 import os
 
 from pyspark.sql import SparkSession
+from pyspark.sql.streaming import StreamingQueryListener
 
 # Versions alignées sur pyspark 3.5.9 (Scala 2.12, Hadoop 3.3.4 embarqué) et delta-spark 3.3.3.
 PACKAGES = [
@@ -27,3 +29,37 @@ def spark_session(app):
         .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
         .getOrCreate()
     )
+
+
+def offset_total(offsets):
+    # Offsets Kafka : {"topic": {"partition": offset}}. Les autres sources (Delta) n'ont pas cette forme et comptent 0.
+    if not offsets:
+        return 0
+    return sum(sum(parts.values()) for parts in json.loads(offsets).values() if isinstance(parts, dict))
+
+
+class ProgressLog(StreamingQueryListener):
+    def onQueryStarted(self, event):
+        print(f"query started id={event.id}", flush=True)
+
+    def onQueryProgress(self, event):
+        p = event.progress
+        dropped = sum(s.numRowsDroppedByWatermark for s in p.stateOperators)
+        source = p.sources[0]
+        offsets = offset_total(source.endOffset)
+        # Sans maxOffsetsPerTrigger, Spark lit tout ce qui est disponible : ce lag reste nul et le vrai lag
+        # se mesure de l'extérieur (offsets Kafka moins offsets= ci-dessous).
+        lag = max(offset_total(source.latestOffset) - offsets, 0)
+        print(
+            f"batch={p.batchId} input_rows={p.numInputRows} "
+            f"input_rate={p.inputRowsPerSecond:.1f}/s processed_rate={p.processedRowsPerSecond:.1f}/s "
+            f"duration_ms={p.durationMs.get('triggerExecution', 0)} dropped_late={dropped} "
+            f"offsets={offsets} lag={lag}",
+            flush=True,
+        )
+
+    def onQueryIdle(self, event):
+        pass
+
+    def onQueryTerminated(self, event):
+        print(f"query terminated id={event.id} exception={event.exception}", flush=True)

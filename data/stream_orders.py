@@ -1,12 +1,10 @@
-import json
 import os
 
 from delta.tables import DeltaTable
 from pyspark.sql import functions as F
-from pyspark.sql.streaming import StreamingQueryListener
 from pyspark.sql.types import IntegerType, LongType, StringType, StructField, StructType, TimestampType
 
-from spark import spark_session
+from spark import ProgressLog, spark_session
 
 TABLE = os.environ.get("ORDERS_PER_MINUTE_TABLE", "s3a://consumption/orders_per_minute")
 CHECKPOINT = os.environ.get("ORDERS_PER_MINUTE_CHECKPOINT", "s3a://checkpoints/orders_per_minute")
@@ -99,39 +97,6 @@ def merge_batch(spark, path, batch_df, batch_id):
     finally:
         spark.conf.unset("spark.databricks.delta.write.txnAppId")
         spark.conf.unset("spark.databricks.delta.write.txnVersion")
-
-
-def offset_total(offsets):
-    if not offsets:
-        return 0
-    return sum(sum(parts.values()) for parts in json.loads(offsets).values())
-
-
-class ProgressLog(StreamingQueryListener):
-    def onQueryStarted(self, event):
-        print(f"query started id={event.id}", flush=True)
-
-    def onQueryProgress(self, event):
-        p = event.progress
-        dropped = sum(s.numRowsDroppedByWatermark for s in p.stateOperators)
-        source = p.sources[0]
-        offsets = offset_total(source.endOffset)
-        # Sans maxOffsetsPerTrigger, Spark lit tout ce qui est disponible : ce lag reste nul et le vrai lag
-        # se mesure de l'extérieur (offsets Kafka moins offsets= ci-dessous).
-        lag = max(offset_total(source.latestOffset) - offsets, 0)
-        print(
-            f"batch={p.batchId} input_rows={p.numInputRows} "
-            f"input_rate={p.inputRowsPerSecond:.1f}/s processed_rate={p.processedRowsPerSecond:.1f}/s "
-            f"duration_ms={p.durationMs.get('triggerExecution', 0)} dropped_late={dropped} "
-            f"offsets={offsets} lag={lag}",
-            flush=True,
-        )
-
-    def onQueryIdle(self, event):
-        pass
-
-    def onQueryTerminated(self, event):
-        print(f"query terminated id={event.id} exception={event.exception}", flush=True)
 
 
 def main():
