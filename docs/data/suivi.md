@@ -1,0 +1,94 @@
+# Suivi – partie data
+
+Ce fichier me sert à savoir où j'en suis, ce qui a été décidé et pourquoi, et ce qui reste à trancher avec l'équipe. Le détail jour par jour est dans le [journal](journal.md).
+
+Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
+
+## Où j'en suis
+
+| Tâche | État | Commentaire |
+|---|---|---|
+| Kafka et Spark | bien avancé | Fenêtres, watermark, déduplication et reprise sur checkpoint fonctionnent sur `orders.events` (preuve T09). Il manque encore un vrai cas d'usage avec des alertes. |
+| Lakehouse et indicateurs | commencé | MinIO et les buckets par zone sont en place, et la zone consumption reçoit l'agrégat. Il reste les zones raw, staging et curated, le batch, la qualité, la quarantaine et l'API Dashboard. |
+| Chargement Olist avec Ameni | à faire | Ameni a déjà fait l'analyse des fichiers sur sa branche. Je m'occupe du staging et du flux batch. |
+| Analyse multisource | à faire | Je peux commencer sur Olist, mais il faut d'abord fixer le format de `product_id`. |
+| Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
+| Mesures du streaming | en partie | J'ai le débit, la durée des lots, le lag et le temps de reprise. Il manque le délai entre l'événement et le KPI, et une comparaison avant/après une optimisation. |
+| Qualité et catalogue de données | à faire | |
+| Time travel et compaction | à faire | |
+| Cas temps réel pour la démo | à décider | Je propose la rupture de stock pour le rôle logistique. |
+| Route `/v1/dashboard/summary` | à faire | Le contrat est à écrire avec Ikram et Ameni. |
+| Métriques Prometheus | à faire | Les mesures sont pour l'instant dans les logs du job. |
+| Feature store et recommandation | plus tard | Prévu après le premier parcours complet. |
+| ADR-003 et ADR-005 | à faire | La matière est dans la partie « À expliquer dans les ADR ». |
+
+Tests de recette me concernant : T09 est fait. T10 (alertes de stock) et T13 (qualité en staging) sont à faire. T14 (tout démarrer avec le compose) est en partie fait : Kafka, MinIO et le job Spark démarrent déjà avec le compose racine.
+
+## Ce qui a été décidé
+
+1. **Kafka en mode KRaft avec un seul broker** (29/11). C'est suffisant pour une démo en local. Les six topics ont trois partitions, réglables avec `KAFKA_TOPIC_PARTITIONS`. La création automatique de topics est désactivée pour éviter les topics fantômes créés par une faute de frappe.
+
+2. **MinIO via le fork `pgsty/minio`** (29/11). Les images officielles ne sont plus publiées. J'ai hésité avec `bitnamilegacy/minio`, mais elle n'est plus maintenue. Le fork garde le même logiciel, donc on reste dans ce que demande l'énoncé. Les versions sont figées pour que la démo reste reproductible.
+
+3. **Un bucket par zone** (`raw`, `staging`, `curated`, `consumption`), plus un bucket `checkpoints` (29/11). Avec un seul bucket et des préfixes, les droits par zone auraient été plus pénibles à mettre en place.
+
+4. **Un format d'événement provisoire dans `data/events.py`** (29/11). Le vrai format doit être décidé en équipe et rangé dans `contracts/`. En attendant, tout passe par ce module : il n'y aura qu'un seul endroit à modifier.
+
+5. **Les tests tournent dans Docker** (29/11). Mon Python local est en 3.15 et PySpark ne le supporte pas. Comme ça, tout le monde a le même environnement.
+
+6. **Spark 3.5.9 et Delta 3.3.3** (30/11). La 4.x était possible, mais la 3.5 est plus documentée et son accès à MinIO est connu.
+
+7. **Écriture avec `foreachBatch` et `MERGE`** (30/11). En mode append, une fenêtre n'est écrite qu'après le watermark, soit une dizaine de minutes de retard sur le dashboard. Avec le `MERGE`, le chiffre est à jour à chaque lot. Chaque lot est enregistré avec son numéro dans Delta, ce qui évite de l'écrire deux fois après un redémarrage.
+
+8. **Fenêtre d'une minute, watermark de 10 minutes, un lot toutes les 10 secondes** (30/11). L'énoncé vise moins de 60 secondes de fraîcheur. J'ai aussi limité Spark à trois partitions pour l'état, une par partition Kafka, au lieu de 200 par défaut.
+
+9. **Spark en mode local dans un seul conteneur** (30/11). Pas de cluster, ça suffit pour la démo. Les jars sont intégrés à l'image pour que le job démarre sans réseau.
+
+10. **Les lots vides n'écrivent rien** (30/11). Sinon on se retrouve avec des versions Delta vides, ce qui rend la démo du time travel confuse.
+
+11. **Les scripts de preuve vont dans `data/validation/`** (01/12). Seuls les scripts sont versionnés : chacun relance la preuve pour obtenir ses propres résultats.
+
+12. **L'arborescence du prof est sur une branche à part** (01/12). Elle concerne toute l'équipe, donc elle doit pouvoir être fusionnée sans attendre mon travail. Je n'ai pas touché aux fichiers des autres.
+
+## À trancher avec l'équipe
+
+- **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
+- **Routes du service Stock.** Dans `PUT /v1/inventory/{id}`, on ne sait pas ce que désigne `{id}`, alors que la clé du stock est le couple produit/entrepôt. Il n'y a pas non plus de route pour lire le stock depuis l'API Dashboard, et le rôle `service_account` n'a pas accès à `GET /v1/warehouses`.
+- **Format des événements Kafka.** Il faut fixer les champs, les clés, la devise, qui publie quoi, et qui calcule l'alerte de stock bas. Je propose de repartir de mon format provisoire, décrit dans `contracts/events/`, et de laisser Spark calculer `stock_low`.
+- **Définition du chiffre d'affaires.** Pour l'instant je compte dès la création de la commande, donc y compris les commandes dont le paiement échouera. Je pense qu'il faudrait ne compter que les commandes payées.
+- **Cas temps réel pour la démo** : rupture de stock, pic de fraude ou panier abandonné.
+- **Pattern Outbox** : est-ce qu'on le fait ou pas ?
+- **Fusion des branches d'Ameni**, et résolution du conflit sur `.gitignore` et `docker-compose.yml`.
+- **`.env.example`** : il contient la valeur `renova` comme mot de passe. Il faut vérifier que ce n'est pas un vrai mot de passe, et choisir entre `market` et `aquasave` pour le nom de la base.
+
+## À expliquer dans les ADR et le dossier
+
+Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
+
+- un seul broker Kafka avec une réplication à 1 : si le broker tombe, on perd le service ;
+- Spark en mode local, sans cluster ;
+- Spark utilise le compte administrateur de MinIO, en attendant un compte par zone ;
+- une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 ne protège pas deux écritures en même temps ;
+- le format des événements et `product_id` sont provisoires ;
+- le chiffre d'affaires est compté dès la création de la commande ;
+- le streaming n'écrit pas encore en zone raw, et les événements invalides sont filtrés sans quarantaine (à corriger au lot 2) ;
+- le décalage d'un lot sur le filtre des retards, à expliquer à l'oral ;
+- les tests tournent dans l'image Docker, sans testcontainers, et il n'y a pas encore de CI ;
+- l'image Spark est lourde (2,5 Go).
+
+## Preuves disponibles
+
+- **T09, arrêt brutal et reprise** (C2.2) : 3 000 commandes sur 3 000, aucune perte, aucun doublon, reprise en 19,6 s, lag maximal de 1 057 messages. Pour la rejouer : `python data/validation/T09/validate.py` depuis la racine du dépôt.
+- **Débit d'envoi** (C2.4) : environ 189 000 messages par seconde en local sur un broker.
+- **Durée des lots Spark** (C2.4) : 1 à 2 secondes pour un lot toutes les 10 secondes, visible dans les logs du service `spark-orders`.
+- **Événements en retard écartés** (C2.2) : 72 sur 72 lors du test de bout en bout du 30/11.
+- **Accès anonyme refusé sur MinIO** (C1.3) : réponse 403 sur le bucket `raw`.
+
+Les 39 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+
+## La suite
+
+1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
+2. Passer les questions ci-dessus en réunion d'équipe.
+3. Lot 2 : ranger les événements Kafka en zone raw et mettre les invalides en quarantaine, puis charger Olist en batch (raw, staging, contrôles qualité, bilan des rejets).
+4. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.

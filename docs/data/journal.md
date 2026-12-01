@@ -1,0 +1,74 @@
+# Journal de bord – partie data
+
+Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
+
+## Mardi 1er décembre
+
+J'ai relu tout le lot 1 en le comparant aux documents de cadrage (énoncé, découpage du prof, répartition, architecture AquaSave). La partie temps réel tient la route, mais j'ai trouvé trois choses à corriger :
+
+- mon script de preuve T09 était rangé dans `artifacts/`, un dossier qui n'existe pas dans la structure demandée par le prof ;
+- le job de streaming écrit directement l'agrégat en zone consumption, sans garder les événements bruts en zone raw ;
+- les événements invalides sont simplement filtrés, sans être comptés ni mis en quarantaine.
+
+Le premier point est réglé : le script est maintenant dans `data/validation/T09/` (`08d2b8f`). J'en ai profité pour exclure `validation/` de l'image Spark, sinon les résultats des runs se retrouvaient copiés dedans. Les deux autres points seront traités au début du lot 2.
+
+J'ai décidé de ne pas versionner les dossiers de résultats des runs, seulement les scripts. N'importe qui dans l'équipe peut relancer la preuve et obtenir son propre résultat.
+
+J'ai aussi créé l'arborescence du prof (`contracts/`, `services/` avec les cinq services, `data/`, `gateway/`, `observability/`, `ci/`, `ui/`) sur une branche à part, `chore/structure-depot` (`43cc824`). Ce sont juste des dossiers vides avec un `.gitkeep`. Je n'ai déplacé aucun fichier d'Ikram ou d'Ameni. La branche est poussée, il reste à ouvrir la PR et à les prévenir.
+
+En testant les fusions, j'ai vu que la branche `feature/olist-etl` d'Ameni est déjà en conflit avec `main` sur `.gitignore` et `docker-compose.yml`. Ce n'est pas lié à la nouvelle structure, mais il faudra le régler à un moment.
+
+Pour finir, j'ai poussé `feat/data-platform`.
+
+## Lundi 30 novembre
+
+### Le producteur de test (`d1bb962`)
+
+J'ai écrit `data/produce_orders.py`, qui envoie des commandes fictives dans `orders.events`. On peut régler le débit, fixer une graine pour rejouer exactement le même scénario, et ajouter des doublons ou des événements en retard. La clé Kafka est l'`order_id`, pour que tous les messages d'une commande aillent dans la même partition.
+
+Sur un scénario de démo de 300 commandes, j'ai obtenu 29 doublons et 12 retards, soit 329 messages, sans aucune erreur. En envoyant 200 000 messages sans limite de débit, ça passe en un peu plus d'une seconde (environ 189 000 messages par seconde). C'est mesuré sur un seul broker en local, donc à prendre comme un ordre de grandeur, pas comme une perf de prod.
+
+### Le job Spark (`e355464`, `2f71c09`)
+
+J'ai choisi Spark 3.5.9 avec Delta 3.3.3 plutôt que la branche 4.x, parce que la combinaison est bien documentée et que l'accès à MinIO est connu. Pour l'écriture, j'ai pris `foreachBatch` avec un `MERGE` : le KPI est mis à jour toutes les 10 secondes, alors qu'en mode append il aurait fallu attendre la fin du watermark, soit une dizaine de minutes.
+
+La première construction de l'image a pris plus d'une heure à cause des téléchargements. Depuis, elle se reconstruit en quelques secondes.
+
+J'ai rencontré plusieurs problèmes en route :
+
+- `dropDuplicatesWithinWatermark` ne marche qu'en streaming. Mes premiers tests utilisaient des données statiques et plantaient, alors je les ai réécrits avec un vrai flux.
+- Le filtre des événements en retard a un lot de décalage quand on enchaîne deux opérations avec état, ici la déduplication puis l'agrégation. Un événement trop vieux n'est écarté qu'à partir du deuxième lot après celui qui a fait avancer le watermark. C'est le comportement normal de Spark, il faudra l'expliquer à l'oral.
+- Les lots vides créaient des versions Delta vides, ce qui aurait été gênant pour la démo du time travel. Je les ignore maintenant.
+- Docker Desktop s'est arrêté en plein milieu des tests. Je n'ai rien perdu, j'ai juste relancé.
+
+Pour le test de bout en bout, j'ai envoyé 1 200 commandes avec 128 doublons. La table contenait bien 1 200 commandes et un chiffre d'affaires de 31 472 980 centimes, exactement ce que j'ai recalculé à part. Ensuite j'ai relancé le job et envoyé 600 commandes dont 72 antidatées de 15 minutes. Les 72 ont été écartées et la table est passée à 1 728 commandes (44 727 040 centimes), toujours le bon chiffre. Le job a bien repris là où il en était.
+
+Chaque lot est traité en 1 à 2 secondes, avec un lot toutes les 10 secondes. Le KPI a donc une douzaine de secondes de retard au maximum.
+
+### La preuve T09 (`52865a5`, `9630839`)
+
+J'ai ajouté la position Kafka du job dans ses logs, ce qui permet de calculer le lag de l'extérieur. Ensuite, j'ai écrit un script qui joue le scénario complet tout seul : il envoie 3 000 commandes, tue le job au bout de 30 secondes avec `docker kill`, attend 20 secondes, le relance, puis compare la table au contenu réel de Kafka.
+
+Résultat : les 3 000 commandes sont toutes là, aucune en double, avec le même chiffre d'affaires des deux côtés (76 608 690 centimes). Le job a mis 19,6 secondes à repartir, démarrage de Java compris. Le retard est monté jusqu'à 1 057 messages pendant la panne, puis il a été rattrapé en trois lots.
+
+J'avais fait un premier run, OK lui aussi, mais je l'ai supprimé pour corriger le rapport. Il indiquait qu'un lot n'avait pas été terminé avant l'arrêt alors qu'il l'avait été : sa ligne de log n'avait simplement pas eu le temps de s'afficher. Dans ce cas, c'est la table Delta qui fait foi.
+
+## Dimanche 29 novembre
+
+### État des lieux
+
+Avant de commencer, j'ai fait le tour du dépôt. Sur `main`, il n'y a que le travail de départ d'Ikram : le compose avec Postgres et Mongo, un script SQL et le diagramme d'architecture. Les deux branches d'Ameni (schémas, rôles, partitionnement, analyse d'Olist) ne sont pas encore fusionnées. Le dossier `contracts/` n'existe pas, donc aucun contrat d'API ni d'événement n'est écrit.
+
+J'ai aussi remarqué que `product_id` n'a pas le même type partout : `BIGINT` sur `main`, `integer` chez Ameni, et les identifiants Olist sont des chaînes hexadécimales. Il faudra en parler en équipe.
+
+J'ai créé ma branche `feat/data-platform` à partir de `main`.
+
+### Kafka et MinIO (`3a95965`, `2a368a2`)
+
+Kafka tourne en mode KRaft avec un seul broker, et un petit conteneur crée les six topics au démarrage. J'ai désactivé la création automatique des topics : une faute de frappe dans un nom provoque une erreur au lieu de créer un topic vide. J'ai vérifié les topics, l'envoi et la lecture d'un message, le refus d'un nom mal écrit, et la persistance après un redémarrage.
+
+Pour MinIO, mauvaise surprise : les images officielles ont été retirées de Docker Hub. J'ai pris `pgsty/minio`, un fork qui garde le même logiciel. J'ai créé un bucket par zone du lake, plus un bucket pour les checkpoints de Spark. Une lecture sans identifiants est bien refusée (403).
+
+### Le format des événements (`3939d4c`)
+
+En attendant que l'équipe décide du format commun des événements, j'ai écrit une version provisoire dans `data/events.py`. Elle crée les événements et les vérifie : UUID, date en UTC, montants en centimes entiers. Il y a 26 tests, et j'ai vérifié qu'ils échouent bien quand on casse volontairement une règle.
