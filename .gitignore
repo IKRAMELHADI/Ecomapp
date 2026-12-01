@@ -11,3 +11,6 @@ venv/
 .env
 .env.*
 !.env.example
+
+# Olist raw dataset
+data/raw/olist/
