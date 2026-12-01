@@ -381,7 +381,8 @@ TABLES = [
 def read_csv(spark, path):
     # multiLine : les commentaires des avis contiennent des retours à la ligne entre guillemets.
     df = spark.read.option("header", True).option("multiLine", True).option("escape", '"').csv(path)
-    return df.select([F.when(F.trim(c) != "", F.col(c)).alias(c) for c in df.columns])
+    # \s et non trim : 18 commentaires d'avis ne contiennent que des retours à la ligne.
+    return df.select([F.when(~F.col(c).rlike(r"^\s*$"), F.col(c)).alias(c) for c in df.columns])
 
 
 def reason_counts(df, column):

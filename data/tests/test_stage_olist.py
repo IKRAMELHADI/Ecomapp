@@ -82,14 +82,15 @@ def test_read_csv_handles_bom_multiline_and_blanks(spark, tmp_path):
         "﻿review_id,review_comment_message,review_answer_timestamp\r\n"
         'r1,"Recebi bem antes\r\ndo prazo",2018-01-18 21:46:59\r\n'
         'r2,"",2018-01-19 10:00:00\r\n'
-        "r3,  ,2018-01-20 10:00:00\r\n".encode("utf-8")
+        "r3,  ,2018-01-20 10:00:00\r\n"
+        'r4,"\r\n\r\n",2018-01-21 10:00:00\r\n'.encode("utf-8")
     )
 
     rows = read_csv(spark, str(path)).orderBy("review_id").collect()
 
     assert list(rows[0].asDict()) == ["review_id", "review_comment_message", "review_answer_timestamp"]
     # Spark normalise le retour à la ligne dans le texte ; le fichier exact reste en zone raw.
-    assert [r.review_comment_message for r in rows] == ["Recebi bem antes\ndo prazo", None, None]
+    assert [r.review_comment_message for r in rows] == ["Recebi bem antes\ndo prazo", None, None, None]
     assert rows[0].review_answer_timestamp == "2018-01-18 21:46:59"
 
 
