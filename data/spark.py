@@ -32,10 +32,15 @@ def spark_session(app):
 
 
 def offset_total(offsets):
-    # Offsets Kafka : {"topic": {"partition": offset}}. Les autres sources (Delta) n'ont pas cette forme et comptent 0.
-    if not offsets:
+    # Offsets Kafka : {"topic": {"partition": offset}}. Les autres sources (Delta) n'ont pas cette forme et comptent 0 ;
+    # pour une source Delta, latestOffset n'est même pas du JSON valide.
+    try:
+        parsed = json.loads(offsets) if offsets else None
+    except ValueError:
         return 0
-    return sum(sum(parts.values()) for parts in json.loads(offsets).values() if isinstance(parts, dict))
+    if not isinstance(parsed, dict):
+        return 0
+    return sum(sum(parts.values()) for parts in parsed.values() if isinstance(parts, dict))
 
 
 class ProgressLog(StreamingQueryListener):

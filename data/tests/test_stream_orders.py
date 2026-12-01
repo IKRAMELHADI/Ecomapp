@@ -30,6 +30,8 @@ def test_offset_total_sums_partitions():
     assert offset_total('{"orders.events":{"0":120,"1":95,"2":0}}') == 215
     assert offset_total(None) == 0
     assert offset_total('{"sourceVersion":1,"reservoirVersion":4,"index":-1}') == 0
+    assert offset_total("null") == 0
+    assert offset_total("None") == 0
 
 
 def test_parse_keeps_valid_orders_only(spark):
