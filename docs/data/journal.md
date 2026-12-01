@@ -56,6 +56,22 @@ Jusqu'ici, le job des KPI écartait les messages invalides sans le dire. Mainten
 Effet de bord voulu : le KPI est un peu plus strict qu'avant. Un `event_id` écrit en majuscules, par exemple, était compté avant et ne l'est plus, comme en staging.
 
 Contrôle sur toute la chaîne (KPI, raw et staging démarrés ensemble) : j'ai envoyé 300 commandes et 28 messages cassés. Le job des KPI a compté 44 rejets dans l'historique, puis 5 et 23 dans les nouveaux lots, soit 72. La quarantaine contient aussi 72 messages venant de `orders.events`. Les deux côtés sont d'accord.
+
+### Lot 2, étape B1 : Olist déposé en zone raw
+
+J'ai téléchargé le jeu Olist sur Kaggle : 9 fichiers CSV, 121 Mo. Le script `data/load_olist_raw.py` les dépose tels quels dans MinIO, sous `raw/olist/ingestion_ts=<horodatage>/`, avec un `_manifest.json`. Pour chaque fichier, le manifeste donne sa taille, son empreinte SHA-256, ses colonnes et son nombre d'enregistrements. Il indique aussi la source, la licence, le responsable, la devise (BRL) et le fuseau d'origine des dates (São Paulo). Le script se lance à la demande avec `docker compose run --rm load-olist`. Il ne démarre pas avec le reste de la plateforme.
+
+Je comptais d'abord ranger les dépôts par jour, puis je suis passé à un dossier horodaté. Avec un dossier par jour, un fichier modifié puis rechargé le même jour aurait écrasé la version précédente et son manifeste.
+
+Pour compter les enregistrements, j'ai utilisé un vrai lecteur CSV : les commentaires des avis contiennent des retours à la ligne. Il y a 99 224 avis pour 104 719 lignes, et 99 441 commandes, ce qui correspond aux chiffres connus du jeu Olist.
+
+Contrôles :
+
+- J'ai relu les 9 fichiers depuis MinIO : leurs empreintes sont identiques à celles du manifeste et des fichiers d'origine.
+- Une deuxième exécution ne dépose rien : les empreintes déjà connues sont ignorées.
+- Avec une copie modifiée d'un fichier, seul celui-ci part dans un nouveau dossier, avec son propre manifeste, et le premier dépôt reste intact. J'ai supprimé ce dépôt de test ensuite, pour ne pas laisser de fausses données en zone raw.
+
+Le premier dépôt prend environ 30 secondes, conteneur compris.
 ## Lundi 30 novembre
 
 ### Le producteur de test (`d1bb962`)

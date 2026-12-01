@@ -149,6 +149,23 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     restart: unless-stopped
 
+  # Job batch à la demande : docker compose run --rm load-olist
+  load-olist:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "load_olist_raw.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      OLIST_DIR: /olist
+    volumes:
+      - ./data/raw/olist:/olist:ro
+
   stage-events:
     build: ./data
     image: market-data

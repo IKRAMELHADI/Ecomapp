@@ -10,7 +10,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 |---|---|---|
 | Kafka et Spark | bien avancé | Fenêtres, watermark, déduplication et reprise sur checkpoint fonctionnent sur `orders.events` (preuve T09). Il manque encore un vrai cas d'usage avec des alertes. |
 | Lakehouse et indicateurs | en cours | MinIO et les buckets par zone sont en place. Tous les événements Kafka arrivent en raw, sont contrôlés et dédupliqués en staging, et les invalides vont en quarantaine avec leurs motifs. La zone consumption reçoit l'agrégat. Il reste curated, le batch Olist, le rapport de qualité et l'API Dashboard. |
-| Chargement Olist avec Ameni | à faire | Ameni a déjà fait l'analyse des fichiers sur sa branche. Je m'occupe du staging et du flux batch. |
+| Chargement Olist avec Ameni | commencé | Les 9 CSV sont déposés en zone raw avec leur manifeste (empreintes vérifiées). Il reste le staging (B2) et le bilan des lignes chargées et rejetées (B3). Ameni doit valider les règles métier. |
 | Analyse multisource | à faire | Je peux commencer sur Olist, mais il faut d'abord fixer le format de `product_id`. |
 | Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
 | Mesures du streaming | en partie | J'ai le débit, la durée des lots, le lag et le temps de reprise. Il manque le délai entre l'événement et le KPI, et une comparaison avant/après une optimisation. |
@@ -68,6 +68,12 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 21. **Le job des KPI applique la même règle de validité que la quarantaine** (01/12). Il compte ses rejets avec `observe`, sans requête supplémentaire. Le KPI et la quarantaine donnent donc les mêmes chiffres, ce qui se vérifie et s'explique facilement à l'oral.
 
+22. **Les CSV Olist sont déposés en zone raw tels quels, avec un manifeste** (01/12). Le manifeste sert de preuve de provenance et d'intégrité : empreinte, colonnes, nombre d'enregistrements, source, licence, responsable, devise et fuseau. Chaque dépôt a son dossier horodaté, et un fichier déjà déposé n'est pas recopié.
+
+23. **Le dépôt passe par le client Python `minio`** (01/12). C'est une dépendance légère, en version figée. Passer par Spark aurait été lourd pour copier des fichiers, et l'outil `mc` ne permettait pas de calculer le manifeste dans le même script.
+
+24. **Les jobs batch sont des services du compose rangés dans un profil `batch`** (01/12). Ils ne démarrent pas avec la plateforme et se lancent avec `docker compose run --rm load-olist`. Les CSV sont montés en lecture seule, puisqu'ils sont exclus de l'image.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -104,13 +110,14 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 
 - **Qualité et quarantaine des événements** (C2.3) : sur 9 466 messages en raw, 8 500 en staging, 46 en quarantaine avec leurs motifs et 920 doublons écartés, avec un bilan exact.
 - **Rejets cohérents entre KPI et quarantaine** (C2.3) : 72 rejets comptés par le job des KPI, et 72 messages de `orders.events` en quarantaine.
+- **Provenance et intégrité d'Olist en zone raw** (C1.3, C2.3) : 9 fichiers déposés avec leur manifeste, et 9 empreintes sur 9 identiques entre MinIO, le manifeste et les originaux. Pour le rejouer : `docker compose run --rm load-olist`.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 50 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+Les 53 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
-3. Lot 2 : charger Olist en batch (raw avec manifeste, staging avec contrôles qualité et pseudonymisation, bilan des rejets).
+3. Lot 2 : staging d'Olist avec contrôles qualité, conversion en UTC et pseudonymisation (B2), puis bilan des lignes chargées et rejetées (B3).
 4. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
