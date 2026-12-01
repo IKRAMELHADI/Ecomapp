@@ -9,7 +9,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Tâche | État | Commentaire |
 |---|---|---|
 | Kafka et Spark | bien avancé | Fenêtres, watermark, déduplication et reprise sur checkpoint fonctionnent sur `orders.events` (preuve T09). Il manque encore un vrai cas d'usage avec des alertes. |
-| Lakehouse et indicateurs | commencé | MinIO et les buckets par zone sont en place. La zone raw reçoit tous les événements Kafka, et la zone consumption reçoit l'agrégat. Il reste staging et curated, le batch, la qualité, la quarantaine et l'API Dashboard. |
+| Lakehouse et indicateurs | en cours | MinIO et les buckets par zone sont en place. Tous les événements Kafka arrivent en raw, sont contrôlés et dédupliqués en staging, et les invalides vont en quarantaine avec leurs motifs. La zone consumption reçoit l'agrégat. Il reste curated, le batch Olist, le rapport de qualité et l'API Dashboard. |
 | Chargement Olist avec Ameni | à faire | Ameni a déjà fait l'analyse des fichiers sur sa branche. Je m'occupe du staging et du flux batch. |
 | Analyse multisource | à faire | Je peux commencer sur Olist, mais il faut d'abord fixer le format de `product_id`. |
 | Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
@@ -22,7 +22,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Feature store et recommandation | plus tard | Prévu après le premier parcours complet. |
 | ADR-003 et ADR-005 | à faire | La matière est dans la partie « À expliquer dans les ADR ». |
 
-Tests de recette me concernant : T09 est fait. T10 (alertes de stock) et T13 (qualité en staging) sont à faire. T14 (tout démarrer avec le compose) est en partie fait : Kafka, MinIO et le job Spark démarrent déjà avec le compose racine.
+Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à faire. T13 (qualité en staging) est en partie fait : la quarantaine marche pour les événements, il reste les données Olist et la pseudonymisation. T14 (tout démarrer avec le compose) est en partie fait : Kafka, MinIO et le job Spark démarrent déjà avec le compose racine.
 
 ## Ce qui a été décidé
 
@@ -60,6 +60,12 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) et T13 (qu
 
 17. **Les CSV Olist restent hors du dépôt et hors de l'image** (01/12). La ligne ajoutée au `.gitignore` est la même que sur la branche d'Ameni, pour limiter les conflits.
 
+18. **En staging, les doublons sont écartés par un `MERGE` sur `event_id`** (01/12). On n'insère que les identifiants inconnus. J'ai préféré cette méthode à un watermark comme dans le job des KPI : il n'y a pas de limite de temps, et un événement valide arrivé en retard est gardé. Pour l'analyse, c'est une donnée comme une autre.
+
+19. **Une seule table `staging/events` pour tous les types d'événements, avec le payload en JSON** (01/12). Les tables typées par domaine (commandes, paiements, stocks) viendront en zone curated. Faire une table par type dès maintenant aurait multiplié les jobs.
+
+20. **Le contrôle en staging réutilise `check_event` dans une fonction Python** (01/12). Les règles n'existent qu'à un seul endroit, partagé avec le producteur. C'est plus lent qu'avec des expressions Spark natives, mais j'ai mesuré environ 19 000 messages par seconde, alors que notre flux en fait 25 à 50.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -81,7 +87,7 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 ne protège pas deux écritures en même temps ;
 - le format des événements et `product_id` sont provisoires ;
 - le chiffre d'affaires est compté dès la création de la commande ;
-- les événements invalides sont encore filtrés sans quarantaine par le job des KPI (à corriger au lot 2) ;
+- le job des KPI ignore encore les événements invalides sans les compter (ils sont en quarantaine côté staging, et le comptage arrive en A3) ;
 - le décalage d'un lot sur le filtre des retards, à expliquer à l'oral ;
 - les tests tournent dans l'image Docker, sans testcontainers, et il n'y a pas encore de CI ;
 - l'image Spark est lourde (2,5 Go).
@@ -95,11 +101,14 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Accès anonyme refusé sur MinIO** (C1.3) : réponse 403 sur le bucket `raw`.
 - **Ingestion brute complète** (C1.3, C2.2) : 8 321 messages dans Kafka et dans `raw/kafka_events`, aucun manquant, en trop ou en double, malgré un arrêt brutal du job.
 
-Les 42 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+- **Qualité et quarantaine des événements** (C2.3) : sur 9 466 messages en raw, 8 500 en staging, 46 en quarantaine avec leurs motifs et 920 doublons écartés, avec un bilan exact.
+- **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
+
+Les 49 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
-3. Lot 2 : contrôler les événements de la zone raw et mettre les invalides en quarantaine (A2), compter les rejets dans le job des KPI (A3), puis charger Olist en batch (raw, staging, contrôles qualité, bilan des rejets).
+3. Lot 2 : compter les rejets dans le job des KPI (A3), puis charger Olist en batch (raw, staging, contrôles qualité, bilan des rejets).
 4. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.

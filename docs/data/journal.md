@@ -32,6 +32,22 @@ Pour le contrôle, j'ai envoyé 1 500 commandes (153 doublons) et deux messages 
 
 Au passage, j'ai remarqué que les CSV Olist que je venais de déposer dans `data/raw/olist/` auraient été copiés dans l'image Spark (121 Mo). Je les ai exclus de l'image, en plus de les ignorer dans Git.
 
+### Lot 2, étape A2 : contrôle des événements et quarantaine
+
+J'ai ajouté une option `--invalid` au producteur. Elle envoie, en plus des commandes, des messages cassés de quatre façons : JSON illisible, montant décimal, `event_id` absent, heure hors UTC. Je ne tire le hasard que si l'option est active. La même graine redonne donc toujours les mêmes commandes : j'ai vérifié que le scénario T09 produit encore exactement 3 333 messages et 76 608 690 centimes.
+
+Le job `data/stage_events.py` relit la table raw en continu. Pour chaque message, il appelle la même fonction `check_event` que le producteur, avec en plus les cas « message non UTF-8 » et « JSON illisible ». Les règles ne sont écrites qu'à un seul endroit.
+
+Les événements valides vont dans `staging/events`. On y trouve les champs de l'enveloppe typés, le payload gardé en texte JSON et la provenance Kafka. Un événement n'y est inséré que si son `event_id` est inconnu : les doublons sont écartés sans limite de temps, et un retardataire valide n'est pas perdu. Les invalides partent dans `staging/quarantine_events`, avec le message brut et la liste de leurs motifs.
+
+Pour le contrôle, j'ai envoyé 1 000 commandes avec 101 doublons et 44 messages cassés, et j'ai tué le job de staging en pleine réception. Le bilan tombe juste : 9 466 lignes en raw, soit 8 500 en staging, 46 en quarantaine et 920 doublons écartés. Les identifiants de staging sont exactement ceux des messages valides de raw, et la quarantaine contient exactement les messages invalides. Les motifs correspondent à ce que le producteur a envoyé (15 `event_id` absents, 12 heures hors UTC, 7 montants décimaux, 11 JSON illisibles), plus le message de test incomplet d'A1. Chaque table n'a qu'une écriture par lot.
+
+Deux choses apprises en route :
+
+- J'avais écrit dans un commentaire qu'il fallait deux identifiants de lot différents pour les deux tables. En cassant volontairement le code, je me suis rendu compte que c'était faux : Delta garde ces identifiants dans le journal de chaque table, donc le même identifiant convient aux deux. J'ai simplifié.
+- Le journal de progression plantait pour ce job : quand la source est une table Delta, Spark donne une position qui n'est pas du JSON valide. Le job tournait, mais n'affichait plus ses mesures. C'est corrigé et couvert par un test.
+
+J'ai aussi mesuré le coût du contrôle en Python : un lot de 55 955 messages passe en 2,9 secondes, soit environ 19 000 messages par seconde, écritures comprises. C'est très largement suffisant pour notre flux.
 ## Lundi 30 novembre
 
 ### Le producteur de test (`d1bb962`)
