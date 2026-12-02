@@ -174,6 +174,23 @@ Pour la preuve, j'ai écrit `data/validation/olist-multisource/validate.py`. Il 
 
 Pour être sûr que la preuve peut échouer, je l'ai relancée avec une règle différente (les commandes annulées comptées comme ventes). Elle a bien échoué, avec 51 lignes absentes et 392 différentes.
 
+### Lot 3, étape C2 : le catalogue de données
+
+Choix validés : les descriptions sont dans un fichier JSON versionné, les tables de preuve T09 sont décrites par un motif, et une table non décrite bloque le job.
+
+Le catalogue a deux parties :
+
+- `data/catalog.json`, écrit à la main. Il contient ce qu'aucune métadonnée ne peut donner : la description, l'origine (fichier Kaggle, topic Kafka et service qui le publie, tables en amont), le responsable, la fréquence de mise à jour, le job qui produit les données, les transformations, la clé et les données personnelles présentes ;
+- `data/build_catalog.py`, qui complète chaque entrée avec ce qu'il lit dans le lake : schéma, nombre de lignes, version Delta, date et type de la dernière écriture, nombre de fichiers, taille et partitions. Pour `raw/olist`, qui n'est pas une table Delta, il lit les manifestes.
+
+Le résultat va dans `consumption/data_catalog`, et sous forme de `catalogue.md` et `catalogue.json` dans `data/validation/catalogue/run-<horodatage>/` (non versionnés). Il se lance avec `docker compose run --rm build-catalog`.
+
+Pour la recette, le job fait trois vérifications : toute table Delta trouvée dans le lake est décrite, toute entrée du catalogue existe, et l'origine, le responsable et la fréquence sont remplis partout. Il renvoie une erreur sinon. On ne peut donc pas ajouter une table sans la décrire.
+
+Résultat sur le vrai lake, en une minute et demie : 23 entrées, 23 tables Delta, et les trois contrôles OK. Le catalogue se décrit lui-même. Sa ligne est relue après l'écriture : au premier lancement, la table n'existe pas encore au moment où on la décrit.
+
+Contre-épreuve : j'ai créé une table `consumption/essai_non_decrit`. Le job l'a signalée par son nom et a renvoyé le code 1. J'ai ensuite supprimé la table et relancé le job pour repartir d'une version propre.
+
 ## Lundi 30 novembre
 
 ### Le producteur de test (`d1bb962`)

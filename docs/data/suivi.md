@@ -14,7 +14,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Analyse multisource | fait sur Olist | Commandes et catalogue sont croisés par `product_id` pour donner un KPI par date et catégorie. Le recalcul indépendant depuis les CSV donne exactement le même résultat, sans doublon ni rejet. Il faudra le refaire sur les vraies commandes quand le format de `product_id` sera fixé. |
 | Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
 | Mesures du streaming | en partie | J'ai le débit, la durée des lots, le lag et le temps de reprise. Il manque le délai entre l'événement et le KPI, et une comparaison avant/après une optimisation. |
-| Qualité et catalogue de données | en partie | Le rapport de qualité d'Olist est fait, avec un historique dans `consumption/olist_quality`. Le catalogue de données reste à faire au lot 3. |
+| Qualité et catalogue de données | fait | Le rapport de qualité d'Olist a son historique dans `consumption/olist_quality`. Le catalogue décrit les 23 jeux de données du lake (origine, responsable, fréquence, transformations, données personnelles), avec leurs métadonnées réelles, dans `consumption/data_catalog`. |
 | Time travel et compaction | à faire | |
 | Cas temps réel pour la démo | à décider | Je propose la rupture de stock pour le rôle logistique. |
 | Route `/v1/dashboard/summary` | à faire | Le contrat est à écrire avec Ikram et Ameni. |
@@ -96,6 +96,12 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 35. **Une catégorie manquante ne fait pas disparaître le produit** (01/12). Les 610 produits sans catégorie sont rangés sous `unknown`, et les deux catégories sans traduction gardent leur nom portugais. Le chiffre d'affaires total reste ainsi juste. Dans le KPI, une commande dont les articles sont dans deux catégories compte dans chacune d'elles.
 
+36. **Le catalogue mélange une description écrite à la main et des métadonnées lues dans le lake** (01/12). L'origine, le responsable, la fréquence et les transformations ne se déduisent pas d'une table, donc ils sont écrits dans `data/catalog.json`, versionné avec le code. Le schéma, les volumes, la version et la date de dernière écriture sont lus au moment du catalogage, pour ne jamais être périmés.
+
+37. **Une table non décrite fait échouer le catalogue** (01/12). Le job compare les tables Delta trouvées dans les buckets aux entrées du catalogue, dans les deux sens. Les tables de preuve T09, une par run, sont couvertes par un motif (`consumption/t09/*/orders_per_minute`).
+
+38. **Le catalogue est lui-même une table du lake** (01/12). `consumption/data_catalog` est réécrite à chaque lancement, et Delta garde les versions précédentes. L'API Dashboard pourra la lire.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -143,14 +149,15 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Olist en staging** (C2.3, T13) : 1 550 922 enregistrements lus, 1 289 064 chargés, 27 en quarantaine, 261 831 copies exactes écartées et 842 lignes signalées, avec un bilan exact pour chaque table. Les totaux en centavos sont identiques au centavo près aux CSV, et aucun identifiant client en clair ne reste en staging. Le job tourne en une minute environ. Pour le rejouer : `docker compose run --rm stage-olist`.
 - **Rapport de qualité Olist** (C2.3, C2.4) : 63 contrôles OK sur 9 tables, aucune alerte, en 40 secondes. Les contrôles entre tables retrouvent exactement les chiffres des scripts d'Ameni. Pour le rejouer : `docker compose run --rm stage-olist`, puis `docker compose run --rm quality-olist`. Le rapport se trouve dans `data/validation/olist-qualite/run-<horodatage>/rapport.md`.
 - **Analyse multisource Olist** (C2.3) : le KPI par date et catégorie (18 928 lignes, 13 494 400,74 BRL de chiffre d'affaires) est recalculé indépendamment depuis les CSV en Python pur. Résultat : 0 ligne absente, 0 en trop, 0 différente, 0 doublon. Trois commandes connues (une livrée, une annulée, une achetée après 21 h à São Paulo) sont retrouvées à l'identique. Le script échoue bien si on change une règle : 51 lignes absentes et 392 différentes. Pour le rejouer : `docker compose run --rm curate-olist`, puis la commande indiquée en tête de `data/validation/olist-multisource/validate.py`.
+- **Catalogue de données** (C1.3, recette du lake) : 23 jeux de données décrits, 23 tables Delta trouvées, 3 contrôles de recette OK. La contre-épreuve avec une table non décrite fait bien échouer le job. Pour le rejouer : `docker compose run --rm build-catalog`. Le catalogue se trouve dans `data/validation/catalogue/run-<horodatage>/catalogue.md`.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 79 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+Les 86 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
-4. Lot 3 : catalogue de données (C2), puis time travel et compaction (C3).
+4. Lot 3 : time travel et compaction (C3).
 5. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.

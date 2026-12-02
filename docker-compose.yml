@@ -198,6 +198,23 @@ services:
     volumes:
       - ./data/validation/olist-qualite:/out
 
+  # Catalogue de données, après chaque chargement : docker compose run --rm build-catalog
+  build-catalog:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "build_catalog.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      CATALOG_OUT: /out
+    volumes:
+      - ./data/validation/catalogue:/out
+
   # Zone curated et KPI par date et catégorie, après stage-olist : docker compose run --rm curate-olist
   curate-olist:
     build: ./data
