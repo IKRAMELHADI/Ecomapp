@@ -17,7 +17,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Qualité et catalogue de données | fait | Le rapport de qualité d'Olist a son historique dans `consumption/olist_quality`. Le catalogue décrit les 23 jeux de données du lake (origine, responsable, fréquence, transformations, données personnelles), avec leurs métadonnées réelles, dans `consumption/data_catalog`. |
 | Time travel et compaction | fait | Un incident simulé sur le KPI Olist est retrouvé en relisant la version précédente, puis annulé par `RESTORE`. Les tables écrites par un flux se compactent elles-mêmes ; `compact-lake` compacte les tables batch et passe `VACUUM` partout, avec la rétention de 7 jours. Mesures avant/après dans le rapport. |
 | Cas temps réel pour la démo | à décider | Je propose la rupture de stock pour le rôle logistique. |
-| Route `/v1/dashboard/summary` | à faire | Le contrat est à écrire avec Ikram et Ameni. |
+| Route `/v1/dashboard/summary` | fait côté data | L'API lit le KPI temps réel dans le lake et vérifie le JWT et le rôle. Le contrat est proposé dans `data/api/openapi.yaml`. Restent la validation du contrat et du JWT par l'équipe, le passage par la gateway et le branchement de l'onglet Overview par Ikram, et le taux de rupture, qui attend le service Stock d'Ameni. |
 | Métriques Prometheus | à faire | Les mesures sont pour l'instant dans les logs du job. |
 | Feature store et recommandation | plus tard | Prévu après le premier parcours complet. |
 | ADR-003 et ADR-005 | à faire | La matière est dans la partie « À expliquer dans les ADR ». |
@@ -112,6 +112,18 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 43. **Le time travel se démontre sur une vraie table** (02/12). L'incident est simulé sur `consumption/olist_sales_daily`, que l'API ne lit pas encore. La remise en état est dans un `finally`, pour que le KPI ne reste jamais faux, même si le script plante.
 
+44. **L'API Dashboard lit le lake avec `deltalake`, sans Spark** (02/12). La bibliothèque lit les tables Delta directement sur MinIO, en quelques millisecondes, dans une image légère. Une session Spark dans l'API mettrait plusieurs secondes à démarrer et à répondre.
+
+45. **Le contrat de l'API est écrit avant le code** (02/12). Il est dans `data/api/openapi.yaml`, en attendant d'être proposé à l'équipe pour `contracts/`. Un test vérifie que ses champs restent ceux des modèles de l'API, et que la route est déclarée avec la sécurité.
+
+46. **Un JWT provisoire, vérifié par l'API elle-même** (02/12). HS256, avec `sub`, `roles` et `exp` obligatoires, et la clé `JWT_SECRET` dans `.env`. Les droits suivent la matrice de l'énoncé : `admin`, `catalog_manager`, `analyst` et `logistics` lisent, `service_account` reçoit 403. Chaque refus est journalisé. La gateway vérifiera aussi le jeton : l'API ne lui fait pas confiance aveuglément.
+
+47. **Aucun chiffre inventé** (02/12). Le taux de rupture vaut `null` avec une source « indisponible » tant que le service Stock n'existe pas. La réponse donne aussi la version Delta lue et l'âge du KPI : on voit d'où vient le chiffre et s'il est frais.
+
+48. **La table est gardée en mémoire par l'API** (02/12). Entre deux appels, seules les nouvelles versions du journal Delta sont relues. Mesuré : 26,9 ms en rouvrant la table, 9,8 ms en la gardant. Un verrou protège l'objet partagé entre les requêtes.
+
+49. **L'API est un service à part, sur le port 8010** (02/12). Elle a sa propre image (Python, sans Java) et démarre avec la plateforme. Le port 8000 est laissé aux services d'Ameni et d'Ikram.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -122,6 +134,8 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 - **Pattern Outbox** : est-ce qu'on le fait ou pas ?
 - **Fusion des branches d'Ameni**, et résolution du conflit sur `.gitignore` et `docker-compose.yml`.
 - **Règles de qualité Olist, à valider par Ameni** : ce qui part en quarantaine et ce qui est seulement signalé (décision 25). En particulier, les 203 commandes aux dates incohérentes et les 3 paiements `not_defined` sont gardés et signalés. Il faut aussi décider ce qu'on fait des 303 commandes dont le paiement ne correspond pas aux articles, et des 775 commandes sans articles. Le rapport de qualité donne tous ces chiffres.
+- **Contrat et JWT de l'API Dashboard** : valider `data/api/openapi.yaml` avant de le passer dans `contracts/`, et fixer avec Ikram l'algorithme, la clé et les champs du JWT. Il faut aussi choisir les droits de `/v1/dashboard/alerts`, que la matrice ne couvre pas (je propose les mêmes que `/summary`), un format d'erreur commun, et la devise du flux temps réel (l'euro est supposé).
+- **Lecture du stock pour le dashboard** : il faut une route du service Stock qui donne le taux de rupture, ou les quantités et les seuils.
 - **`.env.example`** : il contient la valeur `renova` comme mot de passe. Il faut vérifier que ce n'est pas un vrai mot de passe, et choisir entre `market` et `aquasave` pour le nom de la base.
 
 ## À expliquer dans les ADR et le dossier
@@ -130,7 +144,9 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 
 - un seul broker Kafka avec une réplication à 1 : si le broker tombe, on perd le service ;
 - Spark en mode local, sans cluster ;
-- Spark utilise le compte administrateur de MinIO, en attendant un compte par zone ;
+- Spark et l'API Dashboard utilisent le compte administrateur de MinIO, en attendant un compte par zone ;
+- le JWT est signé avec une clé partagée (HS256) : une clé publique (RS256) éviterait de donner la clé de signature aux services ;
+- la table gardée en mémoire l'est par processus : avec plusieurs copies de l'API, chacune garde la sienne ;
 - une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 (`S3SingleDriverLogStore`) ne protège pas deux écritures en même temps. C'est vrai aussi pour la maintenance : les flux compactent eux-mêmes leurs tables. Pour plusieurs écrivains, il faudrait un LogStore avec verrou externe (DynamoDB sur AWS) ;
 - la compaction automatique se déclenche dès 2 à 4 petits fichiers et réécrit à chaque fois la partition du jour. Sur notre débit, les lots passent d'environ 2,5 à 6 s en raw, ce qui reste loin des 30 s entre deux lots. À plus gros volume, il faudrait espacer les compactions (`spark.databricks.delta.autoCompact.minNumFiles`) ;
 - les mesures de lecture avant et après compaction sont faites sur nos petits volumes : le gain est réel, mais il compterait surtout à grande échelle, où chaque fichier coûte une requête S3 ;
@@ -164,14 +180,16 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Catalogue de données** (C1.3, recette du lake) : 23 jeux de données décrits, 23 tables Delta trouvées, 3 contrôles de recette OK. La contre-épreuve avec une table non décrite fait bien échouer le job. Pour le rejouer : `docker compose run --rm build-catalog`. Le catalogue se trouve dans `data/validation/catalogue/run-<horodatage>/catalogue.md`.
 - **Time travel** (C1.3, recette du lake) : un incident simulé sur `consumption/olist_sales_daily` change 447 lignes du KPI et fait passer le chiffre d'affaires de 1 349 440 074 à 1 359 164 370 centavos. Il se retrouve en relisant la version précédente, par numéro et par date. `RESTORE` remet la table à l'identique en 8,6 s, et l'historique garde l'incident. Pour le rejouer : la commande indiquée en tête de `data/validation/time-travel/validate.py`.
 - **Compaction** (C1.3, C2.4) : à charge égale (12 000 commandes en 20 min), `raw/kafka_events` passe de 148 à 4 fichiers et sa lecture complète de 3 063 à 1 497 ms. `staging/events` passe de 46 à 1 fichier, et sa lecture de 1 433 à 601 ms. Le contenu est identique, vérifié par empreinte. Les écritures batch passent de 24 fichiers à 1. Avec la compaction automatique dans les flux, il reste 7 et 1 fichiers après la même charge, sans perte ni doublon (37 309 messages dans Kafka et en raw). Pour le rejouer : `docker compose run --rm compact-lake`. Le rapport se trouve dans `data/validation/compaction/run-<horodatage>/rapport.md`.
+- **API Dashboard** (C2.1, C2.4) : trois fois 401, un 403 et deux 200 comme attendu ; chiffres égaux à un recalcul direct depuis la table pour les trois jours présents (6 000, 2 800 et 27 000 commandes) ; latence p50 de 12,6 ms et p95 de 14,4 ms sur 300 appels, pour un objectif de 500 ms. La preuve échoue bien face à une API au calcul faussé. Pour la rejouer : `docker compose up -d dashboard-api`, puis la commande indiquée en tête de `data/validation/dashboard-api/validate.py`.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 96 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+Les 96 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 19 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
-4. Lot 4 : mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
-5. Lot 4 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.
+4. Lot 4 : les alertes (pic de commandes d'abord) et la route `/v1/dashboard/alerts` (D2).
+5. Lot 4 : mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
+6. Lot 4 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.

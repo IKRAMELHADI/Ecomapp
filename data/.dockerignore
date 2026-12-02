@@ -5,3 +5,5 @@ __pycache__/
 validation/
 # Fichiers sources Olist (121 Mo) : déposés dans MinIO par le job batch, pas copiés dans l'image.
 raw/
+# API Dashboard : image à part (data/api).
+api/

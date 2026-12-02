@@ -1,0 +1,137 @@
+openapi: 3.1.0
+info:
+  title: API Dashboard
+  version: 1.0.0
+  description: >
+    Lecture seule des KPI calculés par la plateforme data (Kafka, Spark, lake Delta).
+    Proposition de contrat à valider en équipe avant de rejoindre contracts/.
+    Hypothèse à confirmer : les montants du flux temps réel sont en centimes d'euro.
+servers:
+  - url: http://localhost:8010
+paths:
+  /v1/dashboard/summary:
+    get:
+      summary: Chiffres d'une journée UTC
+      operationId: getSummary
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Journée UTC au format AAAA-MM-JJ. Par défaut, aujourd'hui.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Chiffres de la journée et état des sources.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Summary"
+        "401":
+          description: Jeton absent, invalide ou expiré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Date mal formée.
+        "503":
+          description: Table des KPI indisponible dans le lake.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT HS256 avec les champs sub, roles (liste) et exp.
+  schemas:
+    Summary:
+      type: object
+      required: [date, orders, revenue_cents, average_basket_cents, currency, orders_by_hour, stockout_rate_pct, sources]
+      properties:
+        date:
+          type: string
+          format: date
+        orders:
+          type: integer
+          description: Commandes distinctes de la journée.
+        revenue_cents:
+          type: integer
+        average_basket_cents:
+          type: [integer, "null"]
+          description: Chiffre d'affaires divisé par le nombre de commandes ; null sans commande.
+        currency:
+          type: string
+          example: EUR
+        orders_by_hour:
+          type: array
+          items:
+            $ref: "#/components/schemas/HourPoint"
+        stockout_rate_pct:
+          type: [number, "null"]
+          description: Lu via le service Stock ; null tant que la source est indisponible.
+        sources:
+          $ref: "#/components/schemas/Sources"
+    HourPoint:
+      type: object
+      required: [hour, orders, revenue_cents]
+      properties:
+        hour:
+          type: string
+          format: date-time
+        orders:
+          type: integer
+        revenue_cents:
+          type: integer
+    Sources:
+      type: object
+      required: [orders, stock]
+      properties:
+        orders:
+          $ref: "#/components/schemas/OrdersSource"
+        stock:
+          $ref: "#/components/schemas/StockSource"
+    OrdersSource:
+      type: object
+      required: [table, version, last_update, age_seconds, status]
+      properties:
+        table:
+          type: string
+        version:
+          type: integer
+          description: Version Delta lue.
+        last_update:
+          type: [string, "null"]
+          format: date-time
+        age_seconds:
+          type: [integer, "null"]
+          description: Âge de la dernière mise à jour du KPI.
+        status:
+          type: string
+          enum: [ok]
+    StockSource:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, indisponible]
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string

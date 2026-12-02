@@ -1,0 +1,37 @@
+from datetime import date, datetime
+
+from pydantic import BaseModel
+
+
+class HourPoint(BaseModel):
+    hour: datetime
+    orders: int
+    revenue_cents: int
+
+
+class OrdersSource(BaseModel):
+    table: str
+    version: int
+    last_update: datetime | None
+    age_seconds: int | None
+    status: str
+
+
+class StockSource(BaseModel):
+    status: str
+
+
+class Sources(BaseModel):
+    orders: OrdersSource
+    stock: StockSource
+
+
+class Summary(BaseModel):
+    date: date
+    orders: int
+    revenue_cents: int
+    average_basket_cents: int | None
+    currency: str
+    orders_by_hour: list[HourPoint]
+    stockout_rate_pct: float | None
+    sources: Sources

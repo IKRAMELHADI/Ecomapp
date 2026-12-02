@@ -247,6 +247,23 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
 
+  # API Dashboard en lecture seule : http://localhost:8010/v1/dashboard/summary
+  dashboard-api:
+    build: ./data/api
+    image: market-dashboard-api
+    container_name: market-dashboard-api
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "127.0.0.1:8010:8000"
+    restart: unless-stopped
+
   stage-events:
     build: ./data
     image: market-data

@@ -48,6 +48,35 @@ Les quatre contrôles sont OK.
 
 Deux choses à retenir. D'abord, le premier lancement a planté sur la lecture par date : l'heure de commit affichée par l'historique (21:08:00) est un peu antérieure à la date du fichier de journal sur MinIO, que Delta utilise. J'ai donc lu l'état de la table « à l'heure de l'incident », ce qui est de toute façon la vraie question qu'on se pose. Ensuite, la remise en état est dans un `finally`, et ce choix a servi tout de suite. Malgré le plantage, la table a été restaurée, et je n'ai pas eu à réparer le KPI à la main.
 
+### Lot 4, étape D1 : l'API Dashboard, route `summary`
+
+Plan du lot 4 validé, avec quatre choix : l'API lit les tables Delta avec `deltalake` (sans Spark), le contrat et le JWT sont provisoires et seront proposés à l'équipe, la première alerte sera le pic de commandes, et l'avant/après du streaming portera sur l'intervalle du job des KPI. Pour D1, quatre autres choix validés : un paramètre `date` facultatif, un service à part sur le port 8010, la table gardée en mémoire entre deux appels, et un JSON en anglais avec l'euro comme devise supposée.
+
+Avant d'écrire le code, j'ai vérifié que `deltalake` 1.1.4 lisait bien nos tables sur MinIO : 57 lignes de `orders_per_minute` (275 versions) en 180 ms à la première ouverture, et 18 928 lignes du KPI Olist en 30 ms. Petite surprise : depuis la version 1, `deltalake` n'installe plus `pyarrow` tout seul, il faut l'ajouter.
+
+L'API est dans `data/api/`, avec sa propre image légère (Python, sans Java ni Spark) et les dossiers du découpage du prof : `routers`, `schemas`, `services`, `repositories`, `security`, `core`. J'ai écrit le contrat `openapi.yaml` avant le code. Un test vérifie que les champs du contrat et ceux des modèles Pydantic restent les mêmes, et que la route est déclarée avec la sécurité.
+
+`GET /v1/dashboard/summary` renvoie, pour une journée UTC (aujourd'hui par défaut) :
+
+- le nombre de commandes, le chiffre d'affaires et le panier moyen ;
+- les commandes heure par heure ;
+- l'état des sources : la version Delta lue, la date de dernière mise à jour du KPI et son âge en secondes.
+
+Le taux de rupture de stock vaut `null`, avec une source « indisponible » : il se lira via le service Stock d'Ameni, qui n'existe pas encore. Je ne voulais pas d'un chiffre inventé.
+
+Pour la sécurité, l'API vérifie le JWT (HS256, `sub`, `roles` et `exp` obligatoires, clé `JWT_SECRET` dans `.env`). Elle renvoie 401 sans jeton, avec un jeton expiré ou mal signé, ou si `roles` n'est pas une liste. Elle renvoie 403 si aucun rôle n'est autorisé : seuls `admin`, `catalog_manager`, `analyst` et `logistics` peuvent lire, comme dans la matrice de l'énoncé. Chaque refus est journalisé avec la date, l'utilisateur, l'action et le motif.
+
+La table est gardée en mémoire entre deux appels, et seules les nouvelles versions du journal Delta sont relues. Un verrou protège cet objet partagé entre les requêtes.
+
+La preuve, `data/validation/dashboard-api/validate.py`, tourne dans un conteneur à côté de l'API :
+
+- les six cas d'accès donnent ce qui est attendu (trois fois 401, un 403, deux fois 200) ;
+- pour chacun des trois jours présents dans la table, les chiffres de l'API sont égaux à un recalcul fait directement sur la table, heure par heure : 6 000, 2 800 et 27 000 commandes ;
+- sur 300 appels, la latence est de 12,6 ms en médiane et 14,4 ms au p95, pour un objectif de 500 ms ;
+- la lecture de la table prend 26,9 ms en la rouvrant à chaque fois, contre 9,8 ms avec l'objet gardé en mémoire.
+
+Contre-épreuve : j'ai lancé une seconde API avec un calcul du chiffre d'affaires volontairement faux. La preuve a signalé un écart sur les trois jours et renvoyé le code 1.
+
 ## Mardi 1er décembre
 
 J'ai relu tout le lot 1 en le comparant aux documents de cadrage (énoncé, découpage du prof, répartition, architecture AquaSave). La partie temps réel tient la route, mais j'ai trouvé trois choses à corriger :
