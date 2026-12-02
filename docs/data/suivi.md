@@ -174,3 +174,4 @@ Les 96 tests automatiques se lancent avec `docker build -t market-data data && d
 2. Passer les questions ci-dessus en réunion d'équipe.
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
 4. Lot 4 : mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
+5. Lot 4 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.
