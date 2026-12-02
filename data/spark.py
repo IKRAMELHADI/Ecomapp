@@ -23,9 +23,9 @@ def spark_session(app):
         .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
         .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
         .config("spark.sql.session.timeZone", "UTC")
-        # Une date illisible donne null (puis un motif de rejet) au lieu d'une exception de compatibilité Spark 2.
+        # Date illisible : null au lieu d'une exception.
         .config("spark.sql.legacy.timeParserPolicy", "CORRECTED")
-        # Une partition d'état par partition Kafka au lieu de 200 ; ne peut plus changer une fois le checkpoint créé.
+        # Une partition d'état par partition Kafka ; figé une fois le checkpoint créé.
         .config("spark.sql.shuffle.partitions", "3")
         .config("spark.hadoop.fs.s3a.endpoint", os.environ.get("MINIO_ENDPOINT", "http://minio:9000"))
         .config("spark.hadoop.fs.s3a.access.key", os.environ.get("MINIO_ROOT_USER", ""))
@@ -37,9 +37,8 @@ def spark_session(app):
 
 
 def auto_compact(spark, path):
-    # Un flux compacte lui-même les petits fichiers de sa table : avec le LogStore S3 par défaut, un seul
-    # programme doit écrire dans une table Delta, donc pas d'OPTIMIZE lancé à côté par un autre job.
-    # Le réglage par défaut couvre une table que le flux créera à son premier lot.
+    # Le LogStore S3 ne protège qu'un seul écrivain : le flux compacte lui-même sa table.
+    # Le réglage par défaut couvre une table créée au premier lot.
     spark.conf.set(f"spark.databricks.delta.properties.defaults.{AUTO_COMPACT.removeprefix('delta.')}", "true")
     if DeltaTable.isDeltaTable(spark, path):
         if DeltaTable.forPath(spark, path).detail().first().properties.get(AUTO_COMPACT) != "true":
@@ -47,8 +46,7 @@ def auto_compact(spark, path):
 
 
 def offset_total(offsets):
-    # Offsets Kafka : {"topic": {"partition": offset}}. Les autres sources (Delta) n'ont pas cette forme et comptent 0 ;
-    # pour une source Delta, latestOffset n'est même pas du JSON valide.
+    # Une source Delta n'a pas d'offsets Kafka, et pas toujours du JSON valide : elle compte 0.
     try:
         parsed = json.loads(offsets) if offsets else None
     except ValueError:
@@ -67,10 +65,8 @@ class ProgressLog(StreamingQueryListener):
         dropped = sum(s.numRowsDroppedByWatermark for s in p.stateOperators)
         source = p.sources[0]
         offsets = offset_total(source.endOffset)
-        # Sans maxOffsetsPerTrigger, Spark lit tout ce qui est disponible : ce lag reste nul et le vrai lag
-        # se mesure de l'extérieur (offsets Kafka moins offsets= ci-dessous).
+        # Sans maxOffsetsPerTrigger ce lag reste nul : le vrai lag se mesure côté Kafka.
         lag = max(offset_total(source.latestOffset) - offsets, 0)
-        # Compteurs déclarés par les jobs avec DataFrame.observe (ex. lus et rejetés).
         observed = "".join(
             f" {key}={value}" for row in p.observedMetrics.values() for key, value in row.asDict().items()
         )

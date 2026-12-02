@@ -16,8 +16,7 @@ from load_olist_raw import minio_client
 from spark import AUTO_COMPACT, spark_session
 
 OUT_DIR = Path(os.environ.get("COMPACT_OUT", "/out"))
-# Une table est compactée à partir de 10 fichiers d'une taille moyenne sous 32 Mo : en dessous, le gain ne
-# couvre pas la réécriture, et les tables Olist réécrites en 3 fichiers de quelques Mo restent telles quelles.
+# En dessous, la réécriture coûte plus qu'elle ne rapporte.
 MIN_FILES = 10
 MAX_AVG_BYTES = 32 * 1024 * 1024
 READS = 3
@@ -28,8 +27,7 @@ def needs_compaction(files, size):
 
 
 def skip_reason(properties, files, size):
-    # Une table écrite par un flux est compactée par ce flux : un OPTIMIZE lancé d'ici ferait deux programmes
-    # qui écrivent dans la même table, ce que le LogStore S3 par défaut ne protège pas.
+    # Le LogStore S3 ne protège qu'un seul écrivain : une table de flux est compactée par son flux.
     if properties.get(AUTO_COMPACT) == "true":
         return "compactée par son flux"
     if not needs_compaction(files, size):
@@ -38,7 +36,7 @@ def skip_reason(properties, files, size):
 
 
 def object_sizes(client, table):
-    # Les noms de fichiers Delta contiennent un UUID : le nom seul identifie un fichier dans la table.
+    # Les noms de fichiers Delta contiennent un UUID : le nom seul suffit.
     bucket, prefix = table.split("/", 1)
     return {o.object_name.rsplit("/", 1)[1]: o.size
             for o in client.list_objects(bucket, prefix=f"{prefix}/", recursive=True)
@@ -54,7 +52,7 @@ def file_names(spark, uri, version):
 
 
 def fingerprint(df):
-    # Somme des empreintes de lignes : indépendante de l'ordre et du découpage en fichiers, et oblige à tout lire.
+    # Indépendante de l'ordre et du découpage en fichiers.
     row = df.select(F.count(F.lit(1)).alias("n"), F.sum(F.hash(F.to_json(F.struct(*df.columns)))).alias("h")).first()
     return row.n, row.h
 
@@ -73,7 +71,7 @@ def compact(spark, uri, sizes_fn):
             table.optimize().executeCompaction()
             break
         except DeltaConcurrentModificationException as e:
-            # Le MERGE du flux de staging peut réécrire un fichier pendant la compaction : on recommence une fois.
+            # Un job batch lancé en même temps peut entrer en conflit : une seule nouvelle tentative.
             if attempt == 2:
                 raise
             print(f"compaction conflit {uri} : {type(e).__name__}, nouvelle tentative", flush=True)
@@ -81,7 +79,6 @@ def compact(spark, uri, sizes_fn):
     if done is None:
         return None
 
-    # Même données, deux découpages : la version d'avant la compaction et celle qu'elle a créée.
     sizes = sizes_fn()
     before, after = file_names(spark, uri, done - 1), file_names(spark, uri, done)
     timed_read(spark, uri, done - 1)
@@ -112,9 +109,8 @@ def vacuum(spark, uri, sizes_fn):
     sizes = sizes_fn()
     current = set(file_names(spark, uri, table.history(1).first().version))
     unreferenced = {n: s for n, s in sizes.items() if n not in current}
-    # Rétention par défaut de Delta (7 jours) : les versions de la semaine restent lisibles en time travel.
+    # Rétention par défaut (7 jours) : le time travel reste possible sur la semaine.
     table.vacuum()
-    # Relister coûte moins qu'un VACUUM DRY RUN, qui reparcourt toute la table.
     left = sizes_fn()
     removed = [n for n in sizes if n not in left]
     return {

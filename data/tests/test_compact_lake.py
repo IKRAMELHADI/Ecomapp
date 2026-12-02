@@ -142,7 +142,7 @@ def test_vacuum_after_the_retention_deletes_old_versions(spark, tmp_path):
     uri = str(tmp_path / "events")
     small_appends(spark, uri, 4)
     compact(spark, uri, lambda: local_sizes(uri))
-    # Rétention ramenée à zéro sur cette seule table : c'est ce qui se passe au bout de 7 jours en vrai.
+    # Comme au bout de 7 jours en vrai.
     spark.sql(f"ALTER TABLE delta.`{uri}` SET TBLPROPERTIES ('delta.deletedFileRetentionDuration' = 'interval 0 hours')")
     spark.conf.set("spark.databricks.delta.retentionDurationCheck.enabled", "false")
     try:

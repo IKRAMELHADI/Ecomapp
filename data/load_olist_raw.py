@@ -30,7 +30,7 @@ def describe(path):
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             sha.update(chunk)
-    # Un vrai lecteur CSV : les commentaires des avis contiennent des retours à la ligne entre guillemets.
+    # Les commentaires d'avis contiennent des retours à la ligne.
     with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.reader(f)
         columns = next(reader)
@@ -89,7 +89,7 @@ def main():
         print("rien de nouveau à déposer")
         return 0
 
-    # Un dossier par dépôt, horodaté : un fichier rechargé ne remplace jamais une version déjà déposée.
+    # Un dossier par dépôt : un rechargement n'écrase jamais un dépôt précédent.
     now = datetime.now(timezone.utc)
     folder = f"{PREFIX}/ingestion_ts={now:%Y%m%dT%H%M%SZ}"
     for d in new:

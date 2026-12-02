@@ -24,7 +24,6 @@ CHECKPOINT = os.environ.get("STAGING_EVENTS_CHECKPOINT", "s3a://checkpoints/stag
 
 APP_ID = "staging_events"
 
-# Le payload reste en texte JSON : les tables typées par domaine sont le travail de la zone curated.
 ENVELOPE = StructType(
     [
         StructField("event_id", StringType()),
@@ -120,7 +119,7 @@ def write_batch(spark, batch_df, batch_id, events_path, quarantine_path):
         )
 
         good = valid_events(checked).dropDuplicates(["event_id"])
-        # Insertion seulement si l'event_id est inconnu : doublons écartés sans limite de temps, retardataires gardés.
+        # Sans limite de temps, contrairement au watermark du KPI : les retardataires sont gardés.
         spark.conf.set("spark.databricks.delta.write.txnAppId", APP_ID)
         spark.conf.set("spark.databricks.delta.write.txnVersion", str(batch_id))
         try:
@@ -154,7 +153,6 @@ def main():
     spark.sparkContext.setLogLevel("WARN")
     spark.streams.addListener(ProgressLog())
 
-    # La table raw n'existe qu'après le premier lot du job d'ingestion.
     while not DeltaTable.isDeltaTable(spark, RAW_TABLE):
         print(f"en attente de {RAW_TABLE}", flush=True)
         time.sleep(10)

@@ -62,7 +62,6 @@ def main():
         before, after = summary(good_df), summary(bad_df)
         changed = diff(bad_df.select(KPI), good_df.select(KPI))
         top = impacted(bad_df, good_df)
-        # Lecture « telle qu'à cette heure » : Delta prend la dernière version validée avant cet instant.
         by_time = diff(at(spark, timestampAsOf=f"{incident_at:%Y-%m-%d %H:%M:%S.%f}"), good_df)
     finally:
         start = time.perf_counter()

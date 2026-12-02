@@ -12,7 +12,6 @@ CHECKPOINT = os.environ.get("ORDERS_PER_MINUTE_CHECKPOINT", "s3a://checkpoints/o
 # Utilisé seulement au premier démarrage ; ensuite le checkpoint fait foi.
 STARTING_OFFSETS = os.environ.get("ORDERS_STARTING_OFFSETS", "earliest")
 APP_ID = "orders_per_minute"
-# Retard maximum accepté : au-delà, un événement est écarté et compté dans numRowsDroppedByWatermark.
 WATERMARK = "10 minutes"
 
 ORDER_SCHEMA = StructType(
@@ -54,7 +53,7 @@ def parse_orders(raw_df):
         raw_df.withColumn("errors", errors_udf("value"))
         .select(F.from_json(F.col("value").cast("string"), ORDER_SCHEMA).alias("e"), "errors")
         .select("e.*", "errors")
-        # Même règle que la quarantaine du staging : le KPI et la quarantaine comptent les mêmes rejets.
+        # Même règle que la quarantaine du staging.
         .observe(
             "qualite",
             F.count(F.lit(1)).alias("lus"),
@@ -90,8 +89,8 @@ def create_table(spark, path):
 def merge_batch(spark, path, batch_df, batch_id):
     if batch_df.isEmpty():
         return
-    # En mode update, chaque lot porte la valeur complète des fenêtres modifiées : le MERGE remplace, il n'additionne pas.
-    # txnAppId/txnVersion font ignorer par Delta un lot déjà écrit, rejoué après une reprise sur checkpoint.
+    # En mode update, le lot porte la valeur complète de la fenêtre : le MERGE remplace.
+    # txnVersion : Delta ignore un lot déjà écrit, rejoué après une reprise.
     spark.conf.set("spark.databricks.delta.write.txnAppId", APP_ID)
     spark.conf.set("spark.databricks.delta.write.txnVersion", str(batch_id))
     try:

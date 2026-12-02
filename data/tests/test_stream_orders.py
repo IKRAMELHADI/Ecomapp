@@ -123,8 +123,7 @@ def test_replayed_batch_is_ignored(spark, tmp_path):
 
 def test_stream_drops_late_and_duplicate_events(spark, tmp_path):
     on_time = order(1, 1000, 12, 30)
-    # Avec deux opérateurs à état (dédup puis agrégat), le filtre des retards utilise le watermark du lot précédent :
-    # le watermark 12:20 issu du lot 0 n'écarte les retardataires qu'à partir du lot 2.
+    # Deux opérateurs à état : le watermark du lot 0 n'écarte les retardataires qu'au lot 2.
     batches = [
         [on_time],
         [order(3, 700, 12, 30, 20)],

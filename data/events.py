@@ -2,7 +2,7 @@ import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
-# Enveloppe provisoire reprise du cadrage AquaSave : à aligner sur contracts/ dès que l'équipe a fixé le format.
+# Format provisoire, à aligner sur contracts/.
 SCHEMA_VERSION = 1
 
 TOPICS = {
@@ -43,7 +43,7 @@ def make_event(event_type, aggregate_id, payload, correlation_id=None, event_tim
 
 
 def is_uuid(value):
-    # Forme canonique exigée : deux écritures d'un même UUID échapperaient à la déduplication par event_id.
+    # Forme canonique : sinon deux écritures d'un même UUID échappent à la déduplication.
     try:
         return str(uuid.UUID(value)) == value
     except (TypeError, ValueError, AttributeError):
@@ -91,7 +91,6 @@ def check_event(event):
 
 
 def event_errors(raw):
-    # Version de check_event pour un message Kafka brut, qui peut ne même pas être lisible.
     if raw is None:
         return ["message vide"]
     try:

@@ -10,7 +10,6 @@ CHECKPOINT = os.environ.get("RAW_EVENTS_CHECKPOINT", "s3a://checkpoints/raw_kafk
 
 
 def to_raw(kafka_df):
-    # Zone raw : le message est gardé tel quel (octets), on n'ajoute que la provenance et la version de schéma.
     return kafka_df.select(
         "topic",
         "partition",
@@ -20,7 +19,7 @@ def to_raw(kafka_df):
         "value",
         F.get_json_object(F.col("value").cast("string"), "$.schema_version").cast("int").alias("schema_version"),
         F.current_timestamp().alias("ingested_at"),
-        # Date issue de Kafka et non de l'ingestion : un même message tombe toujours dans la même partition.
+        # Date Kafka : un message rejoué retombe dans la même partition.
         F.to_date("timestamp").alias("kafka_date"),
     )
 
@@ -44,7 +43,7 @@ def main():
         .outputMode("append")
         .partitionBy("topic", "kafka_date")
         .option("checkpointLocation", CHECKPOINT)
-        # Pas de besoin de fraîcheur en zone raw : des lots plus espacés font moins de petits fichiers.
+        # Pas besoin de fraîcheur en raw : moins de petits fichiers.
         .trigger(processingTime="30 seconds")
         .start(TABLE)
     )

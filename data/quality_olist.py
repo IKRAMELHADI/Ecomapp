@@ -13,11 +13,10 @@ from stage_olist import STAGING_ROOT, TABLES
 QUALITY_TABLE = os.environ.get("OLIST_QUALITY_TABLE", "s3a://consumption/olist_quality")
 OUT_DIR = Path(os.environ.get("QUALITY_OUT", "/out"))
 
-# Au-delà, la source ou les règles de staging sont à revoir avant d'utiliser la table.
 MAX_QUARANTINE = 0.01
 LINEAGE = ["anomalies", "ingestion_ts", "source_file", "staged_at"]
 
-# Contrat de chaque table de staging, vérifié indépendamment des règles du job de staging.
+# Contrat écrit à part, indépendant des règles du staging.
 REQUIRED = {
     "categories": ["product_category_name", "product_category_name_english"],
     "customers": ["customer_id", "customer_key", "customer_zip_code_prefix", "customer_city", "customer_state"],
@@ -43,7 +42,6 @@ def info(table, name, value):
 
 def table_checks(name, bilan, staged, quarantined, key, required):
     columns = [c for c in staged.columns if c not in LINEAGE]
-    # Sans clé (géolocalisation), l'unicité porte sur la ligne entière.
     key = key or columns
     stats = staged.agg(
         F.count(F.lit(1)).alias("rows"),
@@ -248,7 +246,6 @@ def main():
     results = build_report(spark, STAGING_ROOT)
 
     schema = "run_ts timestamp, staging_run_ts timestamp, table string, controle string, valeur string, seuil string, etat string"
-    # Une centaine de lignes par lancement : un seul fichier au lieu d'un par cœur.
     spark.createDataFrame(quality_rows(results), schema).coalesce(1).write.format("delta").mode("append").save(QUALITY_TABLE)
 
     run_dir = OUT_DIR / f"run-{results['genere_le']:%Y%m%dT%H%M%SZ}"

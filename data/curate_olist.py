@@ -10,15 +10,14 @@ from stage_olist import STAGING_ROOT
 CURATED_ROOT = os.environ.get("OLIST_CURATED", "s3a://curated/olist")
 DAILY_TABLE = os.environ.get("OLIST_DAILY_TABLE", "s3a://consumption/olist_sales_daily")
 
-# Définition provisoire du chiffre d'affaires, en attendant la décision d'équipe : prix des articles hors frais
-# de port, commandes ni annulées ni indisponibles. Seul endroit à modifier si la règle change.
+# Chiffre d'affaires provisoire (prix hors port), à valider en équipe.
 NOT_SALES = ["canceled", "unavailable"]
 UNKNOWN = "unknown"
 LINEAGE = ["ingestion_ts", "source_file", "staged_at"]
 
 
 def amount_case(items, paid):
-    # Tolérance d'un centavo, comme dans le contrôle d'Ameni (arrondis de la source).
+    # Tolérance d'un centavo, comme dans le contrôle d'Ameni.
     gap = paid - items
     return (
         F.when(items.isNull() & paid.isNull(), "ni articles ni paiement")
@@ -31,7 +30,6 @@ def amount_case(items, paid):
 
 
 def curated_products(products, categories):
-    # Deux catégories n'ont pas de traduction : elles gardent leur nom portugais plutôt que de passer en unknown.
     names = categories.select("product_category_name", "product_category_name_english")
     return (
         products.drop(*LINEAGE)
@@ -68,14 +66,13 @@ def curated_sales(items, orders, products):
         items.drop("anomalies", *LINEAGE)
         .join(order_cols, "order_id", "left")
         .join(product_cols, "product_id", "left")
-        # La session Spark est en UTC : la date d'achat est la date UTC (règle du projet).
+        # Date UTC : la session Spark est en UTC.
         .withColumn("purchase_date", F.to_date("order_purchase_ts"))
     )
 
 
 def sales_daily(sales):
-    # Une commande dont les articles sont dans deux catégories compte dans chacune : la somme des commandes
-    # sur les catégories d'un jour peut dépasser le nombre de commandes du jour.
+    # Une commande sur deux catégories compte dans chacune.
     return (
         sales.where("is_sale")
         .groupBy("purchase_date", "category")

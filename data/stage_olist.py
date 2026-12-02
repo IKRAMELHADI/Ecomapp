@@ -14,7 +14,6 @@ from spark import spark_session
 
 STAGING_ROOT = os.environ.get("OLIST_STAGING", "s3a://staging/olist")
 
-# Les dates Olist sont en heure locale de São Paulo, heure d'été comprise jusqu'en 2019.
 SOURCE_TZ = "America/Sao_Paulo"
 TS_FORMAT = "yyyy-MM-dd HH:mm:ss"
 ID = r"^[0-9a-f]{32}$"
@@ -24,7 +23,7 @@ ZIP = r"^\d{5}$"
 STATE = r"^[A-Z]{2}$"
 STATUSES = ["created", "approved", "invoiced", "processing", "shipped", "delivered", "canceled", "unavailable"]
 PAYMENT_TYPES = ["credit_card", "boleto", "voucher", "debit_card"]
-# Rectangle englobant le Brésil, îles atlantiques comprises (Fernando de Noronha, Trindade).
+# Îles comprises (Fernando de Noronha, Trindade).
 LAT = (-33.8, 5.3)
 LNG = (-74.0, -28.8)
 
@@ -43,7 +42,7 @@ def day(c):
 
 
 def cents(c):
-    # Passage par un décimal : 0.29 * 100 en flottant donne 28.999999999999996.
+    # En flottant, 0.29 * 100 donne 28.999999999999996.
     return F.when(F.col(c).rlike(AMOUNT), (F.col(c).cast("decimal(14,2)") * 100).cast("long"))
 
 
@@ -122,7 +121,7 @@ def sellers(df):
 
 
 def products(df):
-    # La source écrit « lenght » : le nom est corrigé ici, la valeur d'origine reste dans record.
+    # « lenght » dans la source.
     sizes = {
         "product_name_lenght": "product_name_length",
         "product_description_lenght": "product_description_length",
@@ -178,7 +177,7 @@ def orders(df):
             unreadable("order_estimated_delivery_date", estimated),
         ]
     )
-    # Dates incohérentes : la commande a existé, on la garde et on la signale.
+    # La commande a existé : signalée, pas rejetée.
     anomalies = reasons(
         [
             (~status.isin(STATUSES), "statut inconnu"),
@@ -331,8 +330,8 @@ def geolocation(df):
     )
 
 
-# Ordre de traitement : une table référencée est chargée avant celles qui la référencent.
-# refs : (colonne, table référencée, rejet si inconnue ; sinon simple signalement).
+# Une table référencée passe avant celles qui la référencent.
+# refs : (colonne, table, rejet si inconnue sinon signalement).
 TABLES = [
     {"name": "categories", "file": "product_category_name_translation.csv", "key": ["product_category_name"], "transform": categories},
     {
@@ -372,7 +371,7 @@ TABLES = [
         "transform": payments,
     },
     {
-        # review_id seul n'est pas unique dans Olist : un même avis peut couvrir plusieurs commandes.
+        # review_id seul n'est pas unique : un avis peut couvrir plusieurs commandes.
         "name": "reviews",
         "file": "olist_order_reviews_dataset.csv",
         "key": ["review_id", "order_id"],
@@ -384,9 +383,8 @@ TABLES = [
 
 
 def read_csv(spark, path):
-    # multiLine : les commentaires des avis contiennent des retours à la ligne entre guillemets.
     df = spark.read.option("header", True).option("multiLine", True).option("escape", '"').csv(path)
-    # \s et non trim : 18 commentaires d'avis ne contiennent que des retours à la ligne.
+    # \s et non trim : certains commentaires ne contiennent que des retours à la ligne.
     return df.select([F.when(~F.col(c).rlike(r"^\s*$"), F.col(c)).alias(c) for c in df.columns])
 
 
@@ -402,12 +400,11 @@ def stage_table(spark, spec, source, root, parents, secret, staged_at=None):
     if expected is not None and total != expected:
         raise RuntimeError(f"{spec['name']} : {total} enregistrements lus, {expected} attendus d'après le manifeste")
 
-    # Copies exactes écartées et comptées ; une même clé avec un contenu différent part en quarantaine.
     df = raw.dropDuplicates()
     hashed = F.udf(lambda v: pseudonym(v, secret), StringType())
     for c in spec.get("pseudo", []):
         df = df.withColumn(c, hashed(c))
-    # record est pris après la pseudonymisation : la quarantaine ne contient pas non plus l'identifiant en clair.
+    # Après la pseudonymisation : rien en clair, même en quarantaine.
     checked = spec["transform"](df.withColumn("record", F.to_json(F.struct(*raw.columns))))
 
     if spec["key"]:
@@ -466,7 +463,7 @@ def write_bilan(spark, root, run_ts, sources, reports):
 
 
 def stage_all(spark, sources, root, secret):
-    # Même staged_at pour toutes les tables d'un lancement : le rapport de qualité vérifie qu'elles vont ensemble.
+    # Même staged_at pour tout le lancement : le rapport de qualité le vérifie.
     run_ts = datetime.now(timezone.utc).replace(tzinfo=None)
     parents, reports, quarantine = {}, {}, []
     for spec in TABLES:
@@ -488,7 +485,7 @@ def stage_all(spark, sources, root, secret):
         .option("overwriteSchema", "true")
         .save(f"{root}/_quarantine")
     )
-    # Écrit en dernier : un bilan n'existe que pour un lancement allé jusqu'au bout.
+    # En dernier : pas de bilan pour un lancement interrompu.
     write_bilan(spark, root, run_ts, sources, reports)
     return reports
 

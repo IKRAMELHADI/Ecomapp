@@ -16,7 +16,6 @@ OUT_DIR = Path(os.environ.get("CATALOG_OUT", "/out"))
 BUCKETS = ["raw", "staging", "curated", "consumption"]
 FIELDS = ["chemin", "zone", "format", "description", "origine", "responsable", "frequence", "produit_par",
           "transformations", "cle", "donnees_personnelles"]
-# Ce que la recette vérifie pour chaque jeu de données.
 REQUIRED = ["origine", "responsable", "frequence"]
 SCHEMA = (
     "chemin string, zone string, format string, description string, origine string, responsable string, "
@@ -41,7 +40,6 @@ def lake_tables(client):
 
 
 def matches(entry, found):
-    # Une entrée peut décrire plusieurs tables avec un motif (consumption/t09/*/orders_per_minute).
     return sorted(p for p in found if fnmatch.fnmatchcase(p, entry["chemin"]))
 
 
@@ -181,7 +179,7 @@ def main():
     catalog_df = spark.createDataFrame([tuple(r[c] for c in COLUMNS) for r in rows], SCHEMA).coalesce(1)
     catalog_df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(f"s3a://{CATALOG_TABLE}")
 
-    # Le catalogue se décrit lui-même : sa ligne est relue après l'écriture, et les contrôles voient la table.
+    # Relue après l'écriture : au premier lancement, la table du catalogue n'existait pas encore.
     found = lake_tables(client)
     rows = [describe(e, found) if e["chemin"] == CATALOG_TABLE else r for e, r in zip(entries, rows)]
     csv_present = {r["chemin"] for r in rows if r["format"] == "csv" and r["tables"]}

@@ -9,7 +9,7 @@ from confluent_kafka import Producer
 
 from events import TOPICS, make_event, to_bytes
 
-# Identifiants et prix provisoires, en attendant le format de product_id décidé en équipe.
+# Provisoire, en attendant le format de product_id.
 PRICES = {
     1001: 4990,
     1002: 1290,
@@ -70,14 +70,12 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
         )
         events.append(event)
 
-        # Renvoi applicatif à l'identique (même event_id) : l'idempotence du producteur Kafka ne le filtre pas,
-        # c'est à Spark de le dédupliquer.
+        # Même event_id : l'idempotence Kafka ne le filtre pas, c'est à Spark de dédupliquer.
         if rng.random() < duplicates:
             events.append(event)
             stats["duplicates"] += 1
 
-        # Message cassé envoyé en plus de la commande valide. Tirage seulement si l'option est active,
-        # pour qu'une graine donne toujours les mêmes commandes qu'avant.
+        # Tirage seulement si l'option est active : une graine redonne les mêmes commandes.
         if invalid and rng.random() < invalid:
             kind = rng.choice(BROKEN_KINDS)
             events.append(broken_event(kind, order_id, event_time))
@@ -107,7 +105,6 @@ def send(events, bootstrap, rate=0):
         try:
             producer.produce(topic, key=key, value=value, on_delivery=on_delivery)
         except BufferError:
-            # File d'envoi locale pleine sans limite de débit : on laisse partir des messages puis on réessaie.
             producer.poll(1)
             producer.produce(topic, key=key, value=value, on_delivery=on_delivery)
         producer.poll(0)
