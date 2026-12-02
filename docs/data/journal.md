@@ -2,6 +2,52 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Mercredi 2 décembre
+
+### Lot 3, étape C3 : time travel et compaction
+
+Choix validés : le time travel se démontre sur la vraie table du KPI Olist, une règle automatique décide quelles tables compacter, et on garde la rétention par défaut de Delta.
+
+**Les petits fichiers venaient d'abord de mes jobs batch.** En relisant le catalogue, j'ai vu que `consumption/data_catalog` avait 23 fichiers pour 23 lignes. `createDataFrame` répartit les lignes sur autant de partitions que de cœurs, et chaque partition donne un fichier. L'historique Delta le confirme : 24 fichiers par écriture pour le rapport de qualité et le catalogue, 10 pour le bilan du staging. J'ai ajouté un `coalesce(1)` aux trois endroits. Après relance, chaque écriture ne donne plus qu'un fichier. Ce cas ne relève pas de la compaction : il fallait corriger la cause.
+
+**La compaction (`data/compact_lake.py`).** Le job parcourt toutes les tables Delta du lake. Il compacte celles qui ont au moins 10 fichiers d'une taille moyenne inférieure à 32 Mo. Les tables Olist, réécrites en 3 fichiers de quelques Mo, ne sont pas touchées. Pour la mesure, il compare deux versions de la même table, celle d'avant `OPTIMIZE` et celle que `OPTIMIZE` a créée. Ce sont exactement les mêmes données, mais découpées différemment. La comparaison reste juste même si la table a bougé entre-temps. Le job vérifie que le contenu est identique avec une empreinte de toutes les lignes. Il mesure le temps d'une lecture complète : une lecture de chauffe, puis la médiane de 3 lectures. Il passe ensuite `VACUUM` sur toutes les tables. Le rapport sort dans `data/validation/compaction/run-<horodatage>/`. Le job se lance avec `docker compose run --rm compact-lake`.
+
+Pour la mesure, j'ai fait tourner la pile streaming avec 12 000 commandes envoyées en 20 minutes. Pendant la compaction, 3 000 autres arrivaient :
+
+| Table | Fichiers | Taille moyenne | Lecture complète |
+|---|---|---|---|
+| `raw/kafka_events` | 148 → 4 | 24 Ko → 784 Ko | 3 063 → 1 497 ms |
+| `staging/events` | 46 → 1 | 63 Ko → 2,7 Mo | 1 433 → 601 ms |
+| `consumption/olist_quality` | 49 → 1 | 2,4 Ko → 4,3 Ko | 2 117 → 656 ms |
+| `staging/olist/_bilan` | 19 → 1 | 4,2 Ko → 5,5 Ko | 1 252 → 432 ms |
+
+Le contenu est identique pour les quatre tables. `raw/kafka_events` garde 4 fichiers parce que la compaction se fait par partition (topic et jour).
+
+J'avais un doute sur `staging/events`. Le flux y fait un `MERGE` à chaque lot, et un `MERGE` peut entrer en conflit avec une compaction qui réécrit les mêmes fichiers. J'ai prévu une nouvelle tentative dans le job, et j'ai vérifié l'effet sur les flux. Résultat : aucun conflit, aucun redémarrage des trois conteneurs de streaming. Après coup, il y a 25 094 messages dans Kafka et 25 094 en raw, sans doublon. Staging contient 23 800 événements, tous distincts, et la quarantaine 74. L'écart de 1 220 correspond exactement aux doublons envoyés exprès par les producteurs.
+
+**Ce résultat ne suffisait pas.** En relisant mes simplifications, je suis retombé sur une limite que j'avais notée : avec la configuration par défaut sur S3, une seule application doit écrire dans une table Delta. J'ai vérifié : Delta tourne avec `S3SingleDriverLogStore`. Ce LogStore ne protège que les écritures faites depuis un même programme Spark. Si deux programmes valident un commit au même moment, l'un peut écraser l'autre, et des données se perdent sans erreur. Un `OPTIMIZE` lancé par `compact-lake` sur une table alimentée par un flux, c'est exactement ce cas. L'essai s'est bien passé, mais par chance, pas par construction. Le `VACUUM`, lui, ne pose pas ce problème : l'historique ne contient aucun commit de `VACUUM`, il supprime seulement des fichiers plus vieux que la rétention.
+
+J'ai donc changé l'organisation. Les tables écrites par un flux se compactent elles-mêmes, avec la compaction automatique de Delta (`delta.autoOptimize.autoCompact`), qui existe depuis Delta 3.1. Elle tourne dans le programme qui écrit déjà la table, juste après ses commits. Chaque flux pose la propriété sur ses tables au démarrage (`auto_compact` dans `spark.py`), y compris pour une table qu'il créera à son premier lot. `compact-lake` saute les tables qui portent cette propriété, avec la raison dans le rapport. Il garde la compaction des tables batch et le `VACUUM` de tout le lake. Les mesures du tableau ci-dessus restent valables pour l'effet de la compaction. C'est la façon de la lancer qui change.
+
+J'ai refait la même charge de 20 minutes (12 000 commandes) avec la compaction automatique. Sans elle, `raw/kafka_events` était monté à 148 fichiers et `staging/events` à 46. Avec elle, il en reste 7 et 1. Les flux ont fait 42 et 40 compactions, sans erreur ni redémarrage. Après la charge, Kafka et raw contiennent 37 309 messages, sans doublon. Staging contient 35 800 événements, tous distincts, et la quarantaine est restée à 74 : aucun lot n'a été relu à cause des compactions.
+
+Je pensais qu'elle attendrait une cinquantaine de fichiers. L'historique montre qu'elle se déclenche dès 4 petits fichiers dans une partition de raw, et 2 dans staging. Elle réécrit à chaque fois la partition du jour. Les lots sont passés d'environ 2,5 s à 6,4 s en raw, et de 5,6 s à 9 s en staging. Cette comparaison n'est pas propre : une partie de la charge a tourné en même temps que mes tests. Mais on reste loin des 30 s entre deux lots, donc la fraîcheur ne change pas. À plus gros volume, il faudrait espacer les compactions. Ce sera un bon sujet pour l'avant/après des mesures du streaming.
+
+Le `VACUUM` n'a rien supprimé, et c'est voulu. Avec la rétention de 7 jours, les fichiers remplacés restent lisibles pour le time travel. Le rapport donne quand même, table par table, ce qui sera libéré. Par exemple, `consumption/orders_per_minute` traîne 153 anciens fichiers : chaque `MERGE` du job des KPI réécrit la table. Un test montre l'autre face : une fois la rétention passée, `VACUUM` supprime les fichiers et l'ancienne version n'est plus lisible.
+
+Le premier lancement a pris 17 minutes, presque toutes passées dans `VACUUM` : je le lançais deux fois par table, une fois en simulation (`DRY RUN`) pour compter, puis pour de vrai. J'ai remplacé la simulation par un listing du bucket avant et après, qui ne coûte presque rien. Au deuxième lancement, le job a pris 5 min 30 : 66 s pour la compaction et les mesures, 258 s pour `VACUUM` sur les 23 tables. Les deux lancements ne sont pas tout à fait comparables, puisque le premier tournait pendant une charge et compactait quatre tables. Ce deuxième lancement a de nouveau compacté `raw/kafka_events` (31 → 4 fichiers, lecture 1 251 → 367 ms) et `staging/events` (10 → 1), alimentés entre-temps par les 3 000 commandes.
+
+**Le time travel (`data/validation/time-travel/validate.py`).** J'ai simulé un vrai incident sur `consumption/olist_sales_daily` : une réécriture du KPI qui oublie d'exclure les commandes annulées et indisponibles. Le script fait quatre choses :
+
+- il retrouve l'écart en relisant la version précédente : 447 lignes changées ou ajoutées, et un chiffre d'affaires qui passe de 1 349 440 074 à 1 359 164 370 centavos. C'est exactement le total des prix en staging, puisque plus rien n'est exclu ;
+- il relit l'état de la table juste avant l'incident, par numéro de version et par date ;
+- il remet la table en état avec `RESTORE`, en 8,6 secondes, et vérifie qu'elle est identique ligne à ligne à la version d'avant ;
+- il vérifie que l'historique garde l'écriture fautive et la restauration, et que la version fautive reste lisible pour l'enquête.
+
+Les quatre contrôles sont OK.
+
+Deux choses à retenir. D'abord, le premier lancement a planté sur la lecture par date : l'heure de commit affichée par l'historique (21:08:00) est un peu antérieure à la date du fichier de journal sur MinIO, que Delta utilise. J'ai donc lu l'état de la table « à l'heure de l'incident », ce qui est de toute façon la vraie question qu'on se pose. Ensuite, la remise en état est dans un `finally`, et ce choix a servi tout de suite. Malgré le plantage, la table a été restaurée, et je n'ai pas eu à réparer le KPI à la main.
+
 ## Mardi 1er décembre
 
 J'ai relu tout le lot 1 en le comparant aux documents de cadrage (énoncé, découpage du prof, répartition, architecture AquaSave). La partie temps réel tient la route, mais j'ai trouvé trois choses à corriger :

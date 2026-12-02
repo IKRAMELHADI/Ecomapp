@@ -15,7 +15,7 @@ from pyspark.sql.types import (
 )
 
 from events import event_errors
-from spark import ProgressLog, spark_session
+from spark import ProgressLog, auto_compact, spark_session
 
 RAW_TABLE = os.environ.get("RAW_EVENTS_TABLE", "s3a://raw/kafka_events")
 EVENTS_TABLE = os.environ.get("STAGING_EVENTS_TABLE", "s3a://staging/events")
@@ -159,6 +159,8 @@ def main():
         print(f"en attente de {RAW_TABLE}", flush=True)
         time.sleep(10)
     create_tables(spark, EVENTS_TABLE, QUARANTINE_TABLE)
+    auto_compact(spark, EVENTS_TABLE)
+    auto_compact(spark, QUARANTINE_TABLE)
 
     query = (
         stage_stream(spark, RAW_TABLE, EVENTS_TABLE, QUARANTINE_TABLE, CHECKPOINT)

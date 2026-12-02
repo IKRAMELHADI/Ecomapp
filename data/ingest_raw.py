@@ -3,7 +3,7 @@ import os
 from pyspark.sql import functions as F
 
 from events import TOPICS
-from spark import ProgressLog, spark_session
+from spark import ProgressLog, auto_compact, spark_session
 
 TABLE = os.environ.get("RAW_EVENTS_TABLE", "s3a://raw/kafka_events")
 CHECKPOINT = os.environ.get("RAW_EVENTS_CHECKPOINT", "s3a://checkpoints/raw_kafka_events")
@@ -29,6 +29,7 @@ def main():
     spark = spark_session("ingest_raw")
     spark.sparkContext.setLogLevel("WARN")
     spark.streams.addListener(ProgressLog())
+    auto_compact(spark, TABLE)
 
     kafka_df = (
         spark.readStream.format("kafka")

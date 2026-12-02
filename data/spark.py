@@ -1,10 +1,13 @@
 import json
 import os
 
+from delta.tables import DeltaTable
 from pyspark.sql import SparkSession
 from pyspark.sql.streaming import StreamingQueryListener
 
 # Versions alignées sur pyspark 3.5.9 (Scala 2.12, Hadoop 3.3.4 embarqué) et delta-spark 3.3.3.
+AUTO_COMPACT = "delta.autoOptimize.autoCompact"
+
 PACKAGES = [
     "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.9",
     "io.delta:delta-spark_2.12:3.3.3",
@@ -31,6 +34,16 @@ def spark_session(app):
         .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
         .getOrCreate()
     )
+
+
+def auto_compact(spark, path):
+    # Un flux compacte lui-même les petits fichiers de sa table : avec le LogStore S3 par défaut, un seul
+    # programme doit écrire dans une table Delta, donc pas d'OPTIMIZE lancé à côté par un autre job.
+    # Le réglage par défaut couvre une table que le flux créera à son premier lot.
+    spark.conf.set(f"spark.databricks.delta.properties.defaults.{AUTO_COMPACT.removeprefix('delta.')}", "true")
+    if DeltaTable.isDeltaTable(spark, path):
+        if DeltaTable.forPath(spark, path).detail().first().properties.get(AUTO_COMPACT) != "true":
+            spark.sql(f"ALTER TABLE delta.`{path}` SET TBLPROPERTIES ('{AUTO_COMPACT}' = 'true')")
 
 
 def offset_total(offsets):

@@ -15,7 +15,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
 | Mesures du streaming | en partie | J'ai le débit, la durée des lots, le lag et le temps de reprise. Il manque le délai entre l'événement et le KPI, et une comparaison avant/après une optimisation. |
 | Qualité et catalogue de données | fait | Le rapport de qualité d'Olist a son historique dans `consumption/olist_quality`. Le catalogue décrit les 23 jeux de données du lake (origine, responsable, fréquence, transformations, données personnelles), avec leurs métadonnées réelles, dans `consumption/data_catalog`. |
-| Time travel et compaction | à faire | |
+| Time travel et compaction | fait | Un incident simulé sur le KPI Olist est retrouvé en relisant la version précédente, puis annulé par `RESTORE`. Les tables écrites par un flux se compactent elles-mêmes ; `compact-lake` compacte les tables batch et passe `VACUUM` partout, avec la rétention de 7 jours. Mesures avant/après dans le rapport. |
 | Cas temps réel pour la démo | à décider | Je propose la rupture de stock pour le rôle logistique. |
 | Route `/v1/dashboard/summary` | à faire | Le contrat est à écrire avec Ikram et Ameni. |
 | Métriques Prometheus | à faire | Les mesures sont pour l'instant dans les logs du job. |
@@ -102,6 +102,16 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 38. **Le catalogue est lui-même une table du lake** (01/12). `consumption/data_catalog` est réécrite à chaque lancement, et Delta garde les versions précédentes. L'API Dashboard pourra la lire.
 
+39. **Un seul fichier par écriture dans les jobs batch** (02/12). Le rapport de qualité, le catalogue et le bilan du staging écrivent quelques dizaines de lignes. Sans `coalesce(1)`, Spark en faisait 24 fichiers, un par cœur. Il valait mieux corriger la cause que compacter ensuite.
+
+40. **Une règle de compaction plutôt qu'une liste de tables** (02/12). `compact-lake` compacte toute table d'au moins 10 fichiers d'une taille moyenne inférieure à 32 Mo. Une nouvelle table est donc couverte sans toucher au code. Il mesure sur deux versions de la même table, avant et après `OPTIMIZE`, et vérifie avec une empreinte que le contenu n'a pas changé.
+
+41. **Les tables écrites par un flux se compactent elles-mêmes** (02/12). Delta tourne avec `S3SingleDriverLogStore`, qui ne protège que les écritures d'un même programme Spark. Un `OPTIMIZE` lancé par un autre job pendant que le flux écrit pourrait faire perdre un commit. Les flux activent donc `delta.autoOptimize.autoCompact` sur leurs tables, et `compact-lake` ne touche jamais une table qui porte cette propriété.
+
+42. **La rétention par défaut de Delta** (02/12). Un fichier remplacé reste 7 jours avant que `VACUUM` puisse le supprimer, et le journal garde 30 jours. Le time travel est donc garanti sur une semaine. Une rétention par zone se décidera avec Ikram, avec la sécurité du lake. `VACUUM` ne crée pas de commit et ne supprime que des fichiers hors rétention : il peut tourner pendant les flux.
+
+43. **Le time travel se démontre sur une vraie table** (02/12). L'incident est simulé sur `consumption/olist_sales_daily`, que l'API ne lit pas encore. La remise en état est dans un `finally`, pour que le KPI ne reste jamais faux, même si le script plante.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -121,7 +131,9 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - un seul broker Kafka avec une réplication à 1 : si le broker tombe, on perd le service ;
 - Spark en mode local, sans cluster ;
 - Spark utilise le compte administrateur de MinIO, en attendant un compte par zone ;
-- une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 ne protège pas deux écritures en même temps ;
+- une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 (`S3SingleDriverLogStore`) ne protège pas deux écritures en même temps. C'est vrai aussi pour la maintenance : les flux compactent eux-mêmes leurs tables. Pour plusieurs écrivains, il faudrait un LogStore avec verrou externe (DynamoDB sur AWS) ;
+- la compaction automatique se déclenche dès 2 à 4 petits fichiers et réécrit à chaque fois la partition du jour. Sur notre débit, les lots passent d'environ 2,5 à 6 s en raw, ce qui reste loin des 30 s entre deux lots. À plus gros volume, il faudrait espacer les compactions (`spark.databricks.delta.autoCompact.minNumFiles`) ;
+- les mesures de lecture avant et après compaction sont faites sur nos petits volumes : le gain est réel, mais il compterait surtout à grande échelle, où chaque fichier coûte une requête S3 ;
 - le format des événements et `product_id` sont provisoires ;
 - le chiffre d'affaires est compté dès la création de la commande, et sa définition Olist est provisoire ;
 - les KPI sont comptés par date UTC et non par date locale ;
@@ -150,14 +162,15 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Rapport de qualité Olist** (C2.3, C2.4) : 63 contrôles OK sur 9 tables, aucune alerte, en 40 secondes. Les contrôles entre tables retrouvent exactement les chiffres des scripts d'Ameni. Pour le rejouer : `docker compose run --rm stage-olist`, puis `docker compose run --rm quality-olist`. Le rapport se trouve dans `data/validation/olist-qualite/run-<horodatage>/rapport.md`.
 - **Analyse multisource Olist** (C2.3) : le KPI par date et catégorie (18 928 lignes, 13 494 400,74 BRL de chiffre d'affaires) est recalculé indépendamment depuis les CSV en Python pur. Résultat : 0 ligne absente, 0 en trop, 0 différente, 0 doublon. Trois commandes connues (une livrée, une annulée, une achetée après 21 h à São Paulo) sont retrouvées à l'identique. Le script échoue bien si on change une règle : 51 lignes absentes et 392 différentes. Pour le rejouer : `docker compose run --rm curate-olist`, puis la commande indiquée en tête de `data/validation/olist-multisource/validate.py`.
 - **Catalogue de données** (C1.3, recette du lake) : 23 jeux de données décrits, 23 tables Delta trouvées, 3 contrôles de recette OK. La contre-épreuve avec une table non décrite fait bien échouer le job. Pour le rejouer : `docker compose run --rm build-catalog`. Le catalogue se trouve dans `data/validation/catalogue/run-<horodatage>/catalogue.md`.
+- **Time travel** (C1.3, recette du lake) : un incident simulé sur `consumption/olist_sales_daily` change 447 lignes du KPI et fait passer le chiffre d'affaires de 1 349 440 074 à 1 359 164 370 centavos. Il se retrouve en relisant la version précédente, par numéro et par date. `RESTORE` remet la table à l'identique en 8,6 s, et l'historique garde l'incident. Pour le rejouer : la commande indiquée en tête de `data/validation/time-travel/validate.py`.
+- **Compaction** (C1.3, C2.4) : à charge égale (12 000 commandes en 20 min), `raw/kafka_events` passe de 148 à 4 fichiers et sa lecture complète de 3 063 à 1 497 ms. `staging/events` passe de 46 à 1 fichier, et sa lecture de 1 433 à 601 ms. Le contenu est identique, vérifié par empreinte. Les écritures batch passent de 24 fichiers à 1. Avec la compaction automatique dans les flux, il reste 7 et 1 fichiers après la même charge, sans perte ni doublon (37 309 messages dans Kafka et en raw). Pour le rejouer : `docker compose run --rm compact-lake`. Le rapport se trouve dans `data/validation/compaction/run-<horodatage>/rapport.md`.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 86 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
+Les 96 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
-4. Lot 3 : time travel et compaction (C3).
-5. Mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
+4. Lot 4 : mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.

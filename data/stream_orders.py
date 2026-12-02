@@ -5,7 +5,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import ArrayType, IntegerType, LongType, StringType, StructField, StructType, TimestampType
 
 from events import event_errors
-from spark import ProgressLog, spark_session
+from spark import ProgressLog, auto_compact, spark_session
 
 TABLE = os.environ.get("ORDERS_PER_MINUTE_TABLE", "s3a://consumption/orders_per_minute")
 CHECKPOINT = os.environ.get("ORDERS_PER_MINUTE_CHECKPOINT", "s3a://checkpoints/orders_per_minute")
@@ -113,6 +113,7 @@ def main():
     spark.sparkContext.setLogLevel("WARN")
     spark.streams.addListener(ProgressLog())
     create_table(spark, TABLE)
+    auto_compact(spark, TABLE)
 
     raw_df = (
         spark.readStream.format("kafka")
