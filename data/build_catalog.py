@@ -178,7 +178,7 @@ def main():
 
     found = lake_tables(client)
     rows = [describe(e, found) for e in entries]
-    catalog_df = spark.createDataFrame([tuple(r[c] for c in COLUMNS) for r in rows], SCHEMA)
+    catalog_df = spark.createDataFrame([tuple(r[c] for c in COLUMNS) for r in rows], SCHEMA).coalesce(1)
     catalog_df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(f"s3a://{CATALOG_TABLE}")
 
     # Le catalogue se décrit lui-même : sa ligne est relue après l'écriture, et les contrôles voient la table.

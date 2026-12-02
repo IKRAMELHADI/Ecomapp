@@ -248,7 +248,8 @@ def main():
     results = build_report(spark, STAGING_ROOT)
 
     schema = "run_ts timestamp, staging_run_ts timestamp, table string, controle string, valeur string, seuil string, etat string"
-    spark.createDataFrame(quality_rows(results), schema).write.format("delta").mode("append").save(QUALITY_TABLE)
+    # Une centaine de lignes par lancement : un seul fichier au lieu d'un par cœur.
+    spark.createDataFrame(quality_rows(results), schema).coalesce(1).write.format("delta").mode("append").save(QUALITY_TABLE)
 
     run_dir = OUT_DIR / f"run-{results['genere_le']:%Y%m%dT%H%M%SZ}"
     run_dir.mkdir(parents=True, exist_ok=True)

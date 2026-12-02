@@ -462,7 +462,7 @@ def write_bilan(spark, root, run_ts, sources, reports):
          r["signalees"], r["rejets"], r["anomalies"])
         for name, r in reports.items()
     ]
-    spark.createDataFrame(rows, BILAN_SCHEMA).write.format("delta").mode("append").save(f"{root}/_bilan")
+    spark.createDataFrame(rows, BILAN_SCHEMA).coalesce(1).write.format("delta").mode("append").save(f"{root}/_bilan")
 
 
 def stage_all(spark, sources, root, secret):

@@ -1,6 +1,7 @@
 from datetime import datetime
 
 import pytest
+from delta.tables import DeltaTable
 
 from quality_olist import cross_checks, quality_rows, render, table_checks
 from spark import spark_session
@@ -133,11 +134,13 @@ def test_bilan_gets_one_row_per_table_and_run(spark, tmp_path):
     report = {"lus": 3, "copies": 1, "chargees": 1, "quarantaine": 1, "signalees": 0,
               "rejets": {"seller_zip_code_prefix mal formé": 1}, "anomalies": {}}
 
-    write_bilan(spark, root, RUN, sources, {"sellers": report})
-    write_bilan(spark, root, datetime(2026, 12, 2), sources, {"sellers": report})
+    sources["customers"] = (SOURCE, INGESTED, 3)
+    write_bilan(spark, root, RUN, sources, {"sellers": report, "customers": report})
+    write_bilan(spark, root, datetime(2026, 12, 2), sources, {"sellers": report, "customers": report})
 
-    rows = spark.read.format("delta").load(f"{root}/_bilan").orderBy("run_ts").collect()
+    rows = spark.read.format("delta").load(f"{root}/_bilan").where("table = 'sellers'").orderBy("run_ts").collect()
     assert [r.run_ts for r in rows] == [RUN, datetime(2026, 12, 2)]
+    assert DeltaTable.forPath(spark, f"{root}/_bilan").detail().first().numFiles == 2
     assert (rows[0].table, rows[0].source_file, rows[0].lus, rows[0].rejets) == (
         "sellers", SOURCE, 3, {"seller_zip_code_prefix mal formé": 1})
 
