@@ -26,6 +26,48 @@ La preuve, `data/validation/alerts/validate.py`, se lance depuis l'hôte comme T
 
 Le vrai service `spark-alerts` a ensuite relu tout l'historique du topic. Il a retrouvé les pics des runs T09 du 30 novembre et du 1er décembre (jusqu'à 1 500 commandes par minute) et celui de la preuve. L'API les sert tous.
 
+### Lot 4, étape D3 : le délai entre l'événement et le KPI
+
+Choix validés : mesurer le délai jusqu'à l'API, pas seulement jusqu'à la table ; comparer un lot toutes les 10 s et toutes les 2 s ; utiliser un job des KPI et une API dédiés à la mesure, pour ne pas toucher aux vraies tables ; juger le résultat sur les cibles de l'énoncé (p95 < 5 s pour la logistique, fraîcheur < 60 s pour l'analyse, lag < 1 000 messages).
+
+La preuve, `data/validation/streaming/validate.py`, se lance depuis l'hôte comme T09. Pour chaque intervalle, elle démarre un job des KPI sur une table à part, une API qui lit cette table et un petit conteneur qui interroge l'API toutes les 0,5 s. Elle envoie ensuite 2 400 commandes à 20 par seconde, avec 5 % de doublons. Pour le calcul, elle relit Kafka : la k-ième commande est visible dès que l'API affiche au moins k commandes. Son délai est l'heure de ce sondage moins son heure d'événement.
+
+**Première mesure, avec le `MERGE` : bien loin de la cible.** Le p95 était de 28,8 s avec un lot toutes les 10 s, et de 13,0 s toutes les 2 s. Un lot durait 4 à 5 s en médiane, pour une ou deux lignes à écrire. C'était le vrai problème : à 2 s d'intervalle, les lots s'enchaînaient sans pause.
+
+**Le diagnostic.** J'ai ajouté au journal de chaque lot le détail de sa durée, étape par étape (`detail=` dans `ProgressLog`). Presque tout le temps passait dans l'écriture (`addBatch`, 2,7 à 3,7 s) : 0,5 à 0,7 s pour le test « lot vide », et 1,9 à 3,1 s pour le `MERGE`. Deux hypothèses se sont révélées fausses :
+
+- je pensais que le lot était recalculé plusieurs fois. En le calculant une seule fois avant le `MERGE`, celui-ci prenait encore 3,3 à 5,1 s ;
+- j'ai coupé la compaction automatique : aucun gain.
+
+Dans le `MERGE`, les tâches Spark ne font qu'environ 2,2 s, dont une écriture de 1,45 s. Le reste, environ 2 s, se passe côté driver : Delta relit le journal et les fichiers concernés, réécrit le fichier qui contient la minute, puis valide le commit sur MinIO. Sur du stockage objet, c'est cher pour une ligne.
+
+**Le levier : un simple ajout à la place du `MERGE`.** En mode `update`, Spark envoie à chaque lot la valeur complète des minutes qui ont bougé. J'ajoute donc ces lignes à la table, avec `updated_at`, sans rien réécrire. Les lecteurs prennent ensuite le maximum de chaque minute : une minute ne fait que croître, puisque les doublons sont retirés avant le calcul. L'idempotence reste la même : chaque ajout porte le numéro du lot (`txnAppId` et `txnVersion` en options d'écriture), et Delta ignore un lot déjà écrit. Résultat : l'écriture tombe à 0,23 à 0,37 s, et un lot complet à environ 1 s. Toutes les 10 écritures, Delta écrit un checkpoint de son journal, et ce lot-là prend environ 3 s.
+
+Ce changement touche tous ceux qui lisent la table. L'API (`lake.py`) regroupe par minute et prend le maximum, comme T09 (`current_windows` dans `stream_orders.py`), la preuve de l'API et le catalogue, dont la clé devient `window_start` plus `updated_at`. Un test vérifie que l'API compte une minute mise à jour deux fois une seule fois, avec sa dernière valeur.
+
+**Un biais dans ma mesure.** Le producteur de test date ses commandes avant de se connecter à Kafka. J'ai mesuré un écart médian de 3,2 à 3,9 s entre l'heure d'événement et l'envoi réel. Ce délai ne vient pas du pipeline. La preuve mesure donc aussi le délai depuis l'heure d'envoi dans Kafka (l'horodatage du message), et c'est celui-là qui est comparé à la cible.
+
+Résultat final, avec l'ajout (run `run-20261203T124923Z`) :
+
+| | Lot toutes les 10 s | Lot toutes les 2 s |
+|---|---|---|
+| Événement → API, p50 / p95 | 11,0 s / 17,3 s | 7,0 s / 10,1 s |
+| Envoi Kafka → API, p50 / p95 | 7,4 s / 11,8 s | 3,6 s / 6,4 s |
+| Durée d'un lot, médiane | 2,2 s | 2,1 s |
+| Lag maximal | 290 | 234 |
+| Commits Delta | 14 | 53 |
+| Fichiers à la fin | 16 | 5 (une compaction) |
+
+Avant/après sur le p95 depuis l'heure d'événement : de 28,8 à 17,3 s à 10 s d'intervalle, et de 13,0 à 10,1 s à 2 s. La fraîcheur et le lag sont dans les cibles dans tous les cas, et toutes les commandes de Kafka sont vues par l'API. La cible de 5 s n'est pas atteinte : on est à 6,4 s au mieux.
+
+J'ai passé le job des KPI à un lot toutes les 2 s par défaut (`ORDERS_TRIGGER_SECONDS`). Le délai est presque divisé par deux, pour environ quatre fois plus de commits, que la compaction automatique absorbe. Je m'arrête là pour l'instant. Il reste des leviers, notés pour plus tard : éviter que le test « lot vide » calcule le lot une deuxième fois (environ 0,5 s par lot), descendre à un lot par seconde, et refaire la mesure sur une machine moins chargée (le cluster kind tournait à côté).
+
+J'ai relancé T09 avec l'ajout (`run-20261203T125605Z`), encore avec un lot toutes les 10 s : 3 000 commandes sur 3 000, le même chiffre d'affaires (76 608 690 centimes), aucun doublon, 10 lots écrits pour 10 numéros distincts, reprise en 23,8 s, lag maximal de 1 423 messages. La reprise est un peu plus lente que le 30 novembre (19,6 s), mais la machine était plus chargée.
+
+Trois mutations ont été détectées : une somme au lieu du maximum dans `current_windows` (2 tests en échec), l'option `txnVersion` retirée (4 en échec), et une somme dans l'API (1 en échec).
+
+Pour lancer cette preuve, j'ai dû arrêter trois conteneurs Kafka d'un autre projet qui occupaient le port 9094.
+
 ## Mercredi 2 décembre
 
 ### Lot 3, étape C3 : time travel et compaction

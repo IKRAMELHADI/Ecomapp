@@ -2,7 +2,7 @@
 
 Ce fichier me sert à savoir où j'en suis, ce qui a été décidé et pourquoi, et ce qui reste à trancher avec l'équipe. Le détail jour par jour est dans le [journal](journal.md).
 
-Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
+Dernière mise à jour : 3 décembre 2026, branche `feat/data-platform`.
 
 ## Où j'en suis
 
@@ -13,7 +13,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Chargement Olist avec Ameni | fait côté data | Les 9 CSV sont en zone raw avec leur manifeste, puis en staging : typés, en UTC, en centavos, avec les clients pseudonymisés, la quarantaine et les anomalies signalées. Le rapport de qualité présente le bilan des lignes chargées et rejetées. Il reste la validation des règles par Ameni et son chargement PostgreSQL. |
 | Analyse multisource | fait sur Olist | Commandes et catalogue sont croisés par `product_id` pour donner un KPI par date et catégorie. Le recalcul indépendant depuis les CSV donne exactement le même résultat, sans doublon ni rejet. Il faudra le refaire sur les vraies commandes quand le format de `product_id` sera fixé. |
 | Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
-| Mesures du streaming | en partie | J'ai le débit, la durée des lots, le lag et le temps de reprise. Il manque le délai entre l'événement et le KPI, et une comparaison avant/après une optimisation. |
+| Mesures du streaming | fait | Débit, durée des lots, lag, temps de reprise, et délai entre l'événement et l'API avec un avant/après : écrire le KPI par ajout plutôt que par `MERGE`, et un lot toutes les 2 s. Délai p95 de 6,4 s depuis l'envoi dans Kafka : la cible de 5 s n'est pas atteinte, les leviers restants sont notés dans « La suite ». |
 | Qualité et catalogue de données | fait | Le rapport de qualité d'Olist a son historique dans `consumption/olist_quality`. Le catalogue décrit les 23 jeux de données du lake (origine, responsable, fréquence, transformations, données personnelles), avec leurs métadonnées réelles, dans `consumption/data_catalog`. |
 | Time travel et compaction | fait | Un incident simulé sur le KPI Olist est retrouvé en relisant la version précédente, puis annulé par `RESTORE`. Les tables écrites par un flux se compactent elles-mêmes ; `compact-lake` compacte les tables batch et passe `VACUUM` partout, avec la rétention de 7 jours. Mesures avant/après dans le rapport. |
 | Cas temps réel pour la démo | à décider | Le pic de commandes fonctionne déjà de bout en bout. Je propose d'y ajouter la rupture de stock pour le rôle logistique, quand `inventory.events` existera. |
@@ -38,9 +38,9 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 6. **Spark 3.5.9 et Delta 3.3.3** (30/11). La 4.x était possible, mais la 3.5 est plus documentée et son accès à MinIO est connu.
 
-7. **Écriture avec `foreachBatch` et `MERGE`** (30/11). En mode append, une fenêtre n'est écrite qu'après le watermark, soit une dizaine de minutes de retard sur le dashboard. Avec le `MERGE`, le chiffre est à jour à chaque lot. Chaque lot est enregistré avec son numéro dans Delta, ce qui évite de l'écrire deux fois après un redémarrage.
+7. **Écriture avec `foreachBatch` et `MERGE`** (30/11). En mode append, une fenêtre n'est écrite qu'après le watermark, soit une dizaine de minutes de retard sur le dashboard. Avec le `MERGE`, le chiffre est à jour à chaque lot. Chaque lot est enregistré avec son numéro dans Delta, ce qui évite de l'écrire deux fois après un redémarrage. *Le `MERGE` a été remplacé par un ajout le 03/12 (décision 54).*
 
-8. **Fenêtre d'une minute, watermark de 10 minutes, un lot toutes les 10 secondes** (30/11). L'énoncé vise moins de 60 secondes de fraîcheur. J'ai aussi limité Spark à trois partitions pour l'état, une par partition Kafka, au lieu de 200 par défaut.
+8. **Fenêtre d'une minute, watermark de 10 minutes, un lot toutes les 10 secondes** (30/11). L'énoncé vise moins de 60 secondes de fraîcheur. *Passé à un lot toutes les 2 secondes le 03/12 (décision 55).* J'ai aussi limité Spark à trois partitions pour l'état, une par partition Kafka, au lieu de 200 par défaut.
 
 9. **Spark en mode local dans un seul conteneur** (30/11). Pas de cluster, ça suffit pour la démo. Les jars sont intégrés à l'image pour que le job démarre sans réseau.
 
@@ -132,6 +132,12 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 53. **La route des alertes renvoie les dernières 24 heures par défaut** (03/12). Les plus récentes d'abord, avec `since` et `limit` (50 par défaut, 500 au maximum), et les mêmes droits que `summary`, en attendant la décision d'équipe.
 
+54. **Le KPI temps réel est écrit par ajout, et non plus par `MERGE`** (03/12). Chaque lot ajoute la valeur complète des minutes qui ont bougé, avec `updated_at`. Les lecteurs (API, T09, preuves) prennent le maximum de chaque minute, puisqu'une minute ne fait que croître. Le `MERGE` prenait 2 à 3 s par lot pour une ou deux lignes, l'ajout 0,3 s. Le numéro du lot reste passé à Delta (`txnAppId`, `txnVersion`), qui ignore toujours un lot rejoué.
+
+55. **Un lot toutes les 2 secondes pour le job des KPI** (03/12). Réglable avec `ORDERS_TRIGGER_SECONDS`. Mesuré : délai p95 de 6,4 s depuis l'envoi dans Kafka, contre 11,8 s avec un lot toutes les 10 s, pour environ quatre fois plus de commits. La compaction automatique garde la table à quelques fichiers.
+
+56. **Le délai est mesuré jusqu'à l'API, depuis l'envoi dans Kafka** (03/12). C'est ce que voit l'utilisateur. Le producteur de test date ses commandes 3 à 4 s avant de les envoyer : le délai depuis l'heure d'événement est donné aussi, mais la cible est jugée depuis l'horodatage du message Kafka.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -160,6 +166,10 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 (`S3SingleDriverLogStore`) ne protège pas deux écritures en même temps. C'est vrai aussi pour la maintenance : les flux compactent eux-mêmes leurs tables. Pour plusieurs écrivains, il faudrait un LogStore avec verrou externe (DynamoDB sur AWS) ;
 - la compaction automatique se déclenche dès 2 à 4 petits fichiers et réécrit à chaque fois la partition du jour. Sur notre débit, les lots passent d'environ 2,5 à 6 s en raw, ce qui reste loin des 30 s entre deux lots. À plus gros volume, il faudrait espacer les compactions (`spark.databricks.delta.autoCompact.minNumFiles`) ;
 - les mesures de lecture avant et après compaction sont faites sur nos petits volumes : le gain est réel, mais il compterait surtout à grande échelle, où chaque fichier coûte une requête S3 ;
+- sur du stockage objet, une écriture Delta coûte cher : un `MERGE` d'une ligne prenait 2 à 3 s, surtout côté driver (relecture du journal, réécriture du fichier, commit sur MinIO). D'où l'ajout simple ;
+- avec l'ajout, la table du KPI garde une ligne par mise à jour d'une minute, jusqu'à 30 par minute avec un lot toutes les 2 s. Les lecteurs doivent prendre le maximum. À grande échelle, un job batch pourrait la réécrire avec une ligne par minute ;
+- toutes les 10 écritures, Delta écrit un checkpoint de son journal : ce lot-là prend environ 3 s au lieu de 1 ;
+- le délai p95 entre l'envoi dans Kafka et l'API est de 6,4 s : la cible de 5 s n'est pas atteinte. Les mesures sont faites sur une machine partagée avec d'autres conteneurs ;
 - le format des événements et `product_id` sont provisoires ;
 - le chiffre d'affaires est compté dès la création de la commande, et sa définition Olist est provisoire ;
 - les KPI sont comptés par date UTC et non par date locale ;
@@ -174,9 +184,10 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 
 ## Preuves disponibles
 
-- **T09, arrêt brutal et reprise** (C2.2) : 3 000 commandes sur 3 000, aucune perte, aucun doublon, reprise en 19,6 s, lag maximal de 1 057 messages. Pour la rejouer : `python data/validation/T09/validate.py` depuis la racine du dépôt.
+- **T09, arrêt brutal et reprise** (C2.2) : 3 000 commandes sur 3 000, aucune perte, aucun doublon, reprise en 19,6 s, lag maximal de 1 057 messages. Rejouée le 03/12 après le passage à l'ajout : même résultat, reprise en 23,8 s, lag maximal de 1 423 messages. Pour la rejouer : `python data/validation/T09/validate.py` depuis la racine du dépôt.
 - **Débit d'envoi** (C2.4) : environ 189 000 messages par seconde en local sur un broker.
-- **Durée des lots Spark** (C2.4) : 1 à 2 secondes pour un lot toutes les 10 secondes, visible dans les logs du service `spark-orders`.
+- **Durée des lots Spark** (C2.4) : environ 2 s en médiane, avec le détail étape par étape dans les logs du service `spark-orders` (`detail=`).
+- **Délai entre l'événement et le KPI, avant et après** (C2.2, C2.4) : à 20 commandes par seconde, le p95 depuis l'heure d'événement passe de 28,8 à 17,3 s (lot toutes les 10 s) et de 13,0 à 10,1 s (toutes les 2 s) en remplaçant le `MERGE` par un ajout. Depuis l'envoi dans Kafka, avec l'ajout : p95 de 11,8 s à 10 s, et de 6,4 s à 2 s. Lag maximal de 290 et 234 messages, toutes les commandes vues par l'API. Pour la rejouer : `python data/validation/streaming/validate.py` depuis la racine du dépôt.
 - **Événements en retard écartés** (C2.2) : 72 sur 72 lors du test de bout en bout du 30/11.
 - **Accès anonyme refusé sur MinIO** (C1.3) : réponse 403 sur le bucket `raw`.
 - **Ingestion brute complète** (C1.3, C2.2) : 8 321 messages dans Kafka et dans `raw/kafka_events`, aucun manquant, en trop ou en double, malgré un arrêt brutal du job.
@@ -194,12 +205,14 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **API Dashboard** (C2.1, C2.4) : trois fois 401, un 403 et deux 200 comme attendu ; chiffres égaux à un recalcul direct depuis la table pour les trois jours présents (6 000, 2 800 et 27 000 commandes) ; latence p50 de 12,6 ms et p95 de 14,4 ms sur 300 appels, pour un objectif de 500 ms. La preuve échoue bien face à une API au calcul faussé. Pour la rejouer : `docker compose up -d dashboard-api`, puis la commande indiquée en tête de `data/validation/dashboard-api/validate.py`.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 99 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 29 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
+Les 100 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 30 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
-4. Lot 4 : mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
-5. Lot 4 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.
+4. Plus tard, pour descendre sous 5 s : éviter que le test « lot vide » calcule le lot une deuxième fois (environ 0,5 s par lot), essayer un lot par seconde, et refaire la mesure sur une machine moins chargée.
+5. Lot 4, D4 : exposer les métriques de Kafka et Spark à Prometheus.
+6. Lot 4, D5 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.
+7. Lot 4, D6 et D7 : la sécurité du lake avec Ikram, puis les ADR-003 et ADR-005.
