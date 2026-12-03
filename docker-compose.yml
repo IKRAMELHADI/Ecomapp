@@ -283,6 +283,24 @@ services:
       - "127.0.0.1:8010:8000"
     restart: unless-stopped
 
+  # Métriques Kafka et lag des flux, lus dans les checkpoints : http://data-exporter:9108/metrics
+  data-exporter:
+    build: ./data
+    image: market-data
+    container_name: market-data-exporter
+    command: ["python", "exporter.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    restart: unless-stopped
+
   stage-events:
     build: ./data
     image: market-data

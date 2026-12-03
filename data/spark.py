@@ -2,6 +2,7 @@ import json
 import os
 
 from delta.tables import DeltaTable
+from prometheus_client import Counter, Gauge, Histogram, start_http_server
 from pyspark.sql import SparkSession
 from pyspark.sql.streaming import StreamingQueryListener
 
@@ -13,6 +14,14 @@ PACKAGES = [
     "io.delta:delta-spark_2.12:3.3.3",
     "org.apache.hadoop:hadoop-aws:3.3.4",
 ]
+
+# Label « stream » et non « job » : Prometheus ajoute déjà son propre label job à chaque cible.
+INPUT_ROWS = Counter("market_stream_input_rows", "Lignes lues par le flux", ["stream"])
+REJECTED = Counter("market_stream_rejected_events", "Événements rejetés par le contrôle", ["stream"])
+LATE = Counter("market_stream_late_events", "Événements écartés par le watermark", ["stream"])
+BATCH_SECONDS = Histogram("market_stream_batch_duration_seconds", "Durée d'un lot", ["stream"],
+                          buckets=(0.5, 1, 2, 3, 5, 10, 30, 60))
+LAST_BATCH = Gauge("market_stream_last_batch_timestamp_seconds", "Heure de fin du dernier lot", ["stream"])
 
 
 def spark_session(app):
@@ -63,7 +72,14 @@ def steps(progress):
     return ",".join(f"{k}:{v}" for k, v in sorted(parts.items()))
 
 
+def serve_metrics():
+    start_http_server(int(os.environ.get("METRICS_PORT", "9108")))
+
+
 class ProgressLog(StreamingQueryListener):
+    def __init__(self, stream):
+        self.stream = stream
+
     def onQueryStarted(self, event):
         print(f"query started id={event.id}", flush=True)
 
@@ -72,16 +88,19 @@ class ProgressLog(StreamingQueryListener):
         dropped = sum(s.numRowsDroppedByWatermark for s in p.stateOperators)
         source = p.sources[0]
         offsets = offset_total(source.endOffset)
-        # Sans maxOffsetsPerTrigger ce lag reste nul : le vrai lag se mesure côté Kafka.
+        # Sans maxOffsetsPerTrigger ce lag reste nul : le vrai lag est calculé par exporter.py.
         lag = max(offset_total(source.latestOffset) - offsets, 0)
-        observed = "".join(
-            f" {key}={value}" for row in p.observedMetrics.values() for key, value in row.asDict().items()
-        )
+        observed = {key: value for row in p.observedMetrics.values() for key, value in row.asDict().items()}
+        INPUT_ROWS.labels(self.stream).inc(p.numInputRows)
+        REJECTED.labels(self.stream).inc(observed.get("rejetes", 0))
+        LATE.labels(self.stream).inc(dropped)
+        BATCH_SECONDS.labels(self.stream).observe(p.durationMs.get("triggerExecution", 0) / 1000)
+        LAST_BATCH.labels(self.stream).set_to_current_time()
         print(
             f"batch={p.batchId} input_rows={p.numInputRows} "
             f"input_rate={p.inputRowsPerSecond:.1f}/s processed_rate={p.processedRowsPerSecond:.1f}/s "
             f"duration_ms={p.durationMs.get('triggerExecution', 0)} dropped_late={dropped} "
-            f"offsets={offsets} lag={lag}{observed} detail={steps(p)}",
+            f"offsets={offsets} lag={lag}{''.join(f' {k}={v}' for k, v in observed.items())} detail={steps(p)}",
             flush=True,
         )
 

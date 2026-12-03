@@ -15,7 +15,7 @@ from pyspark.sql.types import (
 )
 
 from events import event_errors
-from spark import ProgressLog, auto_compact, spark_session
+from spark import ProgressLog, auto_compact, serve_metrics, spark_session
 
 RAW_TABLE = os.environ.get("RAW_EVENTS_TABLE", "s3a://raw/kafka_events")
 EVENTS_TABLE = os.environ.get("STAGING_EVENTS_TABLE", "s3a://staging/events")
@@ -151,7 +151,8 @@ def stage_stream(spark, raw_path, events_path, quarantine_path, checkpoint):
 def main():
     spark = spark_session("stage_events")
     spark.sparkContext.setLogLevel("WARN")
-    spark.streams.addListener(ProgressLog())
+    spark.streams.addListener(ProgressLog("stage_events"))
+    serve_metrics()
 
     while not DeltaTable.isDeltaTable(spark, RAW_TABLE):
         print(f"en attente de {RAW_TABLE}", flush=True)

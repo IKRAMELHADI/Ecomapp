@@ -1,12 +1,15 @@
 import importlib
 import os
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 from delta.tables import DeltaTable
+from prometheus_client import REGISTRY
+from pyspark.sql import Row
 
 from events import make_event, to_bytes
-from spark import offset_total, spark_session
+from spark import ProgressLog, offset_total, spark_session
 from stream_orders import append_batch, create_table, current_windows, orders_per_minute, parse_orders
 
 
@@ -33,6 +36,27 @@ def test_offset_total_sums_partitions():
     assert offset_total('{"sourceVersion":1,"reservoirVersion":4,"index":-1}') == 0
     assert offset_total("null") == 0
     assert offset_total("None") == 0
+
+
+def test_progress_feeds_the_stream_metrics(capsys):
+    progress = SimpleNamespace(
+        batchId=4, numInputRows=10, inputRowsPerSecond=5.0, processedRowsPerSecond=8.0,
+        durationMs={"triggerExecution": 1500, "addBatch": 1200},
+        stateOperators=[SimpleNamespace(numRowsDroppedByWatermark=3, commitTimeMs=40)],
+        sources=[SimpleNamespace(endOffset='{"orders.events":{"0":10}}', latestOffset='{"orders.events":{"0":10}}')],
+        observedMetrics={"qualite": Row(lus=10, rejetes=2)},
+    )
+    listener = ProgressLog("test_metriques")
+
+    listener.onQueryProgress(SimpleNamespace(progress=progress))
+    listener.onQueryProgress(SimpleNamespace(progress=progress))
+
+    value = lambda name: REGISTRY.get_sample_value(name, {"stream": "test_metriques"})
+    assert (value("market_stream_input_rows_total"), value("market_stream_rejected_events_total"),
+            value("market_stream_late_events_total")) == (20, 4, 6)
+    assert (value("market_stream_batch_duration_seconds_count"), value("market_stream_batch_duration_seconds_sum")) == (2, 3.0)
+    assert value("market_stream_last_batch_timestamp_seconds") > 0
+    assert "lus=10 rejetes=2 detail=addBatch:1200,etat:40" in capsys.readouterr().out
 
 
 def test_parse_keeps_valid_orders_only(spark):

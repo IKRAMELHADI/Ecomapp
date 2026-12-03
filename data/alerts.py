@@ -4,7 +4,7 @@ from delta.tables import DeltaTable
 from pyspark.sql import functions as F
 from pyspark.sql.types import LongType, StringType, StructField, StructType, TimestampType
 
-from spark import ProgressLog, auto_compact, spark_session
+from spark import ProgressLog, auto_compact, serve_metrics, spark_session
 from stream_orders import orders_per_minute, parse_orders
 
 TABLE = os.environ.get("ALERTS_TABLE", "s3a://consumption/alerts")
@@ -70,7 +70,8 @@ def merge_alerts(spark, path, batch_df, batch_id):
 def main():
     spark = spark_session("alerts")
     spark.sparkContext.setLogLevel("WARN")
-    spark.streams.addListener(ProgressLog())
+    spark.streams.addListener(ProgressLog("alerts"))
+    serve_metrics()
     create_table(spark, TABLE)
     auto_compact(spark, TABLE)
 

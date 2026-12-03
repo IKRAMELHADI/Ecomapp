@@ -1,0 +1,93 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from confluent_kafka import KafkaException
+
+from exporter import DataCollector, last_batch, lag, processed_offsets
+
+KAFKA_BATCH = """v1
+{"batchWatermarkMs":0,"batchTimestampMs":1796205920003,"conf":{}}
+{"orders.events":{"2":40,"1":35,"0":30}}"""
+DELTA_BATCH = """v1
+{"batchWatermarkMs":0,"batchTimestampMs":1796205920003,"conf":{}}
+{"sourceVersion":1,"reservoirId":"abc","reservoirVersion":12,"index":-1,"isStartingVersion":false}"""
+WHEN = datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc)
+
+
+def test_last_batch_is_the_highest_number_not_the_last_name():
+    assert last_batch(["c/commits/99", "c/commits/100", "c/commits/.100.crc", "c/commits/7"]) == 100
+    assert last_batch([]) is None
+
+
+def test_processed_offsets_reads_kafka_sources_only():
+    assert processed_offsets(KAFKA_BATCH) == {"orders.events": {0: 30, 1: 35, 2: 40}}
+    assert processed_offsets(DELTA_BATCH) == {}
+
+
+def test_lag_per_topic_with_a_partition_missing_from_the_checkpoint():
+    ends = {"orders.events": {0: (0, 50), 1: (0, 35), 2: (10, 45)}, "payments.events": {0: (0, 9)}}
+
+    assert lag(ends, {"orders.events": {0: 30, 1: 35}}) == {"orders.events": 20 + 0 + 35}
+
+
+class FakeKafka:
+    def __init__(self, ends, down=False):
+        self.ends, self.down = ends, down
+
+    def list_topics(self, timeout):
+        if self.down:
+            raise KafkaException("injoignable")
+        return SimpleNamespace(topics={t: SimpleNamespace(partitions=dict.fromkeys(p)) for t, p in self.ends.items()})
+
+    def get_watermark_offsets(self, tp, timeout):
+        return self.ends[tp.topic][tp.partition]
+
+
+class FakeLake:
+    def __init__(self, files):
+        self.files = files
+
+    def list_objects(self, bucket, prefix):
+        return [SimpleNamespace(object_name=n, last_modified=WHEN) for n in self.files if n.startswith(prefix)]
+
+    def get_object(self, bucket, name):
+        text = self.files[name]
+        return SimpleNamespace(read=lambda: text.encode(), close=lambda: None, release_conn=lambda: None)
+
+
+def samples(collector):
+    return {(s.name, tuple(sorted(s.labels.items()))): s.value for m in collector.collect() for s in m.samples}
+
+
+def lake_files():
+    return {
+        "orders_per_minute/commits/8": "v1",
+        "orders_per_minute/commits/9": "v1",
+        "orders_per_minute/offsets/9": KAFKA_BATCH,
+        "orders_per_minute/offsets/10": KAFKA_BATCH.replace("40", "45"),
+        "staging_events/commits/3": "v1",
+        "staging_events/offsets/3": DELTA_BATCH,
+    }
+
+
+def test_collector_reads_lag_from_the_last_committed_batch():
+    kafka = FakeKafka({"orders.events": {0: (0, 50), 1: (0, 35), 2: (0, 47)}})
+
+    got = samples(DataCollector(kafka, FakeLake(lake_files())))
+
+    assert got[("market_kafka_up", ())] == 1
+    assert got[("market_kafka_messages_total", (("partition", "2"), ("topic", "orders.events")))] == 47
+    # Le lot 10 est planifié mais pas validé : on part des offsets du lot 9.
+    assert got[("market_kafka_lag_messages", (("stream", "stream_orders"), ("topic", "orders.events")))] == 20 + 0 + 7
+    assert got[("market_stream_checkpoint_timestamp_seconds", (("stream", "stream_orders"),))] == WHEN.timestamp()
+    assert got[("market_stream_checkpoint_timestamp_seconds", (("stream", "stage_events"),))] == WHEN.timestamp()
+    assert not any(name == "market_kafka_lag_messages" and ("stream", "stage_events") in labels for name, labels in got)
+    assert not any(("stream", "alerts") in labels for _, labels in got)
+
+
+def test_kafka_down_keeps_checkpoints_and_drops_lag():
+    got = samples(DataCollector(FakeKafka({}, down=True), FakeLake(lake_files())))
+
+    assert got[("market_kafka_up", ())] == 0
+    assert not any(name in ("market_kafka_lag_messages", "market_kafka_messages_total") for name, _ in got)
+    assert ("market_stream_checkpoint_timestamp_seconds", (("stream", "stream_orders"),)) in got

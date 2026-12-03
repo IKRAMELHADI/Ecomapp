@@ -1,5 +1,6 @@
 confluent-kafka==2.11.0
 delta-spark==3.3.3
 minio==7.2.20
+prometheus-client==0.22.1
 pyspark==3.5.9
 pytest==8.4.1

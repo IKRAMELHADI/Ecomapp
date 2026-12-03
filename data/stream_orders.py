@@ -5,7 +5,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import ArrayType, IntegerType, LongType, StringType, StructField, StructType, TimestampType
 
 from events import event_errors
-from spark import ProgressLog, auto_compact, spark_session
+from spark import ProgressLog, auto_compact, serve_metrics, spark_session
 
 TABLE = os.environ.get("ORDERS_PER_MINUTE_TABLE", "s3a://consumption/orders_per_minute")
 CHECKPOINT = os.environ.get("ORDERS_PER_MINUTE_CHECKPOINT", "s3a://checkpoints/orders_per_minute")
@@ -114,7 +114,8 @@ def current_windows(table_df):
 def main():
     spark = spark_session("stream_orders")
     spark.sparkContext.setLogLevel("WARN")
-    spark.streams.addListener(ProgressLog())
+    spark.streams.addListener(ProgressLog("stream_orders"))
+    serve_metrics()
     create_table(spark, TABLE)
     auto_compact(spark, TABLE)
 
