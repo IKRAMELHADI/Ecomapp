@@ -300,6 +300,58 @@
       "donnees_personnelles": "Aucune (données de test)."
     },
     {
+      "chemin": "raw/preuve-raw-staging/*/kafka_events",
+      "zone": "raw",
+      "format": "delta",
+      "description": "Tables de preuve de la zone raw (arrêt brutal et reprise), une par run.",
+      "origine": "Historique complet des topics Kafka, plus les messages de test envoyés par data/validation/raw-staging/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Une table à chaque run de la preuve A1 à A3.",
+      "produit_par": "data/validation/raw-staging/validate.py",
+      "transformations": "Mêmes traitements que raw/kafka_events.",
+      "cle": ["topic", "partition", "offset"],
+      "donnees_personnelles": "Aucune (données de test)."
+    },
+    {
+      "chemin": "staging/preuve-raw-staging/*/events",
+      "zone": "staging",
+      "format": "delta",
+      "description": "Tables de preuve du staging des événements, une par run.",
+      "origine": "Historique complet des topics Kafka, plus les messages de test envoyés par data/validation/raw-staging/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Une table à chaque run de la preuve A1 à A3.",
+      "produit_par": "data/validation/raw-staging/validate.py",
+      "transformations": "Mêmes traitements que staging/events.",
+      "cle": ["event_id"],
+      "donnees_personnelles": "Aucune (données de test)."
+    },
+    {
+      "chemin": "staging/preuve-raw-staging/*/quarantine_events",
+      "zone": "staging",
+      "format": "delta",
+      "description": "Tables de preuve de la quarantaine des événements, une par run.",
+      "origine": "Historique complet des topics Kafka, plus les messages de test envoyés par data/validation/raw-staging/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Une table à chaque run de la preuve A1 à A3.",
+      "produit_par": "data/validation/raw-staging/validate.py",
+      "transformations": "Mêmes traitements que staging/quarantine_events.",
+      "cle": ["topic", "partition", "offset"],
+      "donnees_personnelles": "Aucune (données de test)."
+    },
+    {
+      "chemin": "consumption/preuve-raw-staging/*/orders_per_minute",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Tables de preuve du KPI, dont les rejets sont comparés à la quarantaine, une par run.",
+      "origine": "Historique complet des topics Kafka, plus les messages de test envoyés par data/validation/raw-staging/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Une table à chaque run de la preuve A1 à A3.",
+      "produit_par": "data/validation/raw-staging/validate.py",
+      "transformations": "Mêmes traitements que consumption/orders_per_minute.",
+      "cle": ["window_start", "updated_at"],
+      "donnees_personnelles": "Aucune (données de test)."
+    },
+    {
       "chemin": "consumption/olist_sales_daily",
       "zone": "consumption",
       "format": "delta",
