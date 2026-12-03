@@ -62,10 +62,11 @@ TABLE_CHECK = """
 import json, sys
 from pyspark.sql import functions as F
 from spark import spark_session
+from stream_orders import current_windows
 spark = spark_session("t09-lecture")
 spark.sparkContext.setLogLevel("ERROR")
 path = sys.argv[1]
-totals = spark.read.format("delta").load(path).agg(
+totals = current_windows(spark.read.format("delta").load(path)).agg(
     F.sum("orders").alias("orders"), F.sum("revenue_cents").alias("revenue"), F.count("*").alias("windows")).first()
 log = spark.read.json(path + "/_delta_log/*.json")
 versions = [r.version for r in log.where("txn is not null").select("txn.version").collect()] if "txn" in log.columns else []

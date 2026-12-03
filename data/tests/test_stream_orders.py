@@ -1,3 +1,4 @@
+import importlib
 import os
 from datetime import datetime, timezone
 
@@ -6,7 +7,7 @@ from delta.tables import DeltaTable
 
 from events import make_event, to_bytes
 from spark import offset_total, spark_session
-from stream_orders import create_table, merge_batch, orders_per_minute, parse_orders
+from stream_orders import append_batch, create_table, current_windows, orders_per_minute, parse_orders
 
 
 @pytest.fixture(scope="module")
@@ -59,14 +60,14 @@ def run_stream(spark, tmp_path, batches):
     query = (
         orders_per_minute(parse_orders(spark.readStream.option("maxFilesPerTrigger", 1).text(str(source))))
         .writeStream.outputMode("update")
-        .foreachBatch(lambda df, batch_id: merge_batch(spark, table, df, batch_id))
+        .foreachBatch(lambda df, batch_id: append_batch(table, df, batch_id))
         .option("checkpointLocation", str(tmp_path / "checkpoint"))
         .trigger(availableNow=True)
         .start()
     )
     query.awaitTermination()
 
-    rows = spark.read.format("delta").load(table).orderBy("window_start").collect()
+    rows = current_windows(spark.read.format("delta").load(table)).orderBy("window_start").collect()
     dropped = sum(s["numRowsDroppedByWatermark"] for p in query.recentProgress for s in p["stateOperators"])
     quality = [p.get("observedMetrics", {}).get("qualite", {}) for p in query.recentProgress]
     counts = {key: sum(q.get(key, 0) for q in quality) for key in ("lus", "rejetes")}
@@ -110,15 +111,16 @@ def test_replayed_batch_is_ignored(spark, tmp_path):
     path = str(tmp_path / "orders_per_minute")
     create_table(spark, path)
 
-    merge_batch(spark, path, window_row(spark, 0, 2, 3500), 0)
-    merge_batch(spark, path, window_row(spark, 0, 99, 99000), 0)
-    merge_batch(spark, path, window_row(spark, 0, 3, 4490).union(window_row(spark, 1, 1, 990)), 1)
-    merge_batch(spark, path, window_row(spark, 0, 0, 0).limit(0), 2)
+    append_batch(path, window_row(spark, 0, 2, 3500), 0)
+    append_batch(path, window_row(spark, 0, 99, 99000), 0)
+    append_batch(path, window_row(spark, 0, 3, 4490).union(window_row(spark, 1, 1, 990)), 1)
+    append_batch(path, window_row(spark, 0, 0, 0).limit(0), 2)
 
-    rows = spark.read.format("delta").load(path).orderBy("window_start").collect()
-    merges = DeltaTable.forPath(spark, path).history().where("operation = 'MERGE'").count()
+    table = spark.read.format("delta").load(path)
+    rows = current_windows(table).orderBy("window_start").collect()
+    writes = DeltaTable.forPath(spark, path).history().where("operation = 'WRITE'").count()
     assert [(r.window_start.minute, r.orders, r.revenue_cents) for r in rows] == [(0, 3, 4490), (1, 1, 990)]
-    assert merges == 2
+    assert (writes, table.count()) == (2, 3)
 
 
 def test_stream_drops_late_and_duplicate_events(spark, tmp_path):
@@ -134,3 +136,12 @@ def test_stream_drops_late_and_duplicate_events(spark, tmp_path):
 
     assert rows == [(30, 2, 1700)]
     assert dropped == 1
+
+
+def test_trigger_interval_comes_from_the_environment(monkeypatch):
+    import stream_orders
+
+    monkeypatch.setenv("ORDERS_TRIGGER_SECONDS", "10")
+    assert importlib.reload(stream_orders).TRIGGER == "10 seconds"
+    monkeypatch.delenv("ORDERS_TRIGGER_SECONDS")
+    assert importlib.reload(stream_orders).TRIGGER == "2 seconds"

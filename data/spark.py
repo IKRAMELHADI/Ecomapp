@@ -56,6 +56,13 @@ def offset_total(offsets):
     return sum(sum(parts.values()) for parts in parsed.values() if isinstance(parts, dict))
 
 
+def steps(progress):
+    # Où part le temps d'un lot : traitement et écriture (addBatch), journal des offsets (walCommit), commit, état.
+    parts = {k: v for k, v in progress.durationMs.items() if k != "triggerExecution"}
+    parts["etat"] = sum(s.commitTimeMs for s in progress.stateOperators)
+    return ",".join(f"{k}:{v}" for k, v in sorted(parts.items()))
+
+
 class ProgressLog(StreamingQueryListener):
     def onQueryStarted(self, event):
         print(f"query started id={event.id}", flush=True)
@@ -74,7 +81,7 @@ class ProgressLog(StreamingQueryListener):
             f"batch={p.batchId} input_rows={p.numInputRows} "
             f"input_rate={p.inputRowsPerSecond:.1f}/s processed_rate={p.processedRowsPerSecond:.1f}/s "
             f"duration_ms={p.durationMs.get('triggerExecution', 0)} dropped_late={dropped} "
-            f"offsets={offsets} lag={lag}{observed}",
+            f"offsets={offsets} lag={lag}{observed} detail={steps(p)}",
             flush=True,
         )
 

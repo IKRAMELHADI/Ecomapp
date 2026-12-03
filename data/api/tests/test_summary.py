@@ -76,3 +76,13 @@ def test_new_versions_are_read_without_reopening(table):
 
     assert (s["orders"], s["sources"]["orders"]["version"]) == (6, 1)
     assert lake._tables[table] is cached
+
+
+def test_each_minute_counts_its_latest_value_once(table):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 0, second=20)), (at(8, 1), 1, 4_990, at(8, 1, second=20))])
+    write(table, [(at(8, 0), 5, 24_950, at(8, 0, second=40))], mode="append")
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (s["orders"], s["revenue_cents"]) == (6, 29_940)
+    assert s["orders_by_hour"] == [{"hour": at(8, 0), "orders": 6, "revenue_cents": 29_940}]

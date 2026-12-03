@@ -36,8 +36,14 @@ def token(roles, minutes=15, secret=None):
 
 
 def reference(rows):
-    days = {}
+    # Une ligne par mise à jour d'une minute : on garde la plus grande valeur de chaque minute.
+    latest = {}
     for r in rows:
+        best = latest.get(r["window_start"])
+        if best is None or r["orders"] > best["orders"]:
+            latest[r["window_start"]] = r
+    days = {}
+    for r in latest.values():
         start = r["window_start"].astimezone(timezone.utc)
         day = days.setdefault(start.date().isoformat(), {"orders": 0, "revenue_cents": 0, "hours": {}})
         hour = start.strftime("%Y-%m-%dT%H:00:00Z")

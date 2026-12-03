@@ -33,8 +33,13 @@ def minute_windows(uri, start, end):
         dt = _table(uri)
         data = dt.to_pyarrow_dataset()
         window = _since(data, "window_start", start) & ~_since(data, "window_start", end)
-        rows = data.to_table(columns=["window_start", "orders", "revenue_cents"], filter=window).to_pylist()
-        return rows, _last_update(data), dt.version()
+        rows = data.to_table(columns=["window_start", "orders", "revenue_cents"], filter=window)
+        # Une ligne par mise à jour d'une minute : sa valeur courante est le maximum (elle ne fait que croître).
+        current = rows.group_by("window_start").aggregate([("orders", "max"), ("revenue_cents", "max")])
+        current = current.select(["window_start", "orders_max", "revenue_cents_max"]).rename_columns(
+            ["window_start", "orders", "revenue_cents"]
+        )
+        return current.to_pylist(), _last_update(data), dt.version()
 
 
 def recent_alerts(uri, since, limit):

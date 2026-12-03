@@ -243,8 +243,8 @@
       "responsable": "Idriss",
       "frequence": "En continu, un lot toutes les 10 secondes.",
       "produit_par": "data/stream_orders.py (service spark-orders)",
-      "transformations": "Contrôle des événements, déduplication sur event_id dans le watermark de 10 minutes, fenêtre d'une minute, MERGE idempotent par lot. Chiffre d'affaires compté dès order_created (provisoire).",
-      "cle": ["window_start"],
+      "transformations": "Contrôle des événements, déduplication sur event_id dans le watermark de 10 minutes, fenêtre d'une minute. Une ligne ajoutée à chaque mise à jour d'une minute, de façon idempotente par lot : la valeur courante d'une minute est le maximum enregistré. Chiffre d'affaires compté dès order_created (provisoire).",
+      "cle": ["window_start", "updated_at"],
       "donnees_personnelles": "Aucune."
     },
     {
@@ -284,6 +284,19 @@
       "produit_par": "data/validation/alerts/validate.py",
       "transformations": "Mêmes traitements que consumption/alerts.",
       "cle": ["alert_id"],
+      "donnees_personnelles": "Aucune (données de test)."
+    },
+    {
+      "chemin": "consumption/preuve-streaming/*/orders_per_minute",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Tables de preuve du délai entre l'événement et le KPI, une par run et par intervalle de lot.",
+      "origine": "Commandes de test envoyées dans orders.events par data/validation/streaming/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Deux tables à chaque run de la preuve (lot toutes les 10 s, puis toutes les 2 s).",
+      "produit_par": "data/validation/streaming/validate.py",
+      "transformations": "Mêmes traitements que consumption/orders_per_minute.",
+      "cle": ["window_start"],
       "donnees_personnelles": "Aucune (données de test)."
     },
     {
