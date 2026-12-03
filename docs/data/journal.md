@@ -98,6 +98,34 @@ Le premier essai a échoué pour une raison toute bête : le PC s'est mis en vei
 
 Les 106 tests de la partie Spark et les 34 tests de l'API passent.
 
+### Lot 4, étape D5 : rejouer A1 à A3 devant le jury
+
+Les contrôles des étapes A1 à A3 avaient été faits à la main. Il fallait pouvoir les rejouer avec une seule commande. Choix validés : des tables et des checkpoints propres à chaque run, comme pour T09 ; une référence calculée en relisant Kafka, avec la même fonction `event_errors` que le staging ; les rejets du KPI lus dans les logs du job ; et un script hôte qui pilote, avec un script de contrôle monté dans l'image `market-data`.
+
+La preuve, `data/validation/raw-staging/validate.py`, démarre les trois jobs (raw, staging, KPI) sur des tables à part. Ils relisent tout l'historique des topics, environ 90 000 messages, ce qui leur prend une minute. Elle envoie ensuite 3 000 commandes à 50 par seconde, avec 10 % de doublons et 5 % de messages cassés, plus 2 messages non UTF-8 dans `web.events`. Chaque job est tué à un moment différent de l'envoi, puis relancé 10 s plus tard. Pour finir, `check.py` relit Kafka message par message et compare le résultat aux trois tables.
+
+Ce que la référence ne vérifie pas : elle applique les mêmes règles que le staging, donc elle ne dit rien de la justesse de ces règles. Ce sont les tests unitaires qui la couvrent. La preuve vérifie que le pipeline ne perd, ne double et ne mélange aucun message.
+
+**Une première version trop indulgente.** Pour vérifier que la preuve sait échouer, j'ai coupé la déduplication du staging entre les lots (le `MERGE` insère tout). La preuve passait quand même. En effet, les doublons du producteur arrivent dans le même lot que l'original, où un `dropDuplicates` les retire, et un lot rejoué après un arrêt est déjà protégé par le numéro de lot. La déduplication sans limite de temps, qui est tout l'intérêt du staging, n'était jamais mise à l'épreuve. J'ai ajouté un rejeu : après l'envoi, 300 messages déjà envoyés sont renvoyés à l'identique, comme le ferait un producteur qui réessaie. Ils tombent forcément dans un autre lot que l'original.
+
+Résultat (run `run-20261203T215658Z`), sur 90 221 messages dans Kafka, dont 3 721 ajoutés pendant le run (157 invalides et 300 rejoués) :
+
+- A1 : 90 221 lignes en raw, aucune absente, en trop ou en double, et un contenu identique octet pour octet, vérifié par empreinte. Les 2 messages non UTF-8 sont gardés tels quels ;
+- A2 : 85 150 lignes en staging, exactement les `event_id` valides, une fois chacun, et 4 417 doublons écartés. La quarantaine contient exactement les 654 messages invalides, avec les mêmes motifs que la référence. Le bilan tombe juste : 85 150 + 654 + 4 417 = 90 221 ;
+- A3 : le job des KPI a compté 644 rejets, autant que de messages de `orders.events` en quarantaine ;
+- après la fin de l'envoi, les trois jobs ont tout rattrapé en 32,5 s.
+
+Les deux contre-épreuves font bien échouer la preuve :
+
+- **staging sans déduplication entre les lots** : 88 409 lignes pour 88 150 `event_id`. Les 259 copies valides du rejeu sont passées, et le bilan ne tombe plus juste ;
+- **checkpoint du job raw perdu à la relance** : le job relit tout, et la zone raw contient 94 404 doublons. Le staging les absorbe pour les événements valides grâce à sa déduplication, mais la quarantaine double (1 790 lignes pour 961 invalides), et les rejets du KPI ne correspondent plus.
+
+J'ai ajouté les tables de preuve au catalogue de données (4 motifs). `build-catalog` trouve 60 tables Delta, toutes décrites.
+
+Une limite à connaître : si le job des KPI est tué juste après avoir validé un lot, mais avant d'avoir écrit sa ligne de progression, ce lot n'est jamais journalisé et ses rejets manquent au compte. La fenêtre est très courte, et cela ne s'est pas produit sur les trois runs.
+
+Comme pour D4, j'ai dû arrêter les trois conteneurs Kafka de l'autre projet pendant les runs.
+
 ## Mercredi 2 décembre
 
 ### Lot 3, étape C3 : time travel et compaction

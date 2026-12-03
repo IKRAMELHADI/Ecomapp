@@ -22,7 +22,7 @@ Dernière mise à jour : 3 décembre 2026, branche `feat/data-platform`.
 | Feature store et recommandation | plus tard | Prévu après le premier parcours complet. |
 | ADR-003 et ADR-005 | à faire | La matière est dans la partie « À expliquer dans les ADR ». |
 
-Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à faire. T13 (qualité en staging) est fait : quarantaine des événements et d'Olist, identifiants clients pseudonymisés. Il restera à le rejouer devant le jury avec le rapport de qualité. T14 (tout démarrer avec le compose) est en partie fait : Kafka, MinIO et le job Spark démarrent déjà avec le compose racine.
+Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à faire. T13 (qualité en staging) est fait : quarantaine des événements et d'Olist, identifiants clients pseudonymisés. Les deux se rejouent devant le jury : la preuve A1 à A3 pour les événements, et le rapport de qualité pour Olist. T14 (tout démarrer avec le compose) est en partie fait : Kafka, MinIO et le job Spark démarrent déjà avec le compose racine.
 
 ## Ce qui a été décidé
 
@@ -150,6 +150,14 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 62. **`DataServiceDown` part dès la première collecte ratée** (03/12). Il n'y a pas de délai `for` : avec une collecte toutes les 5 s, attendre une deuxième collecte dépasserait la cible de 10 s. `KafkaLagHigh` attend 15 s au-delà de 1 000 messages pour ignorer un pic passager.
 
+63. **La preuve A1 à A3 relit tout l'historique** (03/12). Les trois jobs tournent sur des tables et des checkpoints propres au run, et repartent du début des topics. La comparaison porte donc sur environ 90 000 messages, pas seulement sur ceux du run, pour une minute de rattrapage.
+
+64. **La référence reprend les règles du staging** (03/12). `check.py` relit Kafka avec la même fonction `event_errors`. La preuve vérifie que le pipeline ne perd, ne double et ne mélange aucun message ; la justesse des règles est couverte par les tests unitaires.
+
+65. **Les rejets du KPI sont lus dans les logs, une fois par numéro de lot** (03/12). Le compteur Prometheus repart de zéro à chaque redémarrage, et un lot rejoué après un arrêt est journalisé deux fois.
+
+66. **La preuve renvoie 300 messages déjà envoyés** (03/12). Sans eux, aucun doublon n'arrive dans un autre lot que l'original, et une déduplication limitée à un lot passait la preuve. La contre-épreuve l'a montré.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -188,6 +196,8 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - `DataServiceDown` se déclenche sur une seule collecte ratée, ce qui expose à de fausses alertes ;
 - `/metrics` ne demande pas de jeton : la gateway ne doit pas l'exposer ;
 - à 50 commandes par seconde, un lot prend 3 à 4 s : avec un lot toutes les 2 s, le job enchaîne ses lots sans pause ;
+- la preuve A1 à A3 applique les mêmes règles que le staging : elle ne prouve pas que ces règles sont justes ;
+- si le job des KPI est tué entre la validation d'un lot et sa ligne de progression, les rejets de ce lot manquent au compte de la preuve A1 à A3. La fenêtre est très courte ;
 - le format des événements et `product_id` sont provisoires ;
 - le chiffre d'affaires est compté dès la création de la commande, et sa définition Olist est provisoire ;
 - les KPI sont comptés par date UTC et non par date locale ;
@@ -212,6 +222,7 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 
 - **Qualité et quarantaine des événements** (C2.3) : sur 9 466 messages en raw, 8 500 en staging, 46 en quarantaine avec leurs motifs et 920 doublons écartés, avec un bilan exact.
 - **Rejets cohérents entre KPI et quarantaine** (C2.3) : 72 rejets comptés par le job des KPI, et 72 messages de `orders.events` en quarantaine.
+- **Zone raw, staging et rejets du KPI, rejouables** (C1.3, C2.2, C2.3, T13) : les trois contrôles ci-dessus en une commande, malgré l'arrêt brutal de chacun des trois jobs. Sur 90 221 messages, la zone raw est identique à Kafka octet pour octet. Le staging contient exactement les 85 150 `event_id` valides, et la quarantaine les 654 messages invalides avec les mêmes motifs. 4 417 doublons sont écartés, dont 300 renvoyés après coup, et le job des KPI compte 644 rejets, autant que la quarantaine de `orders.events`. Les deux contre-épreuves (déduplication coupée, checkpoint perdu) font échouer la preuve. Pour la rejouer : `python data/validation/raw-staging/validate.py` depuis la racine du dépôt.
 - **Provenance et intégrité d'Olist en zone raw** (C1.3, C2.3) : 9 fichiers déposés avec leur manifeste, et 9 empreintes sur 9 identiques entre MinIO, le manifeste et les originaux. Pour le rejouer : `docker compose run --rm load-olist`.
 - **Olist en staging** (C2.3, T13) : 1 550 922 enregistrements lus, 1 289 064 chargés, 27 en quarantaine, 261 831 copies exactes écartées et 842 lignes signalées, avec un bilan exact pour chaque table. Les totaux en centavos sont identiques au centavo près aux CSV, et aucun identifiant client en clair ne reste en staging. Le job tourne en une minute environ. Pour le rejouer : `docker compose run --rm stage-olist`.
 - **Rapport de qualité Olist** (C2.3, C2.4) : 63 contrôles OK sur 9 tables, aucune alerte, en 40 secondes. Les contrôles entre tables retrouvent exactement les chiffres des scripts d'Ameni. Pour le rejouer : `docker compose run --rm stage-olist`, puis `docker compose run --rm quality-olist`. Le rapport se trouve dans `data/validation/olist-qualite/run-<horodatage>/rapport.md`.
@@ -233,5 +244,4 @@ Les 106 tests automatiques se lancent avec `docker build -t market-data data && 
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
 4. Plus tard, pour descendre sous 5 s : éviter que le test « lot vide » calcule le lot une deuxième fois (environ 0,5 s par lot), essayer un lot par seconde, et refaire la mesure sur une machine moins chargée.
 5. Donner à Ikram `data/prometheus/` pour le Prometheus et le Grafana d'`observability/`, avec au moins deux indicateurs par rôle. Montrer plus tard l'effet d'une optimisation sur le lag, par exemple plus de partitions, comme le demande l'énoncé.
-6. Lot 4, D5 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.
-7. Lot 4, D6 et D7 : la sécurité du lake avec Ikram, puis les ADR-003 et ADR-005.
+6. Lot 4, D6 et D7 : la sécurité du lake avec Ikram, puis les ADR-003 et ADR-005.
