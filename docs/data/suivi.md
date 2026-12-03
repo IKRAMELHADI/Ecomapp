@@ -8,7 +8,7 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 
 | Tâche | État | Commentaire |
 |---|---|---|
-| Kafka et Spark | bien avancé | Fenêtres, watermark, déduplication et reprise sur checkpoint fonctionnent sur `orders.events` (preuve T09). Il manque encore un vrai cas d'usage avec des alertes. |
+| Kafka et Spark | bien avancé | Fenêtres, watermark, déduplication et reprise sur checkpoint fonctionnent sur `orders.events` (preuve T09). Une première alerte, le pic de commandes, est détectée en streaming et servie par l'API. Les alertes de paiement et de stock attendent les événements des services d'Ameni. |
 | Lakehouse et indicateurs | en cours | MinIO et les buckets par zone sont en place. Tous les événements Kafka arrivent en raw, sont contrôlés et dédupliqués en staging, et les invalides vont en quarantaine avec leurs motifs. La zone consumption reçoit l'agrégat. Olist passe par les quatre zones : raw, staging avec rapport de qualité, curated, puis un KPI par date et catégorie en consumption. Il reste le curated des événements Kafka (en attente du format d'équipe) et l'API Dashboard. |
 | Chargement Olist avec Ameni | fait côté data | Les 9 CSV sont en zone raw avec leur manifeste, puis en staging : typés, en UTC, en centavos, avec les clients pseudonymisés, la quarantaine et les anomalies signalées. Le rapport de qualité présente le bilan des lignes chargées et rejetées. Il reste la validation des règles par Ameni et son chargement PostgreSQL. |
 | Analyse multisource | fait sur Olist | Commandes et catalogue sont croisés par `product_id` pour donner un KPI par date et catégorie. Le recalcul indépendant depuis les CSV donne exactement le même résultat, sans doublon ni rejet. Il faudra le refaire sur les vraies commandes quand le format de `product_id` sera fixé. |
@@ -16,8 +16,8 @@ Dernière mise à jour : 1er décembre 2026, branche `feat/data-platform`.
 | Mesures du streaming | en partie | J'ai le débit, la durée des lots, le lag et le temps de reprise. Il manque le délai entre l'événement et le KPI, et une comparaison avant/après une optimisation. |
 | Qualité et catalogue de données | fait | Le rapport de qualité d'Olist a son historique dans `consumption/olist_quality`. Le catalogue décrit les 23 jeux de données du lake (origine, responsable, fréquence, transformations, données personnelles), avec leurs métadonnées réelles, dans `consumption/data_catalog`. |
 | Time travel et compaction | fait | Un incident simulé sur le KPI Olist est retrouvé en relisant la version précédente, puis annulé par `RESTORE`. Les tables écrites par un flux se compactent elles-mêmes ; `compact-lake` compacte les tables batch et passe `VACUUM` partout, avec la rétention de 7 jours. Mesures avant/après dans le rapport. |
-| Cas temps réel pour la démo | à décider | Je propose la rupture de stock pour le rôle logistique. |
-| Route `/v1/dashboard/summary` | fait côté data | L'API lit le KPI temps réel dans le lake et vérifie le JWT et le rôle. Le contrat est proposé dans `data/api/openapi.yaml`. Restent la validation du contrat et du JWT par l'équipe, le passage par la gateway et le branchement de l'onglet Overview par Ikram, et le taux de rupture, qui attend le service Stock d'Ameni. |
+| Cas temps réel pour la démo | à décider | Le pic de commandes fonctionne déjà de bout en bout. Je propose d'y ajouter la rupture de stock pour le rôle logistique, quand `inventory.events` existera. |
+| Routes `/v1/dashboard/summary` et `/alerts` | fait côté data | L'API lit le KPI temps réel dans le lake et vérifie le JWT et le rôle. Le contrat est proposé dans `data/api/openapi.yaml`. Restent la validation du contrat et du JWT par l'équipe, le passage par la gateway et le branchement de l'onglet Overview par Ikram, et le taux de rupture, qui attend le service Stock d'Ameni. |
 | Métriques Prometheus | à faire | Les mesures sont pour l'instant dans les logs du job. |
 | Feature store et recommandation | plus tard | Prévu après le premier parcours complet. |
 | ADR-003 et ADR-005 | à faire | La matière est dans la partie « À expliquer dans les ADR ». |
@@ -124,6 +124,14 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 49. **L'API est un service à part, sur le port 8010** (02/12). Elle a sa propre image (Python, sans Java) et démarre avec la plateforme. Le port 8000 est laissé aux services d'Ameni et d'Ikram.
 
+50. **Un job dédié aux alertes, seul écrivain de sa table** (03/12). `spark-alerts` relit `orders.events` avec les fonctions du job des KPI : une alerte compte les commandes exactement comme le KPI. Les alertes de paiement et de stock viendront dans ce même job, pour qu'une seule application écrive dans `consumption/alerts`. Le prix est une JVM de plus et une deuxième lecture du topic.
+
+51. **Un seuil fixe et réglable pour le pic de commandes** (03/12). `ORDER_PEAK_PER_MINUTE`, 900 commandes par minute par défaut. C'est simple à expliquer et à vérifier. Un seuil relatif (par exemple trois fois la moyenne des 30 dernières minutes) serait plus juste, mais demande un état entre fenêtres bien plus complexe en streaming.
+
+52. **L'alerte part dès que le seuil est franchi** (03/12). Elle n'attend pas la fin de la minute. Il y a une alerte par type et par minute : son identifiant est fait du type et de la minute, sa valeur suit la minute qui se remplit, et sa date de détection reste celle du premier dépassement.
+
+53. **La route des alertes renvoie les dernières 24 heures par défaut** (03/12). Les plus récentes d'abord, avec `since` et `limit` (50 par défaut, 500 au maximum), et les mêmes droits que `summary`, en attendant la décision d'équipe.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -147,6 +155,8 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - Spark et l'API Dashboard utilisent le compte administrateur de MinIO, en attendant un compte par zone ;
 - le JWT est signé avec une clé partagée (HS256) : une clé publique (RS256) éviterait de donner la clé de signature aux services ;
 - la table gardée en mémoire l'est par processus : avec plusieurs copies de l'API, chacune garde la sienne ;
+- le seuil du pic de commandes est fixe : il ne s'adapte ni à l'heure de la journée ni aux saisons ;
+- une alerte n'est jamais close : elle décrit une minute passée, sans statut « en cours » ou « résolue » ;
 - une seule application écrit dans chaque table Delta, parce que la configuration par défaut sur S3 (`S3SingleDriverLogStore`) ne protège pas deux écritures en même temps. C'est vrai aussi pour la maintenance : les flux compactent eux-mêmes leurs tables. Pour plusieurs écrivains, il faudrait un LogStore avec verrou externe (DynamoDB sur AWS) ;
 - la compaction automatique se déclenche dès 2 à 4 petits fichiers et réécrit à chaque fois la partition du jour. Sur notre débit, les lots passent d'environ 2,5 à 6 s en raw, ce qui reste loin des 30 s entre deux lots. À plus gros volume, il faudrait espacer les compactions (`spark.databricks.delta.autoCompact.minNumFiles`) ;
 - les mesures de lecture avant et après compaction sont faites sur nos petits volumes : le gain est réel, mais il compterait surtout à grande échelle, où chaque fichier coûte une requête S3 ;
@@ -180,16 +190,16 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Catalogue de données** (C1.3, recette du lake) : 23 jeux de données décrits, 23 tables Delta trouvées, 3 contrôles de recette OK. La contre-épreuve avec une table non décrite fait bien échouer le job. Pour le rejouer : `docker compose run --rm build-catalog`. Le catalogue se trouve dans `data/validation/catalogue/run-<horodatage>/catalogue.md`.
 - **Time travel** (C1.3, recette du lake) : un incident simulé sur `consumption/olist_sales_daily` change 447 lignes du KPI et fait passer le chiffre d'affaires de 1 349 440 074 à 1 359 164 370 centavos. Il se retrouve en relisant la version précédente, par numéro et par date. `RESTORE` remet la table à l'identique en 8,6 s, et l'historique garde l'incident. Pour le rejouer : la commande indiquée en tête de `data/validation/time-travel/validate.py`.
 - **Compaction** (C1.3, C2.4) : à charge égale (12 000 commandes en 20 min), `raw/kafka_events` passe de 148 à 4 fichiers et sa lecture complète de 3 063 à 1 497 ms. `staging/events` passe de 46 à 1 fichier, et sa lecture de 1 433 à 601 ms. Le contenu est identique, vérifié par empreinte. Les écritures batch passent de 24 fichiers à 1. Avec la compaction automatique dans les flux, il reste 7 et 1 fichiers après la même charge, sans perte ni doublon (37 309 messages dans Kafka et en raw). Pour le rejouer : `docker compose run --rm compact-lake`. Le rapport se trouve dans `data/validation/compaction/run-<horodatage>/rapport.md`.
+- **Alerte « pic de commandes »** (C2.2, C2.4) : trafic normal de 202 à 300 commandes par minute sans alerte, une minute à 879 juste sous le seuil sans alerte, puis une seule alerte à 1 469 commandes, la valeur exacte d'après Kafka, malgré un arrêt brutal du job pendant le pic. Détection par Spark 5,1 s après le franchissement du seuil, alerte visible dans l'API 9 s après. Pour la rejouer : `python data/validation/alerts/validate.py` depuis la racine du dépôt.
 - **API Dashboard** (C2.1, C2.4) : trois fois 401, un 403 et deux 200 comme attendu ; chiffres égaux à un recalcul direct depuis la table pour les trois jours présents (6 000, 2 800 et 27 000 commandes) ; latence p50 de 12,6 ms et p95 de 14,4 ms sur 300 appels, pour un objectif de 500 ms. La preuve échoue bien face à une API au calcul faussé. Pour la rejouer : `docker compose up -d dashboard-api`, puis la commande indiquée en tête de `data/validation/dashboard-api/validate.py`.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 96 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 19 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
+Les 99 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 29 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
 
 ## La suite
 
 1. Ouvrir la PR de la structure du dépôt et prévenir Ikram et Ameni.
 2. Passer les questions ci-dessus en réunion d'équipe.
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
-4. Lot 4 : les alertes (pic de commandes d'abord) et la route `/v1/dashboard/alerts` (D2).
-5. Lot 4 : mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
-6. Lot 4 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.
+4. Lot 4 : mesurer le délai entre un événement et la mise à jour du KPI, et faire un avant/après sur une optimisation.
+5. Lot 4 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.

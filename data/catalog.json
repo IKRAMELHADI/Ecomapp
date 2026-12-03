@@ -261,6 +261,32 @@
       "donnees_personnelles": "Aucune (données de test)."
     },
     {
+      "chemin": "consumption/alerts",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Alertes temps réel servies par l'API Dashboard. Aujourd'hui : pic de commandes par minute.",
+      "origine": "Topic orders.events (Kafka), lu directement.",
+      "responsable": "Idriss",
+      "frequence": "En continu, un lot toutes les 10 secondes ; une ligne seulement quand un seuil est dépassé.",
+      "produit_par": "data/alerts.py (service spark-alerts)",
+      "transformations": "Mêmes contrôles, déduplication et fenêtre d'une minute que consumption/orders_per_minute ; une alerte par type et par minute au-delà de ORDER_PEAK_PER_MINUTE, mise à jour par MERGE idempotent tant que la minute se remplit.",
+      "cle": ["alert_id"],
+      "donnees_personnelles": "Aucune."
+    },
+    {
+      "chemin": "consumption/preuve-alertes/*/alerts",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Tables de preuve des alertes (pic, arrêt brutal et reprise), une par run.",
+      "origine": "Commandes de test envoyées dans orders.events par data/validation/alerts/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Une table à chaque run de la preuve des alertes.",
+      "produit_par": "data/validation/alerts/validate.py",
+      "transformations": "Mêmes traitements que consumption/alerts.",
+      "cle": ["alert_id"],
+      "donnees_personnelles": "Aucune (données de test)."
+    },
+    {
       "chemin": "consumption/olist_sales_daily",
       "zone": "consumption",
       "format": "delta",

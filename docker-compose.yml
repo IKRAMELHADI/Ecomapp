@@ -132,6 +132,24 @@ services:
       - "127.0.0.1:4040:4040"
     restart: unless-stopped
 
+  spark-alerts:
+    build: ./data
+    image: market-data
+    container_name: market-spark-alerts
+    command: ["python", "alerts.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      ORDER_PEAK_PER_MINUTE: ${ORDER_PEAK_PER_MINUTE:-900}
+    restart: unless-stopped
+
   ingest-raw:
     build: ./data
     image: market-data

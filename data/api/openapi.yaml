@@ -50,6 +50,55 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/dashboard/alerts:
+    get:
+      summary: Alertes détectées par le streaming, des plus récentes aux plus anciennes
+      operationId: getAlerts
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Alertes dont la minute commence à partir de cet instant. Par défaut, les dernières 24 heures.
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+      responses:
+        "200":
+          description: Alertes et état de la source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertList"
+        "401":
+          description: Jeton absent, invalide ou expiré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics (proposition, hors matrice de l'énoncé)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Paramètre mal formé ou limit hors de 1 à 500.
+        "503":
+          description: Table des alertes indisponible dans le lake.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   securitySchemes:
     bearerAuth:
@@ -101,10 +150,10 @@ components:
       required: [orders, stock]
       properties:
         orders:
-          $ref: "#/components/schemas/OrdersSource"
+          $ref: "#/components/schemas/TableSource"
         stock:
           $ref: "#/components/schemas/StockSource"
-    OrdersSource:
+    TableSource:
       type: object
       required: [table, version, last_update, age_seconds, status]
       properties:
@@ -118,7 +167,7 @@ components:
           format: date-time
         age_seconds:
           type: [integer, "null"]
-          description: Âge de la dernière mise à jour du KPI.
+          description: Âge de la dernière mise à jour de la table.
         status:
           type: string
           enum: [ok]
@@ -129,6 +178,52 @@ components:
         status:
           type: string
           enum: [ok, indisponible]
+    Alert:
+      type: object
+      required: [alert_id, type, severity, window_start, window_end, value, threshold, message, detected_at, updated_at]
+      properties:
+        alert_id:
+          type: string
+          example: "pic_commandes:2026-12-03T10:15Z"
+        type:
+          type: string
+          enum: [pic_commandes]
+        severity:
+          type: string
+          enum: [attention]
+        window_start:
+          type: string
+          format: date-time
+        window_end:
+          type: string
+          format: date-time
+        value:
+          type: integer
+          description: Commandes de la minute.
+        threshold:
+          type: integer
+        message:
+          type: string
+        detected_at:
+          type: string
+          format: date-time
+          description: Premier dépassement du seuil vu par le streaming.
+        updated_at:
+          type: string
+          format: date-time
+    AlertList:
+      type: object
+      required: [since, alerts, source]
+      properties:
+        since:
+          type: string
+          format: date-time
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Alert"
+        source:
+          $ref: "#/components/schemas/TableSource"
     Error:
       type: object
       required: [detail]

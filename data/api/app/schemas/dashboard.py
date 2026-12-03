@@ -9,7 +9,7 @@ class HourPoint(BaseModel):
     revenue_cents: int
 
 
-class OrdersSource(BaseModel):
+class TableSource(BaseModel):
     table: str
     version: int
     last_update: datetime | None
@@ -22,7 +22,7 @@ class StockSource(BaseModel):
 
 
 class Sources(BaseModel):
-    orders: OrdersSource
+    orders: TableSource
     stock: StockSource
 
 
@@ -35,3 +35,22 @@ class Summary(BaseModel):
     orders_by_hour: list[HourPoint]
     stockout_rate_pct: float | None
     sources: Sources
+
+
+class Alert(BaseModel):
+    alert_id: str
+    type: str
+    severity: str
+    window_start: datetime
+    window_end: datetime
+    value: int
+    threshold: int
+    message: str
+    detected_at: datetime
+    updated_at: datetime
+
+
+class AlertList(BaseModel):
+    since: datetime
+    alerts: list[Alert]
+    source: TableSource

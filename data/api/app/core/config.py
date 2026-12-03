@@ -1,6 +1,7 @@
 import os
 
 ORDERS_TABLE = os.environ.get("ORDERS_PER_MINUTE_TABLE", "s3://consumption/orders_per_minute")
+ALERTS_TABLE = os.environ.get("ALERTS_TABLE", "s3://consumption/alerts")
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 # Les événements de commande n'ont pas de champ devise : hypothèse à confirmer en équipe.
 CURRENCY = "EUR"

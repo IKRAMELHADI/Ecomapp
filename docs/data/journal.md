@@ -2,6 +2,30 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Jeudi 3 décembre
+
+### Lot 4, étape D2 : les alertes, en commençant par le pic de commandes
+
+Choix validés : un job Spark dédié, seul écrivain de la table des alertes ; un seuil fixe et réglable (`ORDER_PEAK_PER_MINUTE`, 900 commandes par minute par défaut) ; une alerte qui part dès que le seuil est franchi, puis mise à jour tant que la minute se remplit ; et une route qui renvoie par défaut les dernières 24 heures.
+
+Le job `data/alerts.py` (service `spark-alerts`) lit `orders.events` avec les mêmes fonctions que le job des KPI : même contrôle des événements, même déduplication, même fenêtre d'une minute. Le nombre de commandes d'une alerte est donc calculé exactement comme le KPI. Il garde les minutes qui dépassent le seuil et les écrit dans `consumption/alerts` par un `MERGE` sur un identifiant fait du type et de la minute (`pic_commandes:2026-12-03T09:32Z`). Il y a une seule alerte par minute : sa valeur est mise à jour, et sa date de détection reste celle du premier dépassement. Comme pour le KPI, le numéro de lot fait ignorer à Delta un lot rejoué. J'ai fait un job à part plutôt que d'ajouter ce calcul au job des KPI : les alertes de paiement et de stock viendront dans ce même job, qui restera le seul à écrire dans la table. Cela coûte une JVM de plus et une deuxième lecture du topic.
+
+Dans l'API, la route `GET /v1/dashboard/alerts` renvoie les alertes les plus récentes d'abord, avec les paramètres `since` et `limit` (50 par défaut, 500 au maximum), et la fraîcheur de la table. Les droits sont les mêmes que pour `summary`. J'ai renommé `OrdersSource` en `TableSource` dans le contrat et dans les modèles, puisque la même description de source sert maintenant aux deux routes. La table et la preuve sont ajoutées au catalogue.
+
+En testant le job sur un vrai flux, mon test a d'abord vu un troisième lot que je n'attendais pas. C'est un lot sans données que Spark déclenche pour faire avancer le watermark. Le job n'écrit rien dans ce cas, c'est le test qui l'enregistrait à tort.
+
+Avant de pouvoir lancer ces tests, Docker s'est bloqué : les nouveaux conteneurs restaient à l'état « Created ». Un simple redémarrage de Docker Desktop n'a pas suffi. Il a fallu arrêter WSL (`wsl --shutdown`) puis relancer Docker.
+
+La preuve, `data/validation/alerts/validate.py`, se lance depuis l'hôte comme T09. Elle envoie 3 minutes de trafic normal (5 commandes par seconde), puis 90 secondes de pic (25 par seconde), avec 5 % de doublons. Elle tue le job 30 secondes après le début du pic, le relance 10 secondes plus tard, puis compare la table à une relecture de Kafka :
+
+- pendant le trafic normal (202 à 300 commandes par minute), aucune alerte ;
+- la minute de 9 h 31 monte à 879 commandes, juste sous le seuil : pas d'alerte, comme prévu ;
+- la minute de 9 h 32 monte à 1 469 commandes : une seule alerte, avec exactement cette valeur, malgré l'arrêt brutal ;
+- l'API sert les mêmes alertes que la table ;
+- Spark a détecté le dépassement 5,1 secondes après le moment où le seuil a été franchi, et l'alerte était visible dans l'API 9 secondes après.
+
+Le vrai service `spark-alerts` a ensuite relu tout l'historique du topic. Il a retrouvé les pics des runs T09 du 30 novembre et du 1er décembre (jusqu'à 1 500 commandes par minute) et celui de la preuve. L'API les sert tous.
+
 ## Mercredi 2 décembre
 
 ### Lot 3, étape C3 : time travel et compaction

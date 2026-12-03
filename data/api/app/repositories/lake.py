@@ -20,12 +20,26 @@ def _table(uri):
     return dt
 
 
+def _since(data, column, start):
+    return pc.field(column) >= pa.scalar(start, data.schema.field(column).type)
+
+
+def _last_update(data):
+    return pc.max(data.to_table(columns=["updated_at"])["updated_at"]).as_py()
+
+
 def minute_windows(uri, start, end):
     with _lock:
         dt = _table(uri)
         data = dt.to_pyarrow_dataset()
-        ts = data.schema.field("window_start").type
-        window = (pc.field("window_start") >= pa.scalar(start, ts)) & (pc.field("window_start") < pa.scalar(end, ts))
+        window = _since(data, "window_start", start) & ~_since(data, "window_start", end)
         rows = data.to_table(columns=["window_start", "orders", "revenue_cents"], filter=window).to_pylist()
-        last = pc.max(data.to_table(columns=["updated_at"])["updated_at"]).as_py()
-        return rows, last, dt.version()
+        return rows, _last_update(data), dt.version()
+
+
+def recent_alerts(uri, since, limit):
+    with _lock:
+        dt = _table(uri)
+        data = dt.to_pyarrow_dataset()
+        rows = data.to_table(filter=_since(data, "window_start", since)).sort_by([("window_start", "descending")])
+        return rows.slice(0, limit).to_pylist(), _last_update(data), dt.version()
