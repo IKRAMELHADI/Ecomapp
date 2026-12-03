@@ -18,7 +18,7 @@ Dernière mise à jour : 3 décembre 2026, branche `feat/data-platform`.
 | Time travel et compaction | fait | Un incident simulé sur le KPI Olist est retrouvé en relisant la version précédente, puis annulé par `RESTORE`. Les tables écrites par un flux se compactent elles-mêmes ; `compact-lake` compacte les tables batch et passe `VACUUM` partout, avec la rétention de 7 jours. Mesures avant/après dans le rapport. |
 | Cas temps réel pour la démo | à décider | Le pic de commandes fonctionne déjà de bout en bout. Je propose d'y ajouter la rupture de stock pour le rôle logistique, quand `inventory.events` existera. |
 | Routes `/v1/dashboard/summary` et `/alerts` | fait côté data | L'API lit le KPI temps réel dans le lake et vérifie le JWT et le rôle. Le contrat est proposé dans `data/api/openapi.yaml`. Restent la validation du contrat et du JWT par l'équipe, le passage par la gateway et le branchement de l'onglet Overview par Ikram, et le taux de rupture, qui attend le service Stock d'Ameni. |
-| Métriques Prometheus | à faire | Les mesures sont pour l'instant dans les logs du job. |
+| Métriques Prometheus | fait côté data | Les jobs Spark, l'exporteur et l'API publient leurs métriques : débit, lag lu dans les checkpoints, rejets, retards, durée des lots, appels et âge du KPI. Les règles d'alerte sont dans `data/prometheus/`. La preuve montre une panne détectée en 8,9 s. Restent l'intégration dans le Prometheus et le Grafana d'Ikram, et la validation des noms par l'équipe. |
 | Feature store et recommandation | plus tard | Prévu après le premier parcours complet. |
 | ADR-003 et ADR-005 | à faire | La matière est dans la partie « À expliquer dans les ADR ». |
 
@@ -138,6 +138,18 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 56. **Le délai est mesuré jusqu'à l'API, depuis l'envoi dans Kafka** (03/12). C'est ce que voit l'utilisateur. Le producteur de test date ses commandes 3 à 4 s avant de les envoyer : le délai depuis l'heure d'événement est donné aussi, mais la cible est jugée depuis l'horodatage du message Kafka.
 
+57. **Le lag est lu dans les checkpoints de Spark** (03/12). Spark ne garde pas ses offsets dans un groupe de consommateurs Kafka : la mesure de lag habituelle ne le voit pas. `data-exporter` compare les offsets du dernier lot validé (`commits/`) à la fin de chaque partition. Le lag reste ainsi mesuré quand le job est arrêté.
+
+58. **Chaque job publie ses propres métriques** (03/12). `ProgressLog` alimente avec `prometheus-client` les messages lus, rejetés et en retard, la durée des lots et l'heure du dernier lot, sur le port 9108. Je n'ai pas pris d'exporteur JMX : c'est plus simple, et ce sont les chiffres déjà présents dans les logs.
+
+59. **Des noms en `market_` et un libellé `stream`** (03/12). Les compteurs finissent par `_total` et les durées sont en secondes. Le libellé s'appelle `stream` parce que Prometheus ajoute déjà `job`. Les noms sont à valider en équipe, puisque le découpage demande les mêmes noms partout.
+
+60. **`/metrics` sans jeton dans l'API, et les appels comptés par modèle de route** (03/12). Prometheus appelle `/metrics` depuis le réseau interne, et la gateway ne doit pas l'exposer. Compter par modèle de route évite de créer une série par paramètre.
+
+61. **La configuration Prometheus de la partie data est dans `data/prometheus/`** (03/12). On y trouve les cibles et les règles d'alerte, qu'Ikram intègre dans `observability/`. Pour la preuve, un Prometheus temporaire est lancé avec ces fichiers.
+
+62. **`DataServiceDown` part dès la première collecte ratée** (03/12). Il n'y a pas de délai `for` : avec une collecte toutes les 5 s, attendre une deuxième collecte dépasserait la cible de 10 s. `KafkaLagHigh` attend 15 s au-delà de 1 000 messages pour ignorer un pic passager.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -150,6 +162,7 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 - **Règles de qualité Olist, à valider par Ameni** : ce qui part en quarantaine et ce qui est seulement signalé (décision 25). En particulier, les 203 commandes aux dates incohérentes et les 3 paiements `not_defined` sont gardés et signalés. Il faut aussi décider ce qu'on fait des 303 commandes dont le paiement ne correspond pas aux articles, et des 775 commandes sans articles. Le rapport de qualité donne tous ces chiffres.
 - **Contrat et JWT de l'API Dashboard** : valider `data/api/openapi.yaml` avant de le passer dans `contracts/`, et fixer avec Ikram l'algorithme, la clé et les champs du JWT. Il faut aussi choisir les droits de `/v1/dashboard/alerts`, que la matrice ne couvre pas (je propose les mêmes que `/summary`), un format d'erreur commun, et la devise du flux temps réel (l'euro est supposé).
 - **Lecture du stock pour le dashboard** : il faut une route du service Stock qui donne le taux de rupture, ou les quantités et les seuils.
+- **Noms des métriques** : les miens commencent par `market_`, avec un libellé `stream` pour les jobs. Il faut les aligner avec Ikram et Ameni et les écrire dans `contracts/`. Il faut aussi vérifier avec Ikram que la gateway n'expose pas `/metrics`.
 - **`.env.example`** : il contient la valeur `renova` comme mot de passe. Il faut vérifier que ce n'est pas un vrai mot de passe, et choisir entre `market` et `aquasave` pour le nom de la base.
 
 ## À expliquer dans les ADR et le dossier
@@ -170,6 +183,11 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - avec l'ajout, la table du KPI garde une ligne par mise à jour d'une minute, jusqu'à 30 par minute avec un lot toutes les 2 s. Les lecteurs doivent prendre le maximum. À grande échelle, un job batch pourrait la réécrire avec une ligne par minute ;
 - toutes les 10 écritures, Delta écrit un checkpoint de son journal : ce lot-là prend environ 3 s au lieu de 1 ;
 - le délai p95 entre l'envoi dans Kafka et l'API est de 6,4 s : la cible de 5 s n'est pas atteinte. Les mesures sont faites sur une machine partagée avec d'autres conteneurs ;
+- pas de métriques internes du broker Kafka (JMX) : seulement ce que l'exporteur lit en client, c'est-à-dire les offsets, le lag et l'état du broker ;
+- le délai entre l'événement et le KPI n'est pas une métrique continue : il est mesuré par la preuve de l'étape D3. En continu, on suit l'âge du KPI ;
+- `DataServiceDown` se déclenche sur une seule collecte ratée, ce qui expose à de fausses alertes ;
+- `/metrics` ne demande pas de jeton : la gateway ne doit pas l'exposer ;
+- à 50 commandes par seconde, un lot prend 3 à 4 s : avec un lot toutes les 2 s, le job enchaîne ses lots sans pause ;
 - le format des événements et `product_id` sont provisoires ;
 - le chiffre d'affaires est compté dès la création de la commande, et sa définition Olist est provisoire ;
 - les KPI sont comptés par date UTC et non par date locale ;
@@ -203,9 +221,10 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **Compaction** (C1.3, C2.4) : à charge égale (12 000 commandes en 20 min), `raw/kafka_events` passe de 148 à 4 fichiers et sa lecture complète de 3 063 à 1 497 ms. `staging/events` passe de 46 à 1 fichier, et sa lecture de 1 433 à 601 ms. Le contenu est identique, vérifié par empreinte. Les écritures batch passent de 24 fichiers à 1. Avec la compaction automatique dans les flux, il reste 7 et 1 fichiers après la même charge, sans perte ni doublon (37 309 messages dans Kafka et en raw). Pour le rejouer : `docker compose run --rm compact-lake`. Le rapport se trouve dans `data/validation/compaction/run-<horodatage>/rapport.md`.
 - **Alerte « pic de commandes »** (C2.2, C2.4) : trafic normal de 202 à 300 commandes par minute sans alerte, une minute à 879 juste sous le seuil sans alerte, puis une seule alerte à 1 469 commandes, la valeur exacte d'après Kafka, malgré un arrêt brutal du job pendant le pic. Détection par Spark 5,1 s après le franchissement du seuil, alerte visible dans l'API 9 s après. Pour la rejouer : `python data/validation/alerts/validate.py` depuis la racine du dépôt.
 - **API Dashboard** (C2.1, C2.4) : trois fois 401, un 403 et deux 200 comme attendu ; chiffres égaux à un recalcul direct depuis la table pour les trois jours présents (6 000, 2 800 et 27 000 commandes) ; latence p50 de 12,6 ms et p95 de 14,4 ms sur 300 appels, pour un objectif de 500 ms. La preuve échoue bien face à une API au calcul faussé. Pour la rejouer : `docker compose up -d dashboard-api`, puis la commande indiquée en tête de `data/validation/dashboard-api/validate.py`.
+- **Métriques Prometheus et alertes** (C1.4, C2.4) : 12 métriques collectées. L'exporteur compte 76 235 messages, comme Kafka. Le débit mesuré est de 50,1 messages par seconde pour 50 envoyés, et les 5 appels sans jeton sont comptés en 401. Quand le job des KPI est tué, l'alerte `DataServiceDown` part en 8,9 s, le lag monte jusqu'à 3 035 messages et `KafkaLagHigh` part en 34 s. Après la relance, le lag revient à 0 et les alertes sont levées en 40,7 s, et le KPI a 12 s d'âge. Pour la rejouer : `python data/validation/metriques/validate.py` depuis la racine du dépôt.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
 
-Les 100 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 30 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
+Les 106 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 34 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
 
 ## La suite
 
@@ -213,6 +232,6 @@ Les 100 tests automatiques se lancent avec `docker build -t market-data data && 
 2. Passer les questions ci-dessus en réunion d'équipe.
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
 4. Plus tard, pour descendre sous 5 s : éviter que le test « lot vide » calcule le lot une deuxième fois (environ 0,5 s par lot), essayer un lot par seconde, et refaire la mesure sur une machine moins chargée.
-5. Lot 4, D4 : exposer les métriques de Kafka et Spark à Prometheus.
+5. Donner à Ikram `data/prometheus/` pour le Prometheus et le Grafana d'`observability/`, avec au moins deux indicateurs par rôle. Montrer plus tard l'effet d'une optimisation sur le lag, par exemple plus de partitions, comme le demande l'énoncé.
 6. Lot 4, D5 : écrire un script de preuve rejouable pour la zone raw, la quarantaine et les rejets du KPI (A1 à A3), sur le modèle de T09. Ces contrôles ont été faits à la main et doivent pouvoir se rejouer devant le jury.
 7. Lot 4, D6 et D7 : la sécurité du lake avec Ikram, puis les ADR-003 et ADR-005.

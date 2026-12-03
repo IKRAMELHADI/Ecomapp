@@ -68,6 +68,36 @@ Trois mutations ont été détectées : une somme au lieu du maximum dans `curre
 
 Pour lancer cette preuve, j'ai dû arrêter trois conteneurs Kafka d'un autre projet qui occupaient le port 9094.
 
+### Lot 4, étape D4 : les métriques pour Prometheus
+
+Choix validés : le lag est calculé par un petit exporteur qui lit les checkpoints des jobs ; les jobs publient leurs propres métriques avec `prometheus-client`, depuis `ProgressLog` ; les noms commencent par `market_`, à proposer à l'équipe ; la configuration et les règles d'alerte sont rangées dans `data/prometheus/`, et un Prometheus temporaire sert à la preuve. Le dossier `observability/` reste à Ikram.
+
+**Le lag.** Spark ne passe pas par un groupe de consommateurs Kafka : il garde ses offsets dans son checkpoint. Le lag habituel, celui d'un groupe, ne voit donc rien. `data/exporter.py` (service `data-exporter`) lit pour chaque job le dernier lot validé dans `commits/`, puis les offsets de ce lot dans `offsets/`, et les compare à la fin de chaque partition dans Kafka. Il y avait deux pièges. Les fichiers se trient par nom (`99` arrive après `100`), il faut donc prendre le plus grand numéro. Et un lot présent dans `offsets/` est seulement planifié : c'est `commits/` qui dit qu'il a été écrit. L'avantage de cette méthode, c'est que le lag reste mesuré quand le job est arrêté, c'est-à-dire justement quand il compte. L'exporteur publie aussi le nombre de messages par partition (`market_kafka_messages_total`, d'où on tire le débit), l'état de Kafka et l'heure du dernier checkpoint de chaque job.
+
+**Les jobs.** `ProgressLog` alimente maintenant cinq métriques en plus du log : messages lus, rejetés et en retard, durée des lots (un histogramme) et heure du dernier lot. Chaque job les publie sur le port 9108. Le libellé s'appelle `stream` et non `job`, parce que Prometheus ajoute déjà son propre libellé `job`.
+
+**L'API.** Un middleware compte les appels et mesure leur durée par méthode, route et code de réponse. La route est comptée par son modèle (`/v1/dashboard/summary`), pas par l'URL réelle, pour ne pas créer une série par paramètre ; une route inconnue est comptée sous « autre ». `/metrics` n'est pas compté et ne demande pas de jeton : c'est Prometheus qui l'appelle, depuis le réseau interne. Cette route publie aussi l'âge du KPI (`market_kpi_age_seconds`), relu à chaque collecte.
+
+**Les alertes.** `data/prometheus/alerts.yml` en définit trois : un service data qui ne répond plus (`DataServiceDown`), Kafka injoignable, et un lag de plus de 1 000 messages pendant 15 s (`KafkaLagHigh`). `DataServiceDown` part sans délai d'attente : avec une collecte toutes les 5 s, attendre une deuxième collecte ratée dépasserait la cible de 10 s. La contrepartie, c'est qu'une seule collecte ratée suffit à la déclencher.
+
+En écrivant les tests, une mutation a survécu : remplacer par 200 le code 500 que le middleware note par défaut. Une erreur non gérée aurait alors été comptée comme un succès. J'ai ajouté un test qui fait planter la route et vérifie qu'un 500 est bien compté. Au final, 11 mutations sur 11 sont détectées : lecture des checkpoints, calcul du lag, état de Kafka, compteurs du job, route et âge du KPI dans l'API.
+
+La preuve, `data/validation/metriques/validate.py`, se lance depuis l'hôte. Elle démarre Kafka, MinIO, le job des KPI, l'exporteur et l'API, puis un Prometheus temporaire avec `data/prometheus/`. Elle envoie 6 000 commandes à 50 par seconde, tue le job des KPI au bout de 30 s, le laisse arrêté 60 s, puis le relance. Résultat (run `run-20261203T211820Z`) :
+
+- les 12 métriques attendues sont collectées ;
+- l'exporteur compte exactement les messages présents dans Kafka (76 235), et Prometheus mesure un débit de 50,1 messages par seconde ;
+- les 5 appels sans jeton sont comptés en 401 par l'API ;
+- l'alerte `DataServiceDown` part 8,9 s après l'arrêt du job, sous la cible de 10 s ;
+- pendant la panne, le lag monte jusqu'à 3 035 messages et `KafkaLagHigh` part au bout de 34 s ;
+- après la relance, Prometheus collecte de nouveau le job au bout de 12,7 s, le lag retombe à 0 en 40,7 s et les deux alertes sont levées ;
+- après la reprise, le KPI a 12 s d'âge.
+
+Le p95 de la durée d'un lot ressort à 8,5 s, mais il est calculé sur les 2 dernières minutes, qui contiennent le gros lot de rattrapage d'après la relance. En régime normal, à 50 commandes par seconde, un lot prend 3 à 4 s, contre environ 2 s à 20 par seconde lors de l'étape D3. Avec un lot toutes les 2 s, le job enchaîne donc ses lots sans pause à ce débit.
+
+Le premier essai a échoué pour une raison toute bête : le PC s'est mis en veille en pleine panne simulée et ne s'est réveillé que deux heures plus tard. Les journaux des conteneurs sautaient de 19 h 01 à 21 h 16, et le journal système de Windows confirmait la mise en veille. J'ai relancé la preuve en empêchant la mise en veille, et j'ai encore dû arrêter les trois conteneurs Kafka de l'autre projet pour libérer le port 9094.
+
+Les 106 tests de la partie Spark et les 34 tests de l'API passent.
+
 ## Mercredi 2 décembre
 
 ### Lot 3, étape C3 : time travel et compaction
