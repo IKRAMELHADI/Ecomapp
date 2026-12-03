@@ -1,6 +1,7 @@
 deltalake==1.1.4
 fastapi==0.115.12
 httpx==0.28.1
+prometheus-client==0.22.1
 pyarrow==21.0.0
 pydantic==2.11.7
 PyJWT==2.10.1

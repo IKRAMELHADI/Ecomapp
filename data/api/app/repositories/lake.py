@@ -42,6 +42,11 @@ def minute_windows(uri, start, end):
         return current.to_pylist(), _last_update(data), dt.version()
 
 
+def last_update(uri):
+    with _lock:
+        return _last_update(_table(uri).to_pyarrow_dataset())
+
+
 def recent_alerts(uri, since, limit):
     with _lock:
         dt = _table(uri)
