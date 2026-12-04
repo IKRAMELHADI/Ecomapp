@@ -1,11 +1,17 @@
 package fr.aquasave.inventory.controller;
 
 import fr.aquasave.inventory.dto.StockResponse;
+import fr.aquasave.inventory.dto.CreateStockRequest;
+import fr.aquasave.inventory.dto.CreateWarehouseRequest;
+import jakarta.validation.Valid;
 import fr.aquasave.inventory.dto.WarehouseResponse;
 import fr.aquasave.inventory.service.InventoryService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,6 +22,18 @@ public class InventoryController {
 
     public InventoryController(InventoryService service) {
         this.service = service;
+    }
+
+    @PostMapping("/v1/warehouses")
+    @ResponseStatus(HttpStatus.CREATED)
+    public WarehouseResponse createWarehouse(@Valid @RequestBody CreateWarehouseRequest request) {
+        return service.createWarehouse(request);
+    }
+
+    @PostMapping("/v1/inventory")
+    @ResponseStatus(HttpStatus.CREATED)
+    public StockResponse createStock(@Valid @RequestBody CreateStockRequest request) {
+        return service.createStock(request);
     }
 
     @GetMapping("/v1/warehouses")

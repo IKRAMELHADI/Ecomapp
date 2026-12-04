@@ -3,13 +3,36 @@ info:
   title: AquaSave Inventory
   version: 0.1.0
   description: >-
-    Premier lot en lecture seule. product_id est un entier positif partagé
+    Consultation et initialisation du stock. product_id est un entier positif partagé
     avec Catalog. Une ligne représente le stock d'un produit dans un entrepôt.
     Authentification Gateway et réservations à intégrer dans les lots suivants.
 servers:
   - url: http://127.0.0.1:8081
 paths:
   /v1/warehouses:
+    post:
+      operationId: createWarehouse
+      summary: Créer un entrepôt
+      description: Le nom est nettoyé des espaces périphériques et doit être unique (sensible à la casse).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWarehouse'
+      responses:
+        '201':
+          description: Entrepôt créé avec identifiant généré
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warehouse'
+        '400':
+          description: Corps absent, invalide ou contenant un champ inconnu
+        '409':
+          description: Nom d'entrepôt déjà utilisé
+        '503':
+          $ref: '#/components/responses/Unavailable'
     get:
       operationId: listWarehouses
       summary: Lister les entrepôts par identifiant croissant
@@ -25,6 +48,35 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /v1/inventory:
+    post:
+      operationId: createInitialStock
+      summary: Initialiser le stock d'un produit dans un entrepôt
+      description: >-
+        Création uniquement, reserved_quantity vaut 0. Un couple produit/entrepôt
+        existant est refusé sans modification. La somme des quantités ne peut pas
+        dépasser la capacité de l'entrepôt ; les créations concurrentes sont sérialisées
+        par entrepôt. L'existence du produit dans Catalog n'est pas encore vérifiée.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStock'
+      responses:
+        '201':
+          description: Stock initial créé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stock'
+        '400':
+          description: Corps absent, invalide ou contenant un champ inconnu (dont reserved_quantity)
+        '404':
+          description: Entrepôt inexistant
+        '409':
+          description: Stock déjà présent ou capacité d'entrepôt dépassée
+        '503':
+          $ref: '#/components/responses/Unavailable'
     get:
       operationId: getProductStock
       summary: Consulter le stock d'un produit, trié par entrepôt
@@ -63,7 +115,7 @@ paths:
 components:
   responses:
     Unavailable:
-      description: Lecture PostgreSQL indisponible ; aucun détail SQL exposé
+      description: Accès PostgreSQL indisponible ; aucun détail SQL exposé
       content:
         application/problem+json:
           schema:
@@ -81,6 +133,41 @@ components:
                 type: string
                 example: Le stock est temporairement indisponible.
   schemas:
+    CreateWarehouse:
+      type: object
+      additionalProperties: false
+      required: [name, capacity_units]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '\S'
+        capacity_units:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+    CreateStock:
+      type: object
+      additionalProperties: false
+      required: [product_id, warehouse_id, quantity]
+      properties:
+        product_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        warehouse_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        quantity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
     Warehouse:
       type: object
       required: [id, name, capacity_units]
