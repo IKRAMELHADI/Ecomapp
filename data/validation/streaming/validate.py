@@ -1,7 +1,7 @@
 """Délai entre l'événement et le KPI servi par l'API, avec un lot toutes les 10 s puis toutes les 2 s.
 
 Lancer depuis la racine du dépôt : python data/validation/streaming/validate.py
-Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, JWT_SECRET dans l'environnement ou dans .env.
+Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET, JWT_SECRET dans l'environnement ou dans .env.
 """
 import json
 import os
@@ -29,7 +29,9 @@ if (ROOT / ".env").exists():
         key, _, value = line.partition("=")
         if key and not key.startswith("#"):
             ENV.setdefault(key.strip(), value.strip())
-SECRETS = [ENV.get(k, "") for k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET")]
+SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET") or k.startswith("LAKE_"))]
+# L'API et les relectures de table utilisent le compte de l'API Dashboard, en lecture seule sur consumption.
+API_ACCOUNT = ["-e", "MINIO_ACCESS_KEY=lake-api", "-e", f"MINIO_SECRET_KEY={ENV.get('LAKE_API_SECRET', '')}"]
 STEPS = []
 
 # Tourne dans le réseau Docker : même horloge que le producteur, qui date les événements.
@@ -82,8 +84,8 @@ print(json.dumps({"messages_attendus": todo, "messages_lus": read, "heures": sor
 TABLE_CHECK = """
 import json, os, sys
 from deltalake import DeltaTable
-opts = {"AWS_ENDPOINT_URL": "http://minio:9000", "AWS_ACCESS_KEY_ID": os.environ["MINIO_ROOT_USER"],
-        "AWS_SECRET_ACCESS_KEY": os.environ["MINIO_ROOT_PASSWORD"], "AWS_REGION": "us-east-1", "AWS_ALLOW_HTTP": "true"}
+opts = {"AWS_ENDPOINT_URL": "http://minio:9000", "AWS_ACCESS_KEY_ID": os.environ["MINIO_ACCESS_KEY"],
+        "AWS_SECRET_ACCESS_KEY": os.environ["MINIO_SECRET_KEY"], "AWS_REGION": "us-east-1", "AWS_ALLOW_HTTP": "true"}
 dt = DeltaTable(sys.argv[1], storage_options=opts)
 ops = [h["operation"] for h in dt.history()]
 print(json.dumps({"version": dt.version(), "ecritures": ops.count("WRITE") + ops.count("MERGE"), "compactions": ops.count("OPTIMIZE"),
@@ -172,7 +174,7 @@ def measure(trigger):
         time.sleep(2)
     network = ["--network", "ecomapp_default"]
     run(f"api-{trigger}s", ["docker", "run", "-d", "--name", API, *network, "-e", "MINIO_ENDPOINT=http://minio:9000",
-                            "-e", "MINIO_ROOT_USER", "-e", "MINIO_ROOT_PASSWORD", "-e", "JWT_SECRET",
+                            *API_ACCOUNT, "-e", "JWT_SECRET",
                             "-e", f"ORDERS_PER_MINUTE_TABLE=s3://{table}", "market-dashboard-api"])
     polls = RUN / f"sondes-{trigger}s.jsonl"
     polls.touch()
@@ -201,8 +203,8 @@ def measure(trigger):
     job_logs = run(f"job-logs-{trigger}s", ["docker", "logs", JOB])
     oracle = last_json(run(f"reference-kafka-{trigger}s", ["docker", "compose", "run", "--rm", "--no-deps", "spark-orders",
                                                            "python", "-c", ORACLE, json.dumps(start), json.dumps(end)]))
-    delta = last_json(run(f"table-{trigger}s", ["docker", "run", "--rm", *network, "-e", "MINIO_ROOT_USER",
-                                                "-e", "MINIO_ROOT_PASSWORD", "market-dashboard-api", "python", "-c",
+    delta = last_json(run(f"table-{trigger}s", ["docker", "run", "--rm", *network, *API_ACCOUNT,
+                                                "market-dashboard-api", "python", "-c",
                                                 TABLE_CHECK, f"s3://{table}"]))
     quiet(["docker", "rm", "-f", JOB, API, POLLER, PRODUCER])
 
@@ -236,7 +238,7 @@ def measure(trigger):
 
 
 def main():
-    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "JWT_SECRET") if not ENV.get(k)]
+    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "LAKE_API_SECRET", "JWT_SECRET") if not ENV.get(k)]
     if missing:
         raise SystemExit(f"variables absentes : {', '.join(missing)}")
     RUN.mkdir(parents=True, exist_ok=False)

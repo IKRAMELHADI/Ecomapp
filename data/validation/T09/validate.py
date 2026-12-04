@@ -25,10 +25,11 @@ ORDERS, RATE, DUPLICATES, SEED = 3000, 25, 0.1, 9
 KILL_AFTER, OUTAGE, CATCH_UP_TIMEOUT = 30, 20, 300
 
 ENV = dict(os.environ)
-SECRET = None
+GENERATED = {}
 if "MINIO_ROOT_PASSWORD" not in ENV and not (ROOT / ".env").exists():
-    SECRET = secrets.token_urlsafe(24)
-    ENV.update(MINIO_ROOT_USER="market_admin", MINIO_ROOT_PASSWORD=SECRET)
+    accounts = ["INGEST", "STAGING", "CURATED", "STREAMING", "API", "EXPORTER", "MAINTENANCE", "ANALYST"]
+    GENERATED = {k: secrets.token_urlsafe(24) for k in ["MINIO_ROOT_PASSWORD", *(f"LAKE_{a}_SECRET" for a in accounts)]}
+    ENV.update(MINIO_ROOT_USER="market_admin", **GENERATED)
 
 STEPS = []
 
@@ -76,7 +77,9 @@ print(json.dumps({"commandes": totals.orders, "ca_cents": totals.revenue, "fenet
 
 
 def redact(text):
-    return text.replace(SECRET, "<secret masqué>") if SECRET else text
+    for secret in GENERATED.values():
+        text = text.replace(secret, "<secret masqué>")
+    return text
 
 
 def run(key, cmd, check=True):
@@ -286,7 +289,7 @@ def write_report(r):
         "`spark-lots.log` (un lot par ligne), `offsets-depart.json`, `offsets-fin.json`, un `.log` par commande lancée, "
         "`results.json`.",
     ]
-    if SECRET:
+    if GENERATED:
         lines += ["", "Identifiants MinIO temporaires générés pour ce run, masqués dans les journaux."]
     (RUN / "rapport.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 

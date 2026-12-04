@@ -52,8 +52,8 @@ def minio_client():
     endpoint = urlparse(os.environ.get("MINIO_ENDPOINT", "http://minio:9000"))
     return Minio(
         endpoint.netloc,
-        access_key=os.environ["MINIO_ROOT_USER"],
-        secret_key=os.environ["MINIO_ROOT_PASSWORD"],
+        access_key=os.environ["MINIO_ACCESS_KEY"],
+        secret_key=os.environ["MINIO_SECRET_KEY"],
         secure=endpoint.scheme == "https",
     )
 

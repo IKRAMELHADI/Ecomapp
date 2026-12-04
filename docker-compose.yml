@@ -94,6 +94,7 @@ services:
       retries: 10
 
   # Un bucket par zone du lake pour pouvoir donner des droits par zone ; checkpoints Spark à part.
+  # Un compte par étape du pipeline, limité à ses zones (data/minio/policies) ; root ne sert qu'ici.
   minio-init:
     image: pgsty/mc:RELEASE.2026-11-12T00-00-00Z
     container_name: market-minio-init
@@ -103,6 +104,16 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      LAKE_INGEST_SECRET: ${LAKE_INGEST_SECRET}
+      LAKE_STAGING_SECRET: ${LAKE_STAGING_SECRET}
+      LAKE_CURATED_SECRET: ${LAKE_CURATED_SECRET}
+      LAKE_STREAMING_SECRET: ${LAKE_STREAMING_SECRET}
+      LAKE_API_SECRET: ${LAKE_API_SECRET}
+      LAKE_EXPORTER_SECRET: ${LAKE_EXPORTER_SECRET}
+      LAKE_MAINTENANCE_SECRET: ${LAKE_MAINTENANCE_SECRET}
+      LAKE_ANALYST_SECRET: ${LAKE_ANALYST_SECRET}
+    volumes:
+      - ./data/minio/policies:/policies:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -111,6 +122,19 @@ services:
         for bucket in raw staging curated consumption checkpoints; do
           mc mb --ignore-existing "lake/$$bucket"
         done
+        account() {
+          mc admin policy create lake "$$1" "/policies/$$1.json"
+          mc admin user add lake "$$1" "$$2"
+          mc admin policy attach lake "$$1" --user "$$1"
+        }
+        account lake-ingest "$$LAKE_INGEST_SECRET"
+        account lake-staging "$$LAKE_STAGING_SECRET"
+        account lake-curated "$$LAKE_CURATED_SECRET"
+        account lake-streaming "$$LAKE_STREAMING_SECRET"
+        account lake-api "$$LAKE_API_SECRET"
+        account lake-exporter "$$LAKE_EXPORTER_SECRET"
+        account lake-maintenance "$$LAKE_MAINTENANCE_SECRET"
+        account analyst "$$LAKE_ANALYST_SECRET"
     restart: "no"
 
   spark-orders:
@@ -126,8 +150,8 @@ services:
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-streaming
+      MINIO_SECRET_KEY: ${LAKE_STREAMING_SECRET}
       ORDERS_TRIGGER_SECONDS: ${ORDERS_TRIGGER_SECONDS:-2}
     ports:
       - "127.0.0.1:4040:4040"
@@ -146,8 +170,8 @@ services:
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-streaming
+      MINIO_SECRET_KEY: ${LAKE_STREAMING_SECRET}
       ORDER_PEAK_PER_MINUTE: ${ORDER_PEAK_PER_MINUTE:-900}
     restart: unless-stopped
 
@@ -164,8 +188,8 @@ services:
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-ingest
+      MINIO_SECRET_KEY: ${LAKE_INGEST_SECRET}
     restart: unless-stopped
 
   # Job batch à la demande : docker compose run --rm load-olist
@@ -179,8 +203,8 @@ services:
         condition: service_completed_successfully
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-ingest
+      MINIO_SECRET_KEY: ${LAKE_INGEST_SECRET}
       OLIST_DIR: /olist
     volumes:
       - ./data/raw/olist:/olist:ro
@@ -196,8 +220,8 @@ services:
         condition: service_completed_successfully
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-staging
+      MINIO_SECRET_KEY: ${LAKE_STAGING_SECRET}
       PSEUDO_KEY: ${PSEUDO_KEY}
 
   # Rapport de qualité après stage-olist : docker compose run --rm quality-olist
@@ -211,8 +235,8 @@ services:
         condition: service_completed_successfully
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-staging
+      MINIO_SECRET_KEY: ${LAKE_STAGING_SECRET}
       QUALITY_OUT: /out
     volumes:
       - ./data/validation/olist-qualite:/out
@@ -228,8 +252,8 @@ services:
         condition: service_completed_successfully
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-maintenance
+      MINIO_SECRET_KEY: ${LAKE_MAINTENANCE_SECRET}
       CATALOG_OUT: /out
     volumes:
       - ./data/validation/catalogue:/out
@@ -246,8 +270,8 @@ services:
         condition: service_completed_successfully
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-maintenance
+      MINIO_SECRET_KEY: ${LAKE_MAINTENANCE_SECRET}
       COMPACT_OUT: /out
     volumes:
       - ./data/validation/compaction:/out
@@ -263,8 +287,8 @@ services:
         condition: service_completed_successfully
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-curated
+      MINIO_SECRET_KEY: ${LAKE_CURATED_SECRET}
 
   # API Dashboard en lecture seule : http://localhost:8010/v1/dashboard/summary
   dashboard-api:
@@ -276,8 +300,8 @@ services:
         condition: service_completed_successfully
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-api
+      MINIO_SECRET_KEY: ${LAKE_API_SECRET}
       JWT_SECRET: ${JWT_SECRET}
     ports:
       - "127.0.0.1:8010:8000"
@@ -297,8 +321,8 @@ services:
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-exporter
+      MINIO_SECRET_KEY: ${LAKE_EXPORTER_SECRET}
     restart: unless-stopped
 
   stage-events:
@@ -311,8 +335,8 @@ services:
         condition: service_completed_successfully
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: lake-staging
+      MINIO_SECRET_KEY: ${LAKE_STAGING_SECRET}
     restart: unless-stopped
 
 volumes:

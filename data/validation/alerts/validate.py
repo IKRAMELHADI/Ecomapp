@@ -1,7 +1,7 @@
 """Alerte « pic de commandes » : trafic normal sans alerte, puis pic, arrêt brutal du job pendant le pic et reprise.
 
 Lancer depuis la racine du dépôt : python data/validation/alerts/validate.py
-Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, JWT_SECRET dans l'environnement ou dans .env.
+Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET, JWT_SECRET dans l'environnement ou dans .env.
 """
 import base64
 import hashlib
@@ -36,7 +36,9 @@ if (ROOT / ".env").exists():
         key, _, value = line.partition("=")
         if key and not key.startswith("#"):
             ENV.setdefault(key.strip(), value.strip())
-SECRETS = [ENV.get(k, "") for k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET")]
+SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET") or k.startswith("LAKE_"))]
+# L'API et les relectures de table utilisent le compte de l'API Dashboard, en lecture seule sur consumption.
+API_ACCOUNT = ["-e", "MINIO_ACCESS_KEY=lake-api", "-e", f"MINIO_SECRET_KEY={ENV.get('LAKE_API_SECRET', '')}"]
 STEPS = []
 
 ORACLE = """
@@ -76,8 +78,8 @@ print(json.dumps({"messages_attendus": todo, "messages_lus": read, "commandes": 
 TABLE_CHECK = """
 import json, os, sys
 from deltalake import DeltaTable
-opts = {"AWS_ENDPOINT_URL": "http://minio:9000", "AWS_ACCESS_KEY_ID": os.environ["MINIO_ROOT_USER"],
-        "AWS_SECRET_ACCESS_KEY": os.environ["MINIO_ROOT_PASSWORD"], "AWS_REGION": "us-east-1", "AWS_ALLOW_HTTP": "true"}
+opts = {"AWS_ENDPOINT_URL": "http://minio:9000", "AWS_ACCESS_KEY_ID": os.environ["MINIO_ACCESS_KEY"],
+        "AWS_SECRET_ACCESS_KEY": os.environ["MINIO_SECRET_KEY"], "AWS_REGION": "us-east-1", "AWS_ALLOW_HTTP": "true"}
 dt = DeltaTable(sys.argv[1], storage_options=opts)
 rows = dt.to_pyarrow_table().to_pylist()
 print(json.dumps({"version": dt.version(), "alertes": [
@@ -154,7 +156,7 @@ def produce(phase, params, detach=False):
 
 
 def main():
-    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "JWT_SECRET") if not ENV.get(k)]
+    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "LAKE_API_SECRET", "JWT_SECRET") if not ENV.get(k)]
     if missing:
         raise SystemExit(f"variables absentes : {', '.join(missing)}")
     RUN.mkdir(parents=True, exist_ok=False)
@@ -177,7 +179,7 @@ def main():
             raise SystemExit("le job d'alertes n'a pas démarré")
         time.sleep(2)
     run("api", ["docker", "run", "-d", "--name", API, "--network", "ecomapp_default", "-p", "127.0.0.1:8011:8000",
-                "-e", "MINIO_ENDPOINT=http://minio:9000", "-e", "MINIO_ROOT_USER", "-e", "MINIO_ROOT_PASSWORD", "-e", "JWT_SECRET",
+                "-e", "MINIO_ENDPOINT=http://minio:9000", *API_ACCOUNT, "-e", "JWT_SECRET",
                 "-e", f"ALERTS_TABLE=s3://{TABLE}", "market-dashboard-api"])
 
     produce("normal", NORMAL)
@@ -207,8 +209,8 @@ def main():
     run("job-logs", ["docker", "logs", JOB])
     oracle = last_json(run("reference-kafka", compose + ["run", "--rm", "--no-deps", "spark-alerts", "python", "-c", ORACLE,
                                                           json.dumps(start), json.dumps(end), str(THRESHOLD)]))
-    table = last_json(run("table-delta", ["docker", "run", "--rm", "--network", "ecomapp_default", "-e", "MINIO_ROOT_USER",
-                                          "-e", "MINIO_ROOT_PASSWORD", "market-dashboard-api", "python", "-c", TABLE_CHECK,
+    table = last_json(run("table-delta", ["docker", "run", "--rm", "--network", "ecomapp_default", *API_ACCOUNT,
+                                          "market-dashboard-api", "python", "-c", TABLE_CHECK,
                                           f"s3://{TABLE}"]))
     served = api_alerts(started) or []
 

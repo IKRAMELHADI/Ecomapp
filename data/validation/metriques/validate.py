@@ -1,7 +1,7 @@
 """Métriques Prometheus de la partie data : débit, lag, panne du job des KPI détectée par alerte, reprise.
 
 Lancer depuis la racine du dépôt : python data/validation/metriques/validate.py
-Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, JWT_SECRET dans l'environnement ou dans .env.
+Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET, JWT_SECRET dans l'environnement ou dans .env.
 Un Prometheus temporaire est lancé avec data/prometheus/ ; il est supprimé à la fin.
 """
 import json
@@ -42,7 +42,7 @@ if (ROOT / ".env").exists():
         key, _, value = line.partition("=")
         if key and not key.startswith("#"):
             ENV.setdefault(key.strip(), value.strip())
-SECRETS = [ENV.get(k, "") for k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET")]
+SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET") or k.startswith("LAKE_"))]
 STEPS = []
 
 

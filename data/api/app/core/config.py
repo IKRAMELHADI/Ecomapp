@@ -12,8 +12,8 @@ def storage_options(uri):
         return None
     return {
         "AWS_ENDPOINT_URL": os.environ.get("MINIO_ENDPOINT", "http://minio:9000"),
-        "AWS_ACCESS_KEY_ID": os.environ.get("MINIO_ROOT_USER", ""),
-        "AWS_SECRET_ACCESS_KEY": os.environ.get("MINIO_ROOT_PASSWORD", ""),
+        "AWS_ACCESS_KEY_ID": os.environ.get("MINIO_ACCESS_KEY", ""),
+        "AWS_SECRET_ACCESS_KEY": os.environ.get("MINIO_SECRET_KEY", ""),
         "AWS_REGION": "us-east-1",
         "AWS_ALLOW_HTTP": "true",
     }
