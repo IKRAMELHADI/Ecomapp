@@ -84,7 +84,7 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
     return events, stats
 
 
-def send(events, bootstrap, rate=0):
+def send(events, bootstrap, rate=0, topic=None):
     producer = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": True, "acks": "all"})
     failed = []
 
@@ -99,14 +99,15 @@ def send(events, bootstrap, rate=0):
             if delay > 0:
                 time.sleep(delay)
         if isinstance(event, bytes):
-            topic, key, value = "orders.events", None, event
+            target, key, value = "orders.events", None, event
         else:
-            topic, key, value = TOPICS[event["event_type"]], event["aggregate_id"], to_bytes(event)
+            target, key, value = TOPICS[event["event_type"]], event["aggregate_id"], to_bytes(event)
+        target = topic or target
         try:
-            producer.produce(topic, key=key, value=value, on_delivery=on_delivery)
+            producer.produce(target, key=key, value=value, on_delivery=on_delivery)
         except BufferError:
             producer.poll(1)
-            producer.produce(topic, key=key, value=value, on_delivery=on_delivery)
+            producer.produce(target, key=key, value=value, on_delivery=on_delivery)
         producer.poll(0)
 
     unsent = producer.flush(30)
@@ -122,12 +123,13 @@ def main():
     parser.add_argument("--late", type=float, default=0.0, help="part des événements antidatés")
     parser.add_argument("--late-minutes", type=int, default=15)
     parser.add_argument("--invalid", type=float, default=0.0, help="part de messages cassés envoyés en plus")
+    parser.add_argument("--topic", help="topic imposé à tous les messages, pour les preuves")
     args = parser.parse_args()
 
     events, stats = order_events(
         args.count, args.rate, args.seed, args.duplicates, args.late, args.late_minutes, invalid=args.invalid
     )
-    errors, elapsed = send(events, os.environ.get("KAFKA_BOOTSTRAP", "localhost:9094"), args.rate)
+    errors, elapsed = send(events, os.environ.get("KAFKA_BOOTSTRAP", "localhost:9094"), args.rate, args.topic)
 
     print(f"Commandes uniques : {stats['orders']}")
     print(f"Doublons : {stats['duplicates']}")

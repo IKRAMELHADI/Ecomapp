@@ -14,6 +14,8 @@ STARTING_OFFSETS = os.environ.get("ORDERS_STARTING_OFFSETS", "earliest")
 # 2 s plutôt que 10 : délai Kafka vers API p95 de 6,4 s au lieu de 11,8 s mesurés, pour environ 4 fois plus de commits.
 TRIGGER = f"{int(os.environ.get('ORDERS_TRIGGER_SECONDS', '2'))} seconds"
 APP_ID = "orders_per_minute"
+# Un autre topic sert aux preuves qui comparent des nombres de partitions.
+TOPIC = os.environ.get("ORDERS_TOPIC", "orders.events")
 WATERMARK = "10 minutes"
 
 ORDER_SCHEMA = StructType(
@@ -122,7 +124,7 @@ def main():
     raw_df = (
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092"))
-        .option("subscribe", "orders.events")
+        .option("subscribe", TOPIC)
         .option("startingOffsets", STARTING_OFFSETS)
         .load()
     )
