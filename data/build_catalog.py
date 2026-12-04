@@ -15,11 +15,12 @@ CATALOG_TABLE = os.environ.get("DATA_CATALOG_TABLE", "consumption/data_catalog")
 OUT_DIR = Path(os.environ.get("CATALOG_OUT", "/out"))
 BUCKETS = ["raw", "staging", "curated", "consumption"]
 FIELDS = ["chemin", "zone", "format", "description", "origine", "responsable", "frequence", "produit_par",
-          "transformations", "cle", "donnees_personnelles"]
-REQUIRED = ["origine", "responsable", "frequence"]
+          "transformations", "cle", "donnees_personnelles", "exposition", "conservation"]
+REQUIRED = ["origine", "responsable", "frequence", "exposition", "conservation"]
 SCHEMA = (
     "chemin string, zone string, format string, description string, origine string, responsable string, "
     "frequence string, produit_par string, transformations string, cle string, donnees_personnelles string, "
+    "exposition string, conservation string, "
     "tables int, lignes long, version long, derniere_ecriture timestamp, fichiers long, octets long, "
     "partitions string, schema string, catalogue_le timestamp"
 )
@@ -115,7 +116,7 @@ def checks(entries, found, csv_present):
          "etat": "ALERTE" if undescribed else "OK"},
         {"controle": "toute entrée du catalogue existe dans le lake", "valeur": ", ".join(missing) or f"{len(entries)} entrées présentes",
          "etat": "ALERTE" if missing else "OK"},
-        {"controle": "origine, responsable et fréquence renseignés", "valeur": ", ".join(empty) or "tous renseignés",
+        {"controle": "origine, responsable, fréquence, exposition et conservation renseignés", "valeur": ", ".join(empty) or "tous renseignés",
          "etat": "ALERTE" if empty else "OK"},
     ]
 
@@ -152,6 +153,8 @@ def render(rows, results, now):
             f"- Transformations : {r['transformations']}",
             f"- Clé : {r['cle'] or 'aucune (ligne entière)'}.",
             f"- Données personnelles : {r['donnees_personnelles']}",
+            f"- Exposition : {r['exposition']}",
+            f"- Conservation : {r['conservation']}",
             f"- Tables : {r['tables']}, version {r['version']}, {r['fichiers']} fichiers, {size}, "
             f"partitions : {r['partitions'] or 'aucune'}.",
             f"- Schéma : {r['schema'] or 'absent'}",

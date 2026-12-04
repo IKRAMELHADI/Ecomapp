@@ -11,7 +11,10 @@
       "produit_par": "data/ingest_raw.py (service ingest-raw)",
       "transformations": "Aucune sur le contenu : la valeur reste en octets. Ajout du topic, de la partition, de l'offset, de l'heure Kafka, de la version de schéma et de l'heure d'ingestion. Partitionnée par topic et date Kafka.",
       "cle": ["topic", "partition", "offset"],
-      "donnees_personnelles": "Contenu des événements en clair, tel que publié par les services."
+      "donnees_personnelles": "Contenu des événements en clair, tel que publié par les services.",
+      "exposition": "Interne, jamais exposée : lue seulement par le staging (lake-staging) et la maintenance.",
+      "conservation": "30 jours après l'arrivée dans Kafka (kafka_date), par purge-lake ; fichiers effacés par le VACUUM suivant, au plus 7 jours plus tard.",
+      "purge": {"jours": 30, "colonne": "kafka_date"}
     },
     {
       "chemin": "raw/olist",
@@ -24,7 +27,9 @@
       "produit_par": "data/load_olist_raw.py (service load-olist)",
       "transformations": "Aucune. Un dossier horodaté par dépôt (ingestion_ts=...) et un _manifest.json : empreinte SHA-256, colonnes, nombre d'enregistrements, source, licence, devise et fuseau.",
       "cle": [],
-      "donnees_personnelles": "customer_unique_id en clair dans le fichier des clients ; commentaires d'avis libres."
+      "donnees_personnelles": "customer_unique_id en clair dans le fichier des clients ; commentaires d'avis libres.",
+      "exposition": "Interne, jamais exposée : lue seulement par le staging (lake-staging) et la maintenance.",
+      "conservation": "Sans limite : jeu public historique, source de toute reprise d'Olist."
     },
     {
       "chemin": "staging/events",
@@ -37,7 +42,10 @@
       "produit_par": "data/stage_events.py (service stage-events)",
       "transformations": "Contrôle de l'enveloppe (UUID, date UTC, montants en centimes entiers) par la même règle que le producteur ; dates converties en timestamp ; insertion seulement des event_id inconnus. Le payload reste en JSON.",
       "cle": ["event_id"],
-      "donnees_personnelles": "Selon le payload des événements ; pas encore de format d'équipe."
+      "donnees_personnelles": "Selon le payload des événements ; pas encore de format d'équipe.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "1 an après l'arrivée dans Kafka (kafka_ts), par purge-lake ; fichiers effacés par le VACUUM suivant.",
+      "purge": {"jours": 365, "colonne": "kafka_ts"}
     },
     {
       "chemin": "staging/quarantine_events",
@@ -50,7 +58,10 @@
       "produit_par": "data/stage_events.py (service stage-events)",
       "transformations": "Message gardé en octets, avec sa position Kafka, la liste des motifs de rejet et l'heure de mise en quarantaine.",
       "cle": ["topic", "partition", "offset"],
-      "donnees_personnelles": "Contenu des messages rejetés, en clair."
+      "donnees_personnelles": "Contenu des messages rejetés, en clair.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "30 jours après l'arrivée dans Kafka (kafka_ts), comme raw, par purge-lake ; fichiers effacés par le VACUUM suivant.",
+      "purge": {"jours": 30, "colonne": "kafka_ts"}
     },
     {
       "chemin": "staging/olist/categories",
@@ -63,7 +74,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Valeurs vides mises à null, contrôles de présence, copies exactes écartées, lignes invalides en quarantaine.",
       "cle": ["product_category_name"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/customers",
@@ -76,7 +89,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "customer_unique_id remplacé par customer_key = HMAC-SHA256 avec PSEUDO_KEY, avant tout tri ; formats du code postal et de l'État contrôlés ; lignes invalides en quarantaine.",
       "cle": ["customer_id"],
-      "donnees_personnelles": "customer_key pseudonymisé ; code postal (5 premiers chiffres), ville et État en clair."
+      "donnees_personnelles": "customer_key pseudonymisé ; code postal (5 premiers chiffres), ville et État en clair.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/sellers",
@@ -89,7 +104,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Formats de l'identifiant, du code postal et de l'État contrôlés ; lignes invalides en quarantaine.",
       "cle": ["seller_id"],
-      "donnees_personnelles": "Aucune (vendeurs professionnels)."
+      "donnees_personnelles": "Aucune (vendeurs professionnels).",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/products",
@@ -102,7 +119,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Dimensions en entiers, faute « lenght » de la source corrigée dans les noms ; catégorie absente, sans traduction, poids nul ou dimensions absentes signalés dans anomalies.",
       "cle": ["product_id"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/orders",
@@ -115,7 +134,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Dates converties de São Paulo en UTC (date de livraison prévue gardée comme date) ; client vérifié dans customers ; chronologie et statuts incohérents signalés dans anomalies.",
       "cle": ["order_id"],
-      "donnees_personnelles": "Aucune directe (customer_id est un identifiant de commande)."
+      "donnees_personnelles": "Aucune directe (customer_id est un identifiant de commande).",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/order_items",
@@ -128,7 +149,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Prix et frais de port en centavos entiers (via décimal), devise BRL ; date limite d'expédition en UTC ; commande, produit et vendeur vérifiés.",
       "cle": ["order_id", "order_item_id"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/payments",
@@ -141,7 +164,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Montants en centavos entiers, devise BRL ; commande vérifiée ; type non défini, paiement à zéro et zéro mensualité signalés dans anomalies.",
       "cle": ["order_id", "payment_sequential"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/reviews",
@@ -154,7 +179,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Lecture multiligne ; note contrôlée entre 1 et 5 ; date de réponse en UTC ; commande vérifiée. review_id seul n'est pas unique dans Olist.",
       "cle": ["review_id", "order_id"],
-      "donnees_personnelles": "Commentaires libres, gardés tels quels : ils peuvent contenir un nom ou un téléphone."
+      "donnees_personnelles": "Commentaires libres, gardés tels quels : ils peuvent contenir un nom ou un téléphone.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/geolocation",
@@ -167,7 +194,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Copies exactes écartées (261 831 sur 1 000 163) ; points hors du Brésil, îles comprises, en quarantaine.",
       "cle": [],
-      "donnees_personnelles": "Aucune (niveau du préfixe de code postal)."
+      "donnees_personnelles": "Aucune (niveau du préfixe de code postal).",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/_quarantine",
@@ -180,7 +209,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Ligne source en JSON (après pseudonymisation), table d'origine et motifs de rejet.",
       "cle": [],
-      "donnees_personnelles": "Comme les tables d'origine, identifiant client déjà pseudonymisé."
+      "donnees_personnelles": "Comme les tables d'origine, identifiant client déjà pseudonymisé.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "staging/olist/_bilan",
@@ -193,7 +224,9 @@
       "produit_par": "data/stage_olist.py (service stage-olist)",
       "transformations": "Écrit en dernier : un lancement interrompu ne laisse pas de bilan.",
       "cle": ["run_ts", "table"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Sans limite : historique Olist, clients pseudonymisés."
     },
     {
       "chemin": "curated/olist/orders",
@@ -206,7 +239,9 @@
       "produit_par": "data/curate_olist.py (service curate-olist)",
       "transformations": "Nombre d'articles, montants articles, frais de port et payé ; amount_check (articles + port comparés au payé, à un centavo près) ; is_sale (ni canceled ni unavailable, avec articles) ; client pseudonymisé et État.",
       "cle": ["order_id"],
-      "donnees_personnelles": "customer_key pseudonymisé et État du client."
+      "donnees_personnelles": "customer_key pseudonymisé et État du client.",
+      "exposition": "Équipe data : lecture par le compte analyst ; pas d'API.",
+      "conservation": "Sans limite : pas de donnée personnelle directe ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
       "chemin": "curated/olist/sales",
@@ -219,7 +254,9 @@
       "produit_par": "data/curate_olist.py (service curate-olist)",
       "transformations": "Croisement commandes et catalogue par product_id ; date d'achat en UTC ; is_sale repris de la commande.",
       "cle": ["order_id", "order_item_id"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Équipe data : lecture par le compte analyst ; pas d'API.",
+      "conservation": "Sans limite : pas de donnée personnelle directe ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
       "chemin": "curated/olist/products",
@@ -232,7 +269,9 @@
       "produit_par": "data/curate_olist.py (service curate-olist)",
       "transformations": "category = traduction anglaise, sinon nom portugais, sinon unknown ; anomalies du staging gardées.",
       "cle": ["product_id"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Équipe data : lecture par le compte analyst ; pas d'API.",
+      "conservation": "Sans limite : pas de donnée personnelle directe ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
       "chemin": "consumption/orders_per_minute",
@@ -245,7 +284,9 @@
       "produit_par": "data/stream_orders.py (service spark-orders)",
       "transformations": "Contrôle des événements, déduplication sur event_id dans le watermark de 10 minutes, fenêtre d'une minute. Une ligne ajoutée à chaque mise à jour d'une minute, de façon idempotente par lot : la valeur courante d'une minute est le maximum enregistré. Chiffre d'affaires compté dès order_created (provisoire).",
       "cle": ["window_start", "updated_at"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Sans limite : pas de donnée personnelle directe ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
       "chemin": "consumption/t09/*/orders_per_minute",
@@ -258,7 +299,9 @@
       "produit_par": "data/validation/T09/validate.py",
       "transformations": "Mêmes traitements que consumption/orders_per_minute.",
       "cle": ["window_start"],
-      "donnees_personnelles": "Aucune (données de test)."
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
       "chemin": "consumption/alerts",
@@ -271,7 +314,9 @@
       "produit_par": "data/alerts.py (service spark-alerts)",
       "transformations": "Mêmes contrôles, déduplication et fenêtre d'une minute que consumption/orders_per_minute ; une alerte par type et par minute au-delà de ORDER_PEAK_PER_MINUTE, mise à jour par MERGE idempotent tant que la minute se remplit.",
       "cle": ["alert_id"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Sans limite : pas de donnée personnelle directe ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
       "chemin": "consumption/preuve-alertes/*/alerts",
@@ -284,7 +329,9 @@
       "produit_par": "data/validation/alerts/validate.py",
       "transformations": "Mêmes traitements que consumption/alerts.",
       "cle": ["alert_id"],
-      "donnees_personnelles": "Aucune (données de test)."
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
       "chemin": "consumption/preuve-streaming/*/orders_per_minute",
@@ -297,7 +344,9 @@
       "produit_par": "data/validation/streaming/validate.py",
       "transformations": "Mêmes traitements que consumption/orders_per_minute.",
       "cle": ["window_start"],
-      "donnees_personnelles": "Aucune (données de test)."
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
       "chemin": "raw/preuve-raw-staging/*/kafka_events",
@@ -310,7 +359,9 @@
       "produit_par": "data/validation/raw-staging/validate.py",
       "transformations": "Mêmes traitements que raw/kafka_events.",
       "cle": ["topic", "partition", "offset"],
-      "donnees_personnelles": "Aucune (données de test)."
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Interne, jamais exposée : lue seulement par le staging (lake-staging) et la maintenance.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
       "chemin": "staging/preuve-raw-staging/*/events",
@@ -323,7 +374,9 @@
       "produit_par": "data/validation/raw-staging/validate.py",
       "transformations": "Mêmes traitements que staging/events.",
       "cle": ["event_id"],
-      "donnees_personnelles": "Aucune (données de test)."
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
       "chemin": "staging/preuve-raw-staging/*/quarantine_events",
@@ -336,7 +389,9 @@
       "produit_par": "data/validation/raw-staging/validate.py",
       "transformations": "Mêmes traitements que staging/quarantine_events.",
       "cle": ["topic", "partition", "offset"],
-      "donnees_personnelles": "Aucune (données de test)."
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Interne, jamais exposée : lue seulement par la zone curated (lake-curated) et la maintenance.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
       "chemin": "consumption/preuve-raw-staging/*/orders_per_minute",
@@ -349,7 +404,9 @@
       "produit_par": "data/validation/raw-staging/validate.py",
       "transformations": "Mêmes traitements que consumption/orders_per_minute.",
       "cle": ["window_start", "updated_at"],
-      "donnees_personnelles": "Aucune (données de test)."
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
       "chemin": "consumption/olist_sales_daily",
@@ -362,7 +419,9 @@
       "produit_par": "data/curate_olist.py (service curate-olist)",
       "transformations": "Ventes seulement (is_sale) ; chiffre d'affaires = prix hors frais de port (définition provisoire) ; une commande sur deux catégories compte dans chacune.",
       "cle": ["purchase_date", "category"],
-      "donnees_personnelles": "Aucune (agrégat)."
+      "donnees_personnelles": "Aucune (agrégat).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Sans limite : pas de donnée personnelle directe ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
       "chemin": "consumption/olist_quality",
@@ -375,7 +434,9 @@
       "produit_par": "data/quality_olist.py (service quality-olist)",
       "transformations": "Bilan, présence, unicité des clés, colonnes obligatoires, taux de quarantaine, même lancement ; contrôles entre tables informatifs.",
       "cle": ["run_ts", "table", "controle"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Sans limite : pas de donnée personnelle directe ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
       "chemin": "consumption/data_catalog",
@@ -388,7 +449,9 @@
       "produit_par": "data/build_catalog.py (service build-catalog)",
       "transformations": "Description écrite à la main, complétée par le schéma, le nombre de lignes, la version, la dernière écriture, les fichiers et la taille.",
       "cle": ["chemin"],
-      "donnees_personnelles": "Aucune."
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Réécrite à chaque lancement ; versions précédentes gardées 30 jours par Delta."
     }
   ]
 }

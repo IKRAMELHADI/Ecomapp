@@ -72,7 +72,7 @@ def test_empty_required_fields_raise_an_alert():
     assert states == {
         "toute table Delta du lake est décrite": "OK",
         "toute entrée du catalogue existe dans le lake": "OK",
-        "origine, responsable et fréquence renseignés": "ALERTE",
+        "origine, responsable, fréquence, exposition et conservation renseignés": "ALERTE",
     }
 
 
