@@ -4,6 +4,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import fr.aquasave.inventory.service.InventoryService.CapacityExceeded;
 import fr.aquasave.inventory.service.InventoryService.WarehouseNotFound;
+import fr.aquasave.inventory.service.ReservationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -11,6 +12,15 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class InventoryErrors {
+    @ExceptionHandler(ReservationService.NotFound.class)
+    public ProblemDetail reservationNotFound() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Stock ou réservation introuvable.");
+    }
+
+    @ExceptionHandler(ReservationService.Conflict.class)
+    public ProblemDetail reservationConflict(ReservationService.Conflict exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+    }
     @ExceptionHandler(DuplicateKeyException.class)
     public ProblemDetail duplicate(DuplicateKeyException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Cet entrepôt ou ce stock existe déjà.");

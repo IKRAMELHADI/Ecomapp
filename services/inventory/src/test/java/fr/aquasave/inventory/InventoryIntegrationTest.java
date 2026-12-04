@@ -12,6 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -93,6 +96,231 @@ class InventoryIntegrationTest {
         return http.sendAsync(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/inventory"))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString()).thenApply(HttpResponse::statusCode);
+    }
+
+    String reservationBody(int quantity) {
+        return "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":1,\"quantity\":" + quantity + "}";
+    }
+
+    CompletableFuture<HttpResponse<String>> reservationCall(String path, String body, String key) {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json");
+        if (key != null) {
+            request.header("Idempotency-Key", key);
+        }
+        return http.sendAsync(request.POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    HttpResponse<String> reserve(int quantity, String key) {
+        return reservationCall("/v1/reservations", reservationBody(quantity), key).join();
+    }
+
+    void assertStock(int quantity, int reserved) {
+        var stock = jdbc.queryForMap("SELECT quantity, reserved_quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=1");
+        assertThat(stock.get("quantity")).isEqualTo(quantity);
+        assertThat(stock.get("reserved_quantity")).isEqualTo(reserved);
+    }
+
+    String reservationId(HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(201);
+        return JsonPath.read(response.body(), "$.id");
+    }
+
+    @Test
+    void reservesExactlyTheAvailableStock() throws Exception {
+        var created = reserve(8, "reserve-available");
+        reservationId(created);
+        assertThat(JsonPath.<String>read(created.body(), "$.status")).isEqualTo("reserved");
+        assertStock(10, 10);
+        assertThat(JsonPath.<Integer>read(get("/v1/inventory?product_id=101").body(), "$[0].available_quantity")).isZero();
+    }
+
+    @Test
+    void replayReturnsSameReservationWithoutReservingAgain() {
+        var first = reserve(3, "replay");
+        reservationId(first);
+        var second = reserve(3, "replay");
+        assertThat(second.statusCode()).isEqualTo(200);
+        assertThat(second.body()).isEqualTo(first.body());
+        assertStock(10, 5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"order_id\":901,\"product_id\":101,\"warehouse_id\":1,\"quantity\":3}",
+            "{\"order_id\":900,\"product_id\":102,\"warehouse_id\":1,\"quantity\":3}",
+            "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":2,\"quantity\":3}",
+            "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":1,\"quantity\":4}"})
+    void reusedKeyWithAnyChangedFieldIsConflict(String body) {
+        reservationId(reserve(3, "same-key"));
+        assertThat(reservationCall("/v1/reservations", body, "same-key").join().statusCode()).isEqualTo(409);
+        assertStock(10, 5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void insufficientStockRollsBackReservationAndKeyThenAllowsRetry() {
+        assertThat(reserve(9, "retry-after-failure").statusCode()).isEqualTo(409);
+        assertStock(10, 2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+        jdbc.update("UPDATE inventory.stock SET quantity=15 WHERE product_id=101 AND warehouse_id=1");
+        reservationId(reserve(9, "retry-after-failure"));
+        assertStock(15, 11);
+    }
+
+    @Test
+    void missingStockReturns404WithoutRetainingTheKey() {
+        var body = "{\"order_id\":900,\"product_id\":999,\"warehouse_id\":1,\"quantity\":1}";
+        assertThat(reservationCall("/v1/reservations", body, "missing-stock").join().statusCode()).isEqualTo(404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+        assertStock(10, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "null", "[]", "{",
+            "{\"order_id\":0,\"product_id\":101,\"warehouse_id\":1,\"quantity\":1}",
+            "{\"order_id\":900,\"product_id\":0,\"warehouse_id\":1,\"quantity\":1}",
+            "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":0,\"quantity\":1}",
+            "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":1,\"quantity\":0}",
+            "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":1,\"quantity\":-1}",
+            "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":1,\"quantity\":1.5}",
+            "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":1,\"quantity\":\"1\"}",
+            "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":1,\"quantity\":1,\"status\":\"confirmed\"}"})
+    void invalidReservationDoesNotWrite(String body) {
+        assertThat(reservationCall("/v1/reservations", body, "invalid").join().statusCode()).isEqualTo(400);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+        assertStock(10, 2);
+    }
+
+    @Test
+    void missingBlankSpacedOrTooLongKeyIsRejected() {
+        for (String key : new String[]{null, "", "two words", "x".repeat(201)}) {
+            assertThat(reserve(1, key).statusCode()).isEqualTo(400);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+        assertStock(10, 2);
+    }
+
+    @Test
+    void concurrentUniqueReservationsCannotOversell() {
+        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 16; i++) {
+            requests.add(reservationCall("/v1/reservations", reservationBody(1), "parallel-" + i));
+        }
+        var codes = requests.stream().map(CompletableFuture::join).map(HttpResponse::statusCode).toList();
+        assertThat(codes.stream().filter(code -> code == 201).count()).isEqualTo(8);
+        assertThat(codes.stream().filter(code -> code == 409).count()).isEqualTo(8);
+        assertStock(10, 10);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isEqualTo(8);
+    }
+
+    @Test
+    void concurrentSameKeyCreatesOneReservation() {
+        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 12; i++) {
+            requests.add(reservationCall("/v1/reservations", reservationBody(3), "parallel-same-key"));
+        }
+        var responses = requests.stream().map(CompletableFuture::join).toList();
+        assertThat(responses.stream().filter(r -> r.statusCode() == 201).count()).isEqualTo(1);
+        assertThat(responses.stream().filter(r -> r.statusCode() == 200).count()).isEqualTo(11);
+        assertThat(responses.stream().map(HttpResponse::body).distinct().count()).isEqualTo(1);
+        assertStock(10, 5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentSameKeyWithDifferentRequestsHasOneWinner() {
+        var first = reservationCall("/v1/reservations", reservationBody(3), "parallel-conflict");
+        var second = reservationCall("/v1/reservations", reservationBody(4), "parallel-conflict");
+        assertThat(List.of(first.join().statusCode(), second.join().statusCode())).containsExactlyInAnyOrder(201, 409);
+        int reserved = jdbc.queryForObject("SELECT quantity FROM inventory.stock_reservations", Integer.class);
+        assertStock(10, 2 + reserved);
+    }
+
+    @Test
+    void sameKeyIsUniqueEvenForConcurrentDifferentProducts() {
+        jdbc.update("INSERT INTO inventory.stock(product_id,warehouse_id,quantity) VALUES (103,1,10)");
+        var first = reservationCall("/v1/reservations", reservationBody(3), "global-key");
+        var second = reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":103,\"warehouse_id\":1,\"quantity\":3}", "global-key");
+        assertThat(List.of(first.join().statusCode(), second.join().statusCode())).containsExactlyInAnyOrder(201, 409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT sum(reserved_quantity) FROM inventory.stock WHERE warehouse_id=1", Integer.class)).isEqualTo(5);
+    }
+
+    @Test
+    void failureToPersistFinalStatusRollsBackStockChanges() throws Exception {
+        String id = reservationId(reserve(3, "rollback-final-status"));
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute("REVOKE UPDATE ON inventory.stock_reservations FROM inventory_service");
+            // Permit SELECT FOR UPDATE, but fail specifically on the later status UPDATE.
+            statement.execute("GRANT UPDATE(id) ON inventory.stock_reservations TO inventory_service");
+            try {
+                var response = post("/v1/reservations/" + id + "/confirm", "");
+                assertThat(response.statusCode()).isEqualTo(503);
+                assertThat(response.body()).doesNotContain("UPDATE", "inventory.stock_reservations", servicePassword);
+                assertStock(10, 5);
+                assertThat(jdbc.queryForObject("SELECT status FROM inventory.stock_reservations WHERE id=?",
+                        String.class, UUID.fromString(id))).isEqualTo("reserved");
+            } finally {
+                statement.execute("REVOKE UPDATE(id) ON inventory.stock_reservations FROM inventory_service");
+                statement.execute("GRANT UPDATE ON inventory.stock_reservations TO inventory_service");
+            }
+        }
+        assertThat(post("/v1/reservations/" + id + "/confirm", "").statusCode()).isEqualTo(200);
+        assertStock(7, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"confirm", "release"})
+    void terminalActionIsIdempotentAndCannotBeReversed(String action) throws Exception {
+        String id = reservationId(reserve(3, "terminal"));
+        String path = "/v1/reservations/" + id + "/" + action;
+        var first = post(path, "");
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<String>read(first.body(), "$.status")).isEqualTo(action.equals("confirm") ? "confirmed" : "released");
+        var replay = post(path, "");
+        assertThat(replay.statusCode()).isEqualTo(200);
+        assertThat(replay.body()).isEqualTo(first.body());
+        assertStock(action.equals("confirm") ? 7 : 10, 2);
+        assertThat(post("/v1/reservations/" + id + "/" + (action.equals("confirm") ? "release" : "confirm"), "").statusCode()).isEqualTo(409);
+        var creationReplay = reserve(3, "terminal");
+        assertThat(creationReplay.statusCode()).isEqualTo(200);
+        assertThat(creationReplay.body()).isEqualTo(first.body());
+        assertStock(action.equals("confirm") ? 7 : 10, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"confirm", "release"})
+    void concurrentSameTerminalActionChangesStockOnce(String action) {
+        String id = reservationId(reserve(3, "parallel-terminal"));
+        var path = "/v1/reservations/" + id + "/" + action;
+        var first = reservationCall(path, "", null);
+        var second = reservationCall(path, "", null);
+        assertThat(first.join().statusCode()).isEqualTo(200);
+        assertThat(second.join().statusCode()).isEqualTo(200);
+        assertThat(first.join().body()).isEqualTo(second.join().body());
+        assertStock(action.equals("confirm") ? 7 : 10, 2);
+    }
+
+    @Test
+    void concurrentConfirmAndReleaseHaveOneTerminalWinner() {
+        String id = reservationId(reserve(3, "opposite-terminal"));
+        var confirm = reservationCall("/v1/reservations/" + id + "/confirm", "", null);
+        var release = reservationCall("/v1/reservations/" + id + "/release", "", null);
+        assertThat(List.of(confirm.join().statusCode(), release.join().statusCode())).containsExactlyInAnyOrder(200, 409);
+        assertStock(confirm.join().statusCode() == 200 ? 7 : 10, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"confirm", "release"})
+    void unknownAndMalformedReservationIdsDoNotWrite(String action) throws Exception {
+        assertThat(post("/v1/reservations/" + UUID.randomUUID() + "/" + action, "").statusCode()).isEqualTo(404);
+        assertThat(post("/v1/reservations/not-a-uuid/" + action, "").statusCode()).isEqualTo(400);
+        assertStock(10, 2);
     }
 
     @Test

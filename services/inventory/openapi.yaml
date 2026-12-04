@@ -3,9 +3,9 @@ info:
   title: AquaSave Inventory
   version: 0.1.0
   description: >-
-    Consultation et initialisation du stock. product_id est un entier positif partagé
+    Consultation, initialisation et réservations du stock. product_id est un entier positif partagé
     avec Catalog. Une ligne représente le stock d'un produit dans un entrepôt.
-    Authentification Gateway et réservations à intégrer dans les lots suivants.
+    Authentification Gateway à intégrer dans un prochain lot.
 servers:
   - url: http://127.0.0.1:8081
 paths:
@@ -112,7 +112,113 @@ paths:
           description: product_id absent, non entier, non positif ou hors int32
         '503':
           $ref: '#/components/responses/Unavailable'
+  /v1/reservations:
+    post:
+      operationId: reserveStock
+      summary: Réserver du stock sans diminuer la quantité physique
+      description: >-
+        La clé est persistée dans PostgreSQL avec la réservation. Une même clé et
+        les mêmes champs renvoient la réservation existante dans son état courant,
+        sans modifier le stock, y compris après confirmation ou libération.
+        Changer un champ avec cette clé est refusé. Un échec de réservation ne
+        conserve ni réservation ni clé et peut être retenté avec la même demande.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          description: Clé opaque, sensible à la casse, unique pour toutes les réservations ; sans expiration automatique.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+            pattern: '^[!-~]{1,200}$'
+          example: order-900-line-1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservation'
+      responses:
+        '201':
+          description: Réservation créée ; reserved_quantity augmenté atomiquement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '200':
+          description: Demande rejouée, réservation existante sans nouvel effet de stock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          description: Corps ou clé absent ou invalide ; entiers positifs requis, champs inconnus refusés
+        '404':
+          description: Aucun stock pour ce couple produit/entrepôt
+        '409':
+          description: Stock insuffisant ou clé déjà utilisée avec une demande différente
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/reservations/{id}/confirm:
+    post:
+      operationId: confirmReservation
+      summary: Confirmer une réservation et consommer le stock
+      description: >-
+        Transition reserved vers confirmed : quantity et reserved_quantity diminuent
+        de la quantité réservée. Rejouer la confirmation renvoie 200 sans nouvel effet.
+        Une réservation released ne peut pas être confirmée. Aucun corps requis.
+      parameters:
+        - $ref: '#/components/parameters/ReservationId'
+      responses:
+        '200':
+          description: Réservation confirmée ou confirmation déjà effectuée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          description: Identifiant UUID invalide
+        '404':
+          description: Réservation introuvable
+        '409':
+          description: Réservation déjà libérée ou compteur réservé incohérent
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/reservations/{id}/release:
+    post:
+      operationId: releaseReservation
+      summary: Libérer une réservation sans diminuer le stock physique
+      description: >-
+        Transition reserved vers released : reserved_quantity diminue de la quantité
+        réservée. Rejouer la libération renvoie 200 sans nouvel effet.
+        Une réservation confirmed ne peut pas être libérée. Aucun corps requis.
+      parameters:
+        - $ref: '#/components/parameters/ReservationId'
+      responses:
+        '200':
+          description: Réservation libérée ou libération déjà effectuée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          description: Identifiant UUID invalide
+        '404':
+          description: Réservation introuvable
+        '409':
+          description: Réservation déjà confirmée ou compteur réservé incohérent
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
+  parameters:
+    ReservationId:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
   responses:
     Unavailable:
       description: Accès PostgreSQL indisponible ; aucun détail SQL exposé
@@ -133,6 +239,42 @@ components:
                 type: string
                 example: Le stock est temporairement indisponible.
   schemas:
+    PositiveInteger:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 2147483647
+    CreateReservation:
+      type: object
+      additionalProperties: false
+      required: [order_id, product_id, warehouse_id, quantity]
+      properties:
+        order_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        product_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        warehouse_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        quantity:
+          $ref: '#/components/schemas/PositiveInteger'
+    Reservation:
+      type: object
+      required: [id, order_id, product_id, warehouse_id, quantity, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        product_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        warehouse_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        quantity:
+          $ref: '#/components/schemas/PositiveInteger'
+        status:
+          type: string
+          enum: [reserved, confirmed, released]
     CreateWarehouse:
       type: object
       additionalProperties: false
