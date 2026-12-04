@@ -349,6 +349,21 @@
       "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
+      "chemin": "consumption/preuve-lag/*/orders_per_minute",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Tables de preuve de l'effet d'un réglage sur le lag, une par run et par configuration (partitions, intervalle de lot).",
+      "origine": "Commandes de test envoyées dans un topic créé pour le run par data/validation/lag/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Trois tables à chaque run de la preuve du lag.",
+      "produit_par": "data/validation/lag/validate.py",
+      "transformations": "Mêmes traitements que consumption/orders_per_minute.",
+      "cle": ["window_start"],
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
+    },
+    {
       "chemin": "raw/preuve-raw-staging/*/kafka_events",
       "zone": "raw",
       "format": "delta",
