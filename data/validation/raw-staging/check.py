@@ -1,7 +1,7 @@
 """Relit Kafka et compare aux tables raw, staging et quarantaine d'un run de preuve.
 
 Lancé par validate.py dans l'image market-data. Arguments : chemins raw, staging et quarantaine,
-puis les offsets de début du run et de fin, en JSON ({topic: {partition: offset}}).
+puis les offsets de début du run et de fin, en JSON ({topic: {partition: offset}}), puis le checkpoint du job des KPI.
 """
 import hashlib
 import json
@@ -41,6 +41,29 @@ def kafka_messages(start, end):
     return messages, todo
 
 
+def batch_ends(spark, checkpoint):
+    # Offsets de fin de chaque lot validé (présent dans commits/), lus dans le checkpoint du job des KPI.
+    sc = spark.sparkContext
+    done = {int(path.rsplit("/", 1)[1]) for path, _ in sc.wholeTextFiles(f"{checkpoint}/commits").collect()}
+    ends = {}
+    for path, text in sc.wholeTextFiles(f"{checkpoint}/offsets").collect():
+        batch = int(path.rsplit("/", 1)[1])
+        if batch in done:
+            ends[batch] = json.loads(text.strip().splitlines()[-1])["orders.events"]
+    return ends
+
+
+def rejects_per_batch(ends, invalid):
+    # Rejets attendus d'un lot : messages invalides de orders.events entre la fin du lot précédent et la sienne.
+    found, previous = {}, {}
+    for batch in sorted(ends):
+        end = ends[batch]
+        found[str(batch)] = sum(1 for topic, part, offset in invalid if topic == "orders.events"
+                                and previous.get(str(part), 0) <= offset < end[str(part)])
+        previous = end
+    return found
+
+
 def compare(expected, found):
     counts = Counter(found)
     return {"absents": len(set(expected) - set(counts)), "en_trop": len(set(counts) - set(expected)),
@@ -50,6 +73,7 @@ def compare(expected, found):
 def main():
     raw_path, events_path, quarantine_path = sys.argv[1:4]
     start, end = json.loads(sys.argv[4]), json.loads(sys.argv[5])
+    kpi_checkpoint = sys.argv[6]
     messages, todo = kafka_messages(start, end)
 
     spark = spark_session("preuve-raw-staging")
@@ -79,6 +103,7 @@ def main():
         "raw": {"lignes": len(raw), **compare(messages, raw_pos), "contenu_different": different,
                 "non_utf8_gardes": sum(1 for pos in not_utf8 if raw_hash.get(pos) == messages[pos][:2])},
         "staging": {"lignes": len(staged), **compare(set(valid_ids), staged)},
+        "kpi": {"rejets_par_lot": rejects_per_batch(batch_ends(spark, kpi_checkpoint), invalid)},
         "quarantaine": {"lignes": len(quarantine), **compare(invalid, [(r.topic, r.partition, r.offset) for r in quarantine]),
                         "orders": sum(1 for r in quarantine if r.topic == "orders.events"),
                         "motifs_identiques": expected_motifs == found_motifs, "motifs": dict(found_motifs)},

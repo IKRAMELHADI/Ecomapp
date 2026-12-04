@@ -1,7 +1,7 @@
 """A1 à A3 : zone raw complète, staging et quarantaine exacts, rejets du KPI égaux à la quarantaine, malgré des arrêts brutaux.
 
 Lancer depuis la racine du dépôt : python data/validation/raw-staging/validate.py
-Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD dans l'environnement ou dans .env.
+Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET dans l'environnement ou dans .env.
 Les trois jobs tournent sur des tables et checkpoints propres au run et relisent tout l'historique des topics.
 """
 import json
@@ -74,12 +74,14 @@ if (ROOT / ".env").exists():
         key, _, value = line.partition("=")
         if key and not key.startswith("#"):
             ENV.setdefault(key.strip(), value.strip())
-SECRET = ENV.get("MINIO_ROOT_PASSWORD", "")
+SECRETS = [v for k, v in ENV.items() if v and (k == "MINIO_ROOT_PASSWORD" or k.startswith("LAKE_"))]
 STEPS = []
 
 
 def redact(text):
-    return text.replace(SECRET, "<secret masqué>") if SECRET else text
+    for secret in SECRETS:
+        text = text.replace(secret, "<secret masqué>")
+    return text
 
 
 def run(key, cmd, check=True):
@@ -149,8 +151,10 @@ def start_job(job):
 
 
 def main():
-    if not ENV.get("MINIO_ROOT_PASSWORD"):
-        raise SystemExit("MINIO_ROOT_USER et MINIO_ROOT_PASSWORD manquent (environnement ou .env)")
+    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "LAKE_INGEST_SECRET", "LAKE_STAGING_SECRET",
+                           "LAKE_STREAMING_SECRET") if not ENV.get(k)]
+    if missing:
+        raise SystemExit(f"variables manquantes (environnement ou .env) : {', '.join(missing)}")
     RUN.mkdir(parents=True)
     compose = ["docker", "compose"]
     infra_was_up = bool(quiet(compose + ["ps", "-q", "kafka"]).strip())
@@ -188,16 +192,23 @@ def main():
 
     for job in JOBS:
         (RUN / f"job-{job}.log").write_text(redact(logs(job)), encoding="utf-8")
-    kpi_rejects = sum(int(b.get("rejetes", 0)) for b in batches(logs("kpi")).values())
+    kpi_log = batches(logs("kpi"))
     mount = f"{OUT / 'check.py'}:/app/check_raw_staging.py:ro"
+    # Le compte du staging est le seul qui lit à la fois raw et staging.
     found = json.loads(run("controle", compose + [
-        "run", "--rm", "--no-deps", "-v", mount, "spark-orders", "python", "check_raw_staging.py",
-        RAW, EVENTS, QUARANTINE, json.dumps(start), json.dumps(end)]).strip().splitlines()[-1])
+        "run", "--rm", "--no-deps", "-v", mount, "stage-events", "python", "check_raw_staging.py",
+        RAW, EVENTS, QUARANTINE, json.dumps(start), json.dumps(end), f"{CHECKPOINTS}/kpi"]).strip().splitlines()[-1])
     quiet(["docker", "rm", "-f", PRODUCER, *(j[0] for j in JOBS.values())])
     if not infra_was_up:
         quiet(compose + ["stop", "kafka", "minio"])
 
     k, raw, stg, q = found["kafka"], found["raw"], found["staging"], found["quarantaine"]
+    # Un job tué entre la validation d'un lot et sa ligne de journal laisse un lot sans compte : il est signalé à part.
+    expected_rejects = found["kpi"]["rejets_par_lot"]
+    logged = {b: int(kpi_log[b].get("rejetes", 0)) for b in expected_rejects if b in kpi_log}
+    unlogged = sorted(set(expected_rejects) - set(kpi_log), key=int)
+    kpi_gaps = [{"lot": b, "job": n, "reference": expected_rejects[b]} for b, n in logged.items() if n != expected_rejects[b]]
+    kpi_rejects = sum(logged.values())
     dropped = k["valides"] - stg["lignes"]
     checks = [
         ("A1 : tous les messages de Kafka relus", k["messages_lus"] == k["messages_attendus"]),
@@ -209,7 +220,9 @@ def main():
         ("A2 : staging = exactement les event_id valides, une fois chacun", stg["absents"] == stg["en_trop"] == stg["doublons"] == 0),
         ("A2 : quarantaine = exactement les messages invalides", q["absents"] == q["en_trop"] == q["doublons"] == 0),
         ("A2 : mêmes motifs de rejet que la référence", q["motifs_identiques"]),
-        ("A3 : rejets du KPI = quarantaine de orders.events = référence", kpi_rejects == q["orders"] == k["invalides_orders"]),
+        ("A3 : rejets comptés par le job des KPI = référence, lot par lot", bool(logged) and kpi_gaps == []),
+        ("A3 : rejets de référence de tous les lots validés = quarantaine de orders.events",
+         sum(expected_rejects.values()) == q["orders"] == k["invalides_orders"]),
         ("le producteur a tout envoyé sans erreur, et les messages rejoués sont partis",
          producer_code == 0 and replayed == REPLAYED),
         ("les trois jobs ont tout rattrapé après les arrêts", final_ok),
@@ -222,6 +235,8 @@ def main():
                                                                       "quarantaine": QUARANTINE, "kpi": KPI}},
         "historique_rattrape_s": history_s if history_ok else None, "rattrapage_final_s": final_s if final_ok else None,
         "producteur_code": producer_code, "messages_rejoues": replayed, "rejets_kpi": kpi_rejects,
+        "lots_kpi": {"journalises": len(logged), "ecarts": kpi_gaps,
+                     "non_journalises": {b: expected_rejects[b] for b in unlogged}},
         "doublons_ecartes": dropped, **found, "etapes": STEPS,
     }
     (RUN / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -261,6 +276,9 @@ def write_report(r, checks):
         f"| Doublons écartés par le staging | {r['doublons_ecartes']} |",
         f"| Invalides / lignes en quarantaine | {k['invalides']} / {q['lignes']} |",
         f"| Rejets du KPI / quarantaine de `orders.events` | {r['rejets_kpi']} / {q['orders']} |",
+        f"| Lots du KPI comparés à la référence / écarts | {r['lots_kpi']['journalises']} / {len(r['lots_kpi']['ecarts'])} |",
+        f"| Lots validés mais non journalisés (rejets de référence) | "
+        f"{', '.join(f'{b} ({n})' for b, n in r['lots_kpi']['non_journalises'].items()) or 'aucun'} |",
         f"| Motifs en quarantaine | {', '.join(f'{m} : {n}' for m, n in sorted(q['motifs'].items()))} |",
         f"| Rattrapage de l'historique au démarrage | {r['historique_rattrape_s']} s |",
         f"| Rattrapage après la fin de l'envoi | {r['rattrapage_final_s']} s |",
