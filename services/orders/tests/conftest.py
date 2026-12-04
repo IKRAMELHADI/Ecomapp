@@ -1,0 +1,161 @@
+"""Real Inventory + Payments on a disposable PostgreSQL; never the project database."""
+from pathlib import Path
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "orders.settings")
+import django
+django.setup()
+from django.test import Client
+import psycopg
+from psycopg import sql
+import pytest
+
+from orders.clients.http import CircuitBreaker
+from orders.clients.runtime import get_runtime, close_runtime
+
+ROOT=Path(__file__).resolve().parents[3]
+
+
+def script(name):
+    return "\n".join(line for line in (ROOT/"database/postgres"/name).read_text(encoding="utf-8").splitlines()
+                     if not line.startswith("\\"))
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",0))
+        return sock.getsockname()[1]
+
+
+@pytest.fixture(scope="session")
+def platform():
+    name="aquasave-orders-test-"+secrets.token_hex(6)
+    owner_password=secrets.token_urlsafe(24)
+    credentials={role:secrets.token_urlsafe(24) for role in ("orders_service","payments_service","inventory_service")}
+    processes={}
+    env=os.environ.copy()
+    env["POSTGRES_PASSWORD"]=owner_password
+    patch=pytest.MonkeyPatch()
+
+    def docker(*args):
+        return subprocess.run(["docker",*args],env=env,text=True,capture_output=True,timeout=60,check=True).stdout.strip()
+
+    def stop(service):
+        process=processes.pop(service,None)
+        if process and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill(); process.wait(timeout=5)
+
+    try:
+        jar=ROOT/"services/inventory/target/inventory-0.1.0-SNAPSHOT.jar"
+        assert jar.exists(),"Build the Inventory JAR before running Orders integration tests"
+        sources=list((ROOT/"services/inventory/src/main").rglob("*.java"))+list((ROOT/"services/inventory/src/main").rglob("*.properties"))
+        assert jar.stat().st_mtime>=max(p.stat().st_mtime for p in sources),"Inventory JAR is stale; rebuild it"
+        docker("run","-d","--pull=never","--name",name,"--label","purpose=aquasave-orders-test",
+               "--mount","type=tmpfs,destination=/var/lib/postgresql/data,tmpfs-size=536870912",
+               "-p","127.0.0.1::5432","-e","POSTGRES_USER=aquasave","-e","POSTGRES_DB=aquasave",
+               "-e","POSTGRES_PASSWORD","-e","POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256","postgres:16")
+        port=int(docker("port",name,"5432/tcp").rsplit(":",1)[1])
+
+        def connect():
+            return psycopg.connect(host="127.0.0.1",port=port,dbname="aquasave",user="aquasave",
+                                   password=owner_password,connect_timeout=2,autocommit=True)
+
+        for _ in range(40):
+            try:
+                with connect():
+                    break
+            except psycopg.OperationalError:
+                time.sleep(0.5)
+        else:
+            pytest.fail("Disposable PostgreSQL did not become ready")
+        with connect() as connection:
+            for filename in ("00_schema_snapshot.sql","03_create_roles.sql","05_partitioning.sql","06_payments_currency.sql","07_orders_checkout.sql"):
+                connection.execute(script(filename))
+            for role,password in credentials.items():
+                connection.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role),sql.Literal(password)))
+        inventory_port,payments_port=free_port(),free_port()
+        inventory_url=f"http://127.0.0.1:{inventory_port}"
+        payments_url=f"http://127.0.0.1:{payments_port}"
+
+        def start(service):
+            child_env=os.environ.copy()
+            if service=="inventory":
+                child_env.update(INVENTORY_DB_URL=f"jdbc:postgresql://127.0.0.1:{port}/aquasave",INVENTORY_DB_USER="inventory_service",
+                                 INVENTORY_DB_PASSWORD=credentials["inventory_service"],INVENTORY_HOST="127.0.0.1",INVENTORY_PORT=str(inventory_port))
+                java=str(Path(os.environ["JAVA_HOME"])/"bin/java.exe") if os.name=="nt" else "java"
+                args=[java,"-jar",str(jar),"--debug=false","--logging.level.root=WARN"]
+                cwd=ROOT/"services/inventory"
+                probe=inventory_url+"/v1/warehouses"
+            else:
+                child_env.update(PAYMENTS_DB_HOST="127.0.0.1",PAYMENTS_DB_PORT=str(port),PAYMENTS_DB_NAME="aquasave",
+                                 PAYMENTS_DB_USER="payments_service",PAYMENTS_DB_PASSWORD=credentials["payments_service"])
+                args=[sys.executable,"-B","-m","uvicorn","payments.main:create_app","--factory","--host","127.0.0.1",
+                      "--port",str(payments_port),"--no-access-log","--log-level","warning"]
+                cwd=ROOT/"services/payments"
+                probe=payments_url+"/openapi.json"
+            process=subprocess.Popen(args,cwd=cwd,env=child_env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            processes[service]=process
+            for _ in range(80):
+                if process.poll() is not None:
+                    raise RuntimeError(f"Temporary {service} process exited")
+                try:
+                    with urllib.request.urlopen(probe,timeout=2) as response:
+                        if response.status==200:
+                            return
+                except OSError:
+                    time.sleep(0.25)
+            raise RuntimeError(f"Temporary {service} did not become ready")
+
+        start("inventory"); start("payments")
+        for key,value in {"ORDERS_DB_HOST":"127.0.0.1","ORDERS_DB_PORT":str(port),"ORDERS_DB_NAME":"aquasave",
+                          "ORDERS_DB_USER":"orders_service","ORDERS_DB_PASSWORD":credentials["orders_service"],
+                          "INVENTORY_URL":inventory_url,"PAYMENTS_URL":payments_url}.items():
+            patch.setenv(key,value)
+        yield {"connect":connect,"start":start,"stop":stop}
+    finally:
+        close_runtime()
+        stop("payments"); stop("inventory")
+        patch.undo()
+        cleanup=subprocess.run(["docker","rm","-f",name],capture_output=True,text=True,timeout=30)
+        if cleanup.returncode:
+            pytest.fail("Disposable Orders container cleanup failed")
+
+
+@pytest.fixture(autouse=True)
+def clean(platform):
+    runtime=get_runtime()
+    runtime.inventory.breaker=CircuitBreaker()
+    runtime.payments.breaker=CircuitBreaker()
+    with platform["connect"]() as connection:
+        connection.execute("""
+            TRUNCATE orders.checkout_requests,orders.order_items,orders.orders,orders.customers,
+                     inventory.stock_reservations,inventory.stock,inventory.warehouses,payments.payments
+                     RESTART IDENTITY CASCADE;
+            INSERT INTO orders.customers(id,name,email) VALUES (1,'Orders test','orders-test@example.invalid');
+            INSERT INTO inventory.warehouses(id,name,capacity_units) VALUES (1,'Orders test',1000);
+            INSERT INTO inventory.stock(product_id,warehouse_id,quantity,reserved_quantity) VALUES (101,1,20,0);
+        """)
+
+
+@pytest.fixture
+def client():
+    return Client(raise_request_exception=False)
+
+
+@pytest.fixture
+def inspect(platform):
+    def query(statement,*parameters):
+        with platform["connect"]() as connection:
+            return connection.execute(statement,parameters).fetchall()
+    return query

@@ -1,0 +1,5 @@
+Django==6.1.4
+pydantic==2.14.4
+psycopg[binary,pool]==3.3.9
+psycopg-pool==3.3.3
+httpx2==2.18.0
