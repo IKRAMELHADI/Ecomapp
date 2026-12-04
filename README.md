@@ -63,6 +63,7 @@ dto/
   CreateReservationRequest.java
   CreateStockRequest.java
   CreateWarehouseRequest.java
+  UpdateStockRequest.java
   ReservationResponse.java
   StockResponse.java
   WarehouseResponse.java
@@ -129,7 +130,35 @@ Invoke-RestMethod 'http://127.0.0.1:8081/v1/inventory?product_id=101'
 
 Un second envoi pour le même nom d'entrepôt ou couple produit/entrepôt reçoit `409` et conserve les données initiales. Lors de la vérification locale de cette version, seuls des POST avec un corps vide ont été envoyés à la base de développement : `400` confirmé pour les deux routes, sans création.
 
-La mise à jour du stock (`PUT`), l'authentification Gateway et l'instrumentation restent à intégrer. La validation de l'existence du produit dans Catalog reste aussi à brancher avec Ikram. L'API est destinée au développement local à ce stade.
+L'authentification Gateway et l'instrumentation restent à intégrer. La validation de l'existence du produit dans Catalog reste aussi à brancher avec Ikram. L'API est destinée au développement local à ce stade.
+
+### Ajuster le stock existant
+
+`PUT /v1/inventory/{product_id}` remplace la quantité physique totale dans l'entrepôt indiqué. Il s'agit d'une quantité absolue, pas d'un incrément. Le corps exige trois entiers : `warehouse_id` positif, `quantity` et `expected_quantity` positifs ou nuls. Les champs inconnus, dont `reserved_quantity`, sont refusés.
+
+Le client commence par lire le stock, puis transmet la quantité observée dans `expected_quantity`. Le service verrouille l'entrepôt puis la ligne de stock et vérifie que la quantité actuelle correspond encore à cette valeur. Une différence renvoie `409` sans écriture. La nouvelle quantité doit couvrir les réservations et respecter la capacité cumulée de l'entrepôt. Ces opérations s'exécutent dans une transaction ; la quantité réservée est conservée.
+
+| Situation | Réponse |
+|---|---|
+| Ajustement valide, y compris quantité inchangée | `200`, stock et disponibilité recalculée |
+| Corps, identifiants ou types invalides | `400` |
+| Stock ou entrepôt inexistant | `404`, aucune création |
+| Quantité attendue différente, réservation non couverte ou capacité dépassée | `409`, stock conservé |
+| Erreur PostgreSQL | `503`, aucun détail SQL exposé |
+
+Une quantité nulle est autorisée seulement sans réservation. Rejouer un ancien PUT après une modification effective renvoie `409` ; aucun ajout de stock supplémentaire n'est effectué. Relire le stock avant de décider d'un nouvel ajustement. `expected_quantity` compare la valeur physique actuelle, et ne constitue pas un historique ni un numéro de version des mouvements.
+
+Exemple manuel (modifie volontairement le stock de démonstration) :
+
+```powershell
+$stock = @(Invoke-RestMethod 'http://127.0.0.1:8081/v1/inventory?product_id=1001') | Where-Object { $_.warehouse_id -eq 1 }
+$body = @{ warehouse_id = 1; quantity = $stock.quantity + 5; expected_quantity = $stock.quantity } | ConvertTo-Json
+Invoke-RestMethod 'http://127.0.0.1:8081/v1/inventory/1001' -Method Put -ContentType 'application/json' -Body $body
+```
+
+Adapter l'identifiant d'entrepôt à la réponse de `GET /v1/warehouses`. Les règles et schemas complets sont dans le [contrat OpenAPI Inventory](services/inventory/openapi.yaml).
+
+Validation du 5 décembre 2026 : **105 tests Inventory réussis, aucun échec ni test ignoré**, sur PostgreSQL temporaire. Les nouveaux tests couvrent les hausses/baisses, les stocks absents, les répétitions, les données invalides, la capacité multi-produits, la concurrence entre ajustements et création, la course avec une réservation ou confirmation, ainsi que l'erreur SQL et sa reprise. Aucun script de schéma ni migration n'est nécessaire pour ce lot ; aucun stock de développement n'a été ajusté lors des tests.
 
 ### Réservations, confirmation et libération
 
@@ -173,6 +202,69 @@ Validation du 4 décembre 2026 : **64 tests Payments réussis**, dont concurrenc
 Le [guide Orders](services/orders/README.md) décrit le parcours EUR mono-produit, les prérequis, la migration `07`, le contrat et la reprise. Routes : `POST /v1/orders` avec une clé d'idempotence et `GET /v1/orders/{order_id}`. Orders réserve le stock, appelle Payments, puis confirme l'achat ou libère la réservation en cas de refus. Le prix est fourni pour la démonstration ; sa validation par Catalog reste à intégrer.
 
 Validation du 4 décembre 2026 : **47 tests Orders réussis**, avec les vrais services Inventory et Payments reliés à PostgreSQL temporaire. Ils couvrent les parcours acceptés/refusés, la concurrence, les pertes de checkpoint, les pannes et la reprise après paiement sans double effet. Le contrôle Django ne signale aucun problème. La migration `07` a été appliquée sans modifier les commandes, paiements ou compteurs de stock existants ; aucune commande de démonstration n'a été créée sur la base de développement. API locale : `http://127.0.0.1:8083`, contrat : `http://127.0.0.1:8083/openapi.json`.
+
+## Catalogue AquaSave — démonstration
+
+Le [jeu de produits versionné](data/seed/aquasave_catalog.json) contient **24 références génériques, réparties dans 6 catégories de 4 produits**, centrées sur la gestion et les économies d'eau. Les noms, prix, caractéristiques et stocks sont des données de démonstration, à distinguer de l'historique Olist et de fiches commerciales vérifiées. Les produits sont chargés dans `aquasave.products` sur MongoDB, avec `source=aquasave_demo_v1` et `is_demo=true`. Les stocks sont initialisés séparément via Inventory dans l'entrepôt `AquaSave Demo v1`.
+
+| Catégorie | Code partagé | Exemples |
+|---|---|---|
+| Robinetterie économique | `robinetterie` | Mousseurs, joints, embout de cuisine |
+| Douche | `douche` | Douchette, limiteur, pause, sablier |
+| Mesure et diagnostic | `mesure` | Mesure du débit, pluviomètre, humidité du sol |
+| Arrosage raisonné | `jardin` | Goutte-à-goutte, tuyau poreux, programmateur |
+| Récupération de pluie | `recuperation_eau` | Cuve, collecteur, arrosoir, couvercle filtrant |
+| Suivi de l'eau et fuites | `suivi_fuites` | Détecteurs, compteur connecté, vanne |
+
+| product_id | Référence | Produit | Prix démo | Futur fichier photo suggéré |
+|---|---|---|---|---|
+| 1001 | AQS-MOU-001 | Mousseur pour robinet 6 L/min | 7,90 € | `aqs-mou-001.jpg` |
+| 1002 | AQS-MOU-002 | Mousseur orientable | 11,90 € | `aqs-mou-002.jpg` |
+| 1003 | AQS-DOU-001 | Douchette économique 8 L/min | 24,90 € | `aqs-dou-001.jpg` |
+| 1004 | AQS-DOU-002 | Limiteur de débit pour douche | 6,90 € | `aqs-dou-002.jpg` |
+| 1005 | AQS-DOU-003 | Bouton de pause pour douche | 18,90 € | `aqs-dou-003.jpg` |
+| 1006 | AQS-DOU-004 | Sablier de douche 5 minutes | 5,90 € | `aqs-dou-004.jpg` |
+| 1007 | AQS-MES-001 | Sac gradué de mesure du débit | 12,90 € | `aqs-mes-001.jpg` |
+| 1008 | AQS-JAR-001 | Pistolet d'arrosage à gâchette | 19,90 € | `aqs-jar-001.jpg` |
+| 1009 | AQS-ROB-001 | Assortiment de joints pour robinets | 2,90 € | `aqs-rob-001.jpg` |
+| 1010 | AQS-ROB-002 | Embout de cuisine à deux jets | 15,90 € | `aqs-rob-002.jpg` |
+| 1011 | AQS-MES-002 | Compteur de volume pour tuyau | 29,90 € | `aqs-mes-002.jpg` |
+| 1012 | AQS-MES-003 | Pluviomètre gradué de jardin | 9,90 € | `aqs-mes-003.jpg` |
+| 1013 | AQS-MES-004 | Indicateur d'humidité du sol | 14,90 € | `aqs-mes-004.jpg` |
+| 1014 | AQS-JAR-002 | Kit goutte-à-goutte pour balcon | 24,90 € | `aqs-jar-002.jpg` |
+| 1015 | AQS-JAR-003 | Tuyau poreux 10 mètres | 19,90 € | `aqs-jar-003.jpg` |
+| 1016 | AQS-JAR-004 | Programmateur d'arrosage | 39,90 € | `aqs-jar-004.jpg` |
+| 1017 | AQS-REC-001 | Récupérateur de pluie 100 litres | 69,90 € | `aqs-rec-001.jpg` |
+| 1018 | AQS-REC-002 | Collecteur de gouttière avec filtre | 24,90 € | `aqs-rec-002.jpg` |
+| 1019 | AQS-REC-003 | Arrosoir 5 litres | 12,90 € | `aqs-rec-003.jpg` |
+| 1020 | AQS-REC-004 | Couvercle filtrant pour récupérateur | 19,90 € | `aqs-rec-004.jpg` |
+| 1021 | AQS-FUI-001 | Détecteur de fuite sonore | 14,90 € | `aqs-fui-001.jpg` |
+| 1022 | AQS-FUI-002 | Détecteur de fuite connecté | 29,90 € | `aqs-fui-002.jpg` |
+| 1023 | AQS-FUI-003 | Compteur d'eau connecté | 89,90 € | `aqs-fui-003.jpg` |
+| 1024 | AQS-FUI-004 | Vanne d'arrêt quart de tour | 9,90 € | `aqs-fui-004.jpg` |
+
+Les prix sont stockés en centimes EUR et les identifiants sont des entiers partagés avec Inventory. `attributes` varie selon le produit : débit et raccord pour un mousseur, durée et fixation pour un sablier. La connexion GraphQL et l'affichage dans le frontend restent à intégrer avec Ikram ; la présence des documents MongoDB ne constitue pas encore une intégration Catalog complète.
+
+Les photos ne sont pas encore fournies : `images` vaut `[]`, et aucun lien vers un fichier inexistant n'est enregistré. Choisir ensuite des photos personnelles ou autorisées qui correspondent au produit et à ses caractéristiques, puis associer chaque photo au `product_id` et au SKU. Format prévu d'une entrée de `images`, à renseigner dans Catalog seulement quand l'image est effectivement disponible :
+
+```json
+{"url":"/images/products/aqs-mou-001.jpg","alt":"Mousseur pour robinet chromé","credit":"Équipe AquaSave","license":"Photo personnelle"}
+```
+
+Les noms de fichiers ci-dessus sont des suggestions ; ces fichiers n'ont pas été créés. Le frontend pourra afficher un visuel de remplacement pour `images=[]`.
+
+Depuis la racine du dépôt :
+
+```powershell
+python -B scripts/seed/seed_catalog.py
+python -B -m unittest discover -s tests -v
+# Écriture explicite, nécessite MongoDB et Inventory actifs :
+python -B scripts/seed/seed_catalog.py --apply
+```
+
+Le mode par défaut valide sans écrire. L'import `--apply` ajoute uniquement les références et stocks absents : il conserve les photos, prix, statuts et compteurs déjà présents. Modifier le JSON après chargement ne modifie donc pas les fiches existantes ; les futures modifications passeront par Catalog. Un identifiant déjà utilisé par une autre source arrête l'import. Les écritures MongoDB et Inventory ne forment pas une transaction distribuée : après une interruption, corriger la cause et relancer, sans réinitialiser les stocks.
+
+Validation : **17 tests locaux réussis** ; 24 produits et 309 unités initiales prévues, avec 4 références par catégorie. L'extension a ajouté 16 produits et 16 stocks en conservant les 8 références initiales. L'import rejoué a créé **0 produit et 0 stock**. Les liens `product_id`/entrepôt ont été vérifiés via HTTP. Aucun fichier Olist ni script de schéma existant n'a été modifié.
 
 ## Contrôles Olist et tests
 
@@ -226,9 +318,9 @@ Ces durées concernent l'exécution SQL avec cache chaud, un client et des donn�
 | `orders.customers`, `orders.orders`, `orders.order_items` | Séparer le client, l'en-tête et les lignes évite de répéter les informations client à chaque article. Montants en centimes et quantités contrôlés. Après `05`, la FK `(order_id, order_created_at)` rattache chaque ligne à la bonne commande partitionnée. La somme des lignes doit encore être contrôlée par le service. |
 | `payments.payments` | Isoler l'état des paiements et leur clé d'idempotence du cycle de commande. L'API exige une clé et un montant strictement positif ; PostgreSQL en garantit l'unicité. Après `06`, la devise est obligatoire (EUR/BRL) et un index unique interdit deux paiements EUR acceptés pour une commande, même avec des clés différentes. Les paiements multiples de l'historique BRL restent possibles. |
 
-Les schémas séparent les responsabilités et permettent les droits par service. Les produits restent dans MongoDB : aucun lien PostgreSQL ne peut en vérifier directement l'existence. Le format partagé de `product_id` reste à convenir avec Ikram avant les API (entier SQL actuel, identifiant source Olist textuel). Les dates Olist historiques utilisent actuellement la partition `DEFAULT`, les partitions mensuelles couvrant 2026–2027.
+Les schémas séparent les responsabilités et permettent les droits par service. Les produits restent dans MongoDB : aucun lien PostgreSQL ne peut en vérifier directement l'existence. Les produits AquaSave de démonstration utilisent les entiers 1001 à 1024, partagés avec Inventory. Les identifiants Olist textuels devront être conservés séparément avec une correspondance vers les identifiants applicatifs lors du futur chargement historique. Les dates Olist historiques utilisent actuellement la partition `DEFAULT`, les partitions mensuelles couvrant 2026–2027.
 
-Le format entier de `product_id` est confirmé. Inventory, le paiement simulé EUR et la Saga Orders mono-produit sont implémentés et testés. Le contrat reste à partager avec Ikram pour intégrer Catalog et vérifier les prix. La mise à jour du stock (`PUT`), le chargement Olist avec Idriss, la sauvegarde/restauration, les événements, l'instrumentation et les mesures de charge/reprise restent à réaliser et à tester séparément.
+Le format entier de `product_id` est confirmé. Inventory (y compris les ajustements `PUT`), le paiement simulé EUR et la Saga Orders mono-produit sont implémentés et testés. Le contrat reste à partager avec Ikram pour intégrer Catalog et vérifier les prix. Le chargement Olist avec Idriss, la sauvegarde/restauration, les événements, l'instrumentation et les mesures de charge/reprise restent à réaliser et à tester séparément.
 
 ## Documentation et preuves
 

@@ -4,6 +4,7 @@ import fr.aquasave.inventory.dto.StockResponse;
 import fr.aquasave.inventory.dto.CreateStockRequest;
 import fr.aquasave.inventory.dto.CreateWarehouseRequest;
 import fr.aquasave.inventory.dto.WarehouseResponse;
+import fr.aquasave.inventory.dto.UpdateStockRequest;
 import fr.aquasave.inventory.repository.InventoryRepository;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,30 @@ public class InventoryService {
 
     public static class WarehouseNotFound extends RuntimeException {}
     public static class CapacityExceeded extends RuntimeException {}
+    public static class StockNotFound extends RuntimeException {}
+    public static class StockConflict extends RuntimeException {
+        public StockConflict(String message) { super(message); }
+    }
+
+    @Transactional
+    public StockResponse updateStock(int productId, UpdateStockRequest request) {
+        // Same lock order as creation; serialize all capacity-increasing writes per warehouse.
+        var warehouse = repository.lockWarehouse(request.warehouseId()).orElseThrow(WarehouseNotFound::new);
+        var current = repository.lockStock(productId, warehouse.id()).orElseThrow(StockNotFound::new);
+        if (current.quantity() != request.expectedQuantity()) {
+            throw new StockConflict("Le stock a changé ; relire sa quantité avant de réessayer.");
+        }
+        if (request.quantity() < current.reservedQuantity()) {
+            throw new StockConflict("La quantité totale ne peut pas être inférieure à la quantité réservée.");
+        }
+        long total = repository.warehouseQuantity(warehouse.id()) - current.quantity() + request.quantity();
+        if (total > warehouse.capacityUnits()) {
+            throw new CapacityExceeded();
+        }
+        var updated = repository.setQuantity(productId, warehouse.id(), request.quantity());
+        return new StockResponse(updated.productId(), updated.warehouseId(), updated.quantity(),
+                updated.reservedQuantity(), updated.quantity() - updated.reservedQuantity());
+    }
 
     @Transactional
     public StockResponse createStock(CreateStockRequest request) {

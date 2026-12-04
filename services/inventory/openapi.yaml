@@ -3,7 +3,7 @@ info:
   title: AquaSave Inventory
   version: 0.1.0
   description: >-
-    Consultation, initialisation et réservations du stock. product_id est un entier positif partagé
+    Consultation, initialisation, ajustement et réservations du stock. product_id est un entier positif partagé
     avec Catalog. Une ligne représente le stock d'un produit dans un entrepôt.
     Authentification Gateway à intégrer dans un prochain lot.
 servers:
@@ -110,6 +110,55 @@ paths:
                   available_quantity: 8
         '400':
           description: product_id absent, non entier, non positif ou hors int32
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/inventory/{product_id}:
+    put:
+      operationId: updateStockQuantity
+      summary: Remplacer la quantité physique totale d'un stock existant
+      description: >-
+        product_id est l'identifiant entier du produit, et warehouse_id désigne
+        l'entrepôt du stock. quantity est la nouvelle quantité totale, pas un ajout.
+        expected_quantity est la quantité totale précédemment lue par le client.
+        Une différence avec la quantité actuelle renvoie 409 sans écriture.
+        reserved_quantity est conservée ; quantity ne peut pas lui être inférieure.
+        La somme des stocks de l'entrepôt doit respecter sa capacité.
+        Les contrôles et la modification sont transactionnels et protégés par verrous.
+        Rejouer un ancien PUT après une modification effective renvoie 409 ;
+        un PUT dont expected_quantity et quantity valent la quantité actuelle renvoie 200.
+        Aucun stock ni entrepôt n'est créé par cette route.
+      parameters:
+        - in: path
+          name: product_id
+          required: true
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 2147483647
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStock'
+            example:
+              warehouse_id: 1
+              quantity: 25
+              expected_quantity: 20
+      responses:
+        '200':
+          description: Stock ajusté ou quantité actuelle conservée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stock'
+        '400':
+          description: Identifiants, corps ou quantités invalides ; champs inconnus refusés
+        '404':
+          description: Entrepôt ou couple produit/entrepôt inexistant
+        '409':
+          description: Quantité actuelle différente de celle attendue, réservations non couvertes ou capacité dépassée
         '503':
           $ref: '#/components/responses/Unavailable'
   /v1/reservations:
@@ -239,6 +288,23 @@ components:
                 type: string
                 example: Le stock est temporairement indisponible.
   schemas:
+    UpdateStock:
+      type: object
+      additionalProperties: false
+      required: [warehouse_id, quantity, expected_quantity]
+      properties:
+        warehouse_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        quantity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        expected_quantity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
     PositiveInteger:
       type: integer
       format: int32

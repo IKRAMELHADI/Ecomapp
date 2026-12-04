@@ -98,6 +98,159 @@ class InventoryIntegrationTest {
                 HttpResponse.BodyHandlers.ofString()).thenApply(HttpResponse::statusCode);
     }
 
+    CompletableFuture<HttpResponse<String>> updateStock(int productId, String body) {
+        return http.sendAsync(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/inventory/" + productId))
+                .timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    String adjustment(int warehouseId, int quantity, int expected) {
+        return "{\"warehouse_id\":" + warehouseId + ",\"quantity\":" + quantity + ",\"expected_quantity\":" + expected + "}";
+    }
+
+    @Test
+    void adjustsPhysicalStockAndPreservesReservationsAndOtherWarehouses() {
+        var increased = updateStock(101, adjustment(1, 20, 10)).join();
+        assertThat(increased.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Integer>read(increased.body(), "$.available_quantity")).isEqualTo(18);
+        assertStock(20, 2);
+        var decreased = updateStock(101, adjustment(1, 2, 20)).join();
+        assertThat(decreased.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Integer>read(decreased.body(), "$.available_quantity")).isZero();
+        assertStock(2, 2);
+        assertThat(jdbc.queryForObject("SELECT quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=2", Integer.class)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT reserved_quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=2", Integer.class)).isEqualTo(5);
+    }
+
+    @Test
+    void zeroIsAllowedOnlyWithoutReservations() {
+        assertThat(updateStock(102, adjustment(1, 0, 0)).join().statusCode()).isEqualTo(200);
+        assertThat(updateStock(101, adjustment(1, 0, 10)).join().statusCode()).isEqualTo(409);
+        assertStock(10, 2);
+    }
+
+    @Test
+    void oldExpectedQuantityAndRepeatedPutNeverOverwriteNewStock() {
+        String body = adjustment(1, 20, 10);
+        assertThat(updateStock(101, body).join().statusCode()).isEqualTo(200);
+        assertThat(updateStock(101, body).join().statusCode()).isEqualTo(409);
+        assertThat(updateStock(101, adjustment(1, 30, 10)).join().statusCode()).isEqualTo(409);
+        assertStock(20, 2);
+        assertThat(updateStock(101, adjustment(1, 20, 20)).join().statusCode()).isEqualTo(200);
+        assertStock(20, 2);
+    }
+
+    @Test
+    void warehouseCapacityIncludesOtherProductsAndUsesLongArithmetic() {
+        jdbc.update("INSERT INTO inventory.stock(product_id,warehouse_id,quantity) VALUES (103,1,60)");
+        assertThat(updateStock(101, adjustment(1, 41, 10)).join().statusCode()).isEqualTo(409);
+        assertThat(updateStock(101, adjustment(1, Integer.MAX_VALUE, 10)).join().statusCode()).isEqualTo(409);
+        assertStock(10, 2);
+        assertThat(updateStock(101, adjustment(1, 40, 10)).join().statusCode()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT sum(quantity) FROM inventory.stock WHERE warehouse_id=1", Long.class)).isEqualTo(100);
+    }
+
+    @Test
+    void updateNeverCreatesUnknownStockOrWarehouse() {
+        assertThat(updateStock(999, adjustment(1, 10, 0)).join().statusCode()).isEqualTo(404);
+        assertThat(updateStock(101, adjustment(999, 10, 0)).join().statusCode()).isEqualTo(404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock", Integer.class)).isEqualTo(3);
+        assertStock(10, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void updateRejectsNonPositiveProductId(int productId) {
+        assertThat(updateStock(productId, adjustment(1, 10, 10)).join().statusCode()).isEqualTo(400);
+        assertStock(10, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "[]", "{", "{}",
+            "{\"warehouse_id\":1,\"quantity\":12}",
+            "{\"warehouse_id\":0,\"quantity\":12,\"expected_quantity\":10}",
+            "{\"warehouse_id\":1,\"quantity\":-1,\"expected_quantity\":10}",
+            "{\"warehouse_id\":1,\"quantity\":12,\"expected_quantity\":-1}",
+            "{\"warehouse_id\":1,\"quantity\":null,\"expected_quantity\":10}",
+            "{\"warehouse_id\":1,\"quantity\":12.5,\"expected_quantity\":10}",
+            "{\"warehouse_id\":1,\"quantity\":\"12\",\"expected_quantity\":10}",
+            "{\"warehouse_id\":1,\"quantity\":true,\"expected_quantity\":10}",
+            "{\"warehouse_id\":1,\"quantity\":2147483648,\"expected_quantity\":10}",
+            "{\"warehouse_id\":1,\"quantity\":12,\"expected_quantity\":\"10\"}",
+            "{\"warehouse_id\":1,\"quantity\":12,\"expected_quantity\":10,\"reserved_quantity\":0}"})
+    void invalidStockAdjustmentDoesNotWrite(String body) {
+        assertThat(updateStock(101, body).join().statusCode()).isEqualTo(400);
+        assertStock(10, 2);
+    }
+
+    @Test
+    void concurrentAdjustmentsOfOneStockHaveOnlyOneWinner() {
+        var first = updateStock(101, adjustment(1, 20, 10));
+        var second = updateStock(101, adjustment(1, 30, 10));
+        assertThat(List.of(first.join().statusCode(), second.join().statusCode())).containsExactlyInAnyOrder(200, 409);
+        assertThat(jdbc.queryForObject("SELECT quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=1", Integer.class)).isIn(20, 30);
+    }
+
+    @Test
+    void concurrentAdjustmentsOfDifferentProductsRespectCapacity() {
+        var first = updateStock(101, adjustment(1, 60, 10));
+        var second = updateStock(102, adjustment(1, 60, 0));
+        assertThat(List.of(first.join().statusCode(), second.join().statusCode())).containsExactlyInAnyOrder(200, 409);
+        assertThat(jdbc.queryForObject("SELECT sum(quantity) FROM inventory.stock WHERE warehouse_id=1", Long.class)).isLessThanOrEqualTo(100);
+    }
+
+    @Test
+    void concurrentCreationAndAdjustmentShareTheCapacityLock() {
+        var update = updateStock(101, adjustment(1, 60, 10));
+        var create = concurrentStock("{\"product_id\":103,\"warehouse_id\":1,\"quantity\":60}");
+        var codes = List.of(update.join().statusCode(), create.join());
+        assertThat(codes).contains(409);
+        assertThat(codes.stream().filter(code -> code == 200 || code == 201).count()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT sum(quantity) FROM inventory.stock WHERE warehouse_id=1", Long.class)).isLessThanOrEqualTo(100);
+    }
+
+    @Test
+    void concurrentReservationAndStockReductionCannotViolateReservedQuantity() {
+        var update = updateStock(101, adjustment(1, 2, 10));
+        var reserve = reservationCall("/v1/reservations", reservationBody(8), "reserve-during-adjustment");
+        int updated = update.join().statusCode();
+        int reserved = reserve.join().statusCode();
+        assertThat(List.of(updated, reserved)).contains(409);
+        assertThat(updated == 200 || reserved == 201).isTrue();
+        assertStock(updated == 200 ? 2 : 10, updated == 200 ? 2 : 10);
+    }
+
+    @Test
+    void concurrentConfirmationIsNeverLostByAdjustment() {
+        String id = reservationId(reserve(3, "confirm-during-adjustment"));
+        var update = updateStock(101, adjustment(1, 12, 10));
+        var confirm = reservationCall("/v1/reservations/" + id + "/confirm", "", null);
+        int status = update.join().statusCode();
+        assertThat(status).isIn(200, 409);
+        assertThat(confirm.join().statusCode()).isEqualTo(200);
+        assertStock(status == 200 ? 9 : 7, 2);
+    }
+
+    @Test
+    void failedUpdateReturns503WithoutChangingStockAndRecovers() throws Exception {
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute("REVOKE UPDATE ON inventory.stock FROM inventory_service");
+            statement.execute("GRANT UPDATE(product_id) ON inventory.stock TO inventory_service");
+            try {
+                var response = updateStock(101, adjustment(1, 12, 10)).join();
+                assertThat(response.statusCode()).isEqualTo(503);
+                assertThat(response.body()).doesNotContain("UPDATE", "inventory.stock", servicePassword);
+                assertStock(10, 2);
+            } finally {
+                statement.execute("REVOKE UPDATE(product_id) ON inventory.stock FROM inventory_service");
+                statement.execute("GRANT UPDATE ON inventory.stock TO inventory_service");
+            }
+        }
+        assertThat(updateStock(101, adjustment(1, 12, 10)).join().statusCode()).isEqualTo(200);
+        assertStock(12, 2);
+    }
+
     String reservationBody(int quantity) {
         return "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":1,\"quantity\":" + quantity + "}";
     }

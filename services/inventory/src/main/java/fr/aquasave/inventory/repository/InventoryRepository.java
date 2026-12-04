@@ -34,6 +34,23 @@ public class InventoryRepository {
                 Long.class, id);
     }
 
+    public Optional<Stock> lockStock(int productId, int warehouseId) {
+        return jdbc.query("""
+                SELECT product_id, warehouse_id, quantity, reserved_quantity
+                FROM inventory.stock WHERE product_id = ? AND warehouse_id = ? FOR UPDATE
+                """, (rs, row) -> new Stock(rs.getInt("product_id"), rs.getInt("warehouse_id"),
+                rs.getInt("quantity"), rs.getInt("reserved_quantity")), productId, warehouseId)
+                .stream().findFirst();
+    }
+
+    public Stock setQuantity(int productId, int warehouseId, int quantity) {
+        return jdbc.queryForObject("""
+                UPDATE inventory.stock SET quantity = ? WHERE product_id = ? AND warehouse_id = ?
+                RETURNING product_id, warehouse_id, quantity, reserved_quantity
+                """, (rs, row) -> new Stock(rs.getInt("product_id"), rs.getInt("warehouse_id"),
+                rs.getInt("quantity"), rs.getInt("reserved_quantity")), quantity, productId, warehouseId);
+    }
+
     public Stock createStock(int productId, int warehouseId, int quantity) {
         return jdbc.queryForObject("""
                 INSERT INTO inventory.stock(product_id, warehouse_id, quantity, reserved_quantity)
