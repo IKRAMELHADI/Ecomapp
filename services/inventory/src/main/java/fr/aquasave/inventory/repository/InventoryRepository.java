@@ -1,5 +1,7 @@
 package fr.aquasave.inventory.repository;
 
+import fr.aquasave.inventory.entity.Stock;
+import fr.aquasave.inventory.entity.Warehouse;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,10 +14,6 @@ public class InventoryRepository {
     public InventoryRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
-
-    public record Warehouse(int id, String name, int capacityUnits) {}
-
-    public record Stock(int productId, int warehouseId, int quantity, int reservedQuantity) {}
 
     public Warehouse createWarehouse(String name, int capacityUnits) {
         return jdbc.queryForObject("""

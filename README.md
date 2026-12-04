@@ -1,6 +1,6 @@
 # AquaSave — Ecomapp
 
-Projet de plateforme e-commerce et de préparation des données Olist. Le dépôt contient les scripts PostgreSQL, les contrôles des CSV, la configuration locale PostgreSQL/MongoDB et le service Inventory Spring Boot pour consulter, initialiser et réserver le stock.
+Projet de plateforme e-commerce et de préparation des données Olist. Le dépôt contient les scripts PostgreSQL, les contrôles des CSV, la configuration locale PostgreSQL/MongoDB, Inventory Spring Boot pour le stock et Payments FastAPI pour les paiements simulés.
 
 ## Organisation
 
@@ -8,6 +8,7 @@ Projet de plateforme e-commerce et de préparation des données Olist. Le dépô
 |---|---|
 | `database/postgres/` | Snapshot, rôles techniques et partitionnement PostgreSQL |
 | `services/inventory/` | API Spring Boot, contrat REST et tests HTTP/PostgreSQL |
+| `services/payments/` | API FastAPI, contrat OpenAPI généré et tests PostgreSQL des paiements |
 | `scripts/seed/` | Analyse des CSV Olist : valeurs manquantes, relations, doublons, montants et statuts |
 | `data/raw/olist/` | Données source locales, exclues de Git |
 | `data/generated/` | Données générées locales, exclues de Git |
@@ -35,7 +36,7 @@ python artifacts/validation/PG-T06/verify_development.py
 
 ## Inventory — stock et réservations REST
 
-Choix retenus pour le périmètre Ameni : Inventory en **Spring Boot**, Payments prévu en **FastAPI** et Orders prévu en **Django**. Ces deux derniers services restent à développer. Le contrat partagé utilise un `product_id` entier positif de 32 bits. Le service Inventory utilise Java 21, Spring Boot 4.1.0 et JDBC ; les versions des dépendances sont gérées par Spring Boot. Référence : [documentation Spring Boot](https://docs.spring.io/spring-boot/4.1/).
+Choix retenus pour le périmètre Ameni : Inventory en **Spring Boot**, Payments en **FastAPI** et Orders prévu en **Django**. Orders reste à développer. Le contrat partagé utilise un `product_id` entier positif de 32 bits. Le service Inventory utilise Java 21, Spring Boot 4.1.0 et JDBC ; les versions des dépendances sont gérées par Spring Boot. Référence : [documentation Spring Boot](https://docs.spring.io/spring-boot/4.1/).
 
 Chaque service dispose de son propre dossier sous `services/`, avec sa configuration, ses dépendances et ses tests. Inventory suit l'architecture suivante dans `src/main/java/fr/aquasave/inventory/` :
 
@@ -53,6 +54,10 @@ service/
 repository/
   InventoryRepository.java
   ReservationRepository.java
+entity/
+  Warehouse.java
+  Stock.java
+  Reservation.java
 dto/
   CreateReservationRequest.java
   CreateStockRequest.java
@@ -62,7 +67,7 @@ dto/
   WarehouseResponse.java
 ```
 
-Le controller reçoit les requêtes HTTP et délègue au service. Le service calcule la disponibilité et construit les DTO de réponse. Le repository exécute les requêtes SQL et retourne les données de persistance, sans dépendance au format JSON. Les DTO définissent les champs exposés par l'API. Les futurs services Payments et Orders auront chacun leur dossier lors de leur implémentation.
+Le controller reçoit les requêtes HTTP et délègue au service. Le service calcule la disponibilité et construit les DTO de réponse. Le repository exécute les requêtes SQL et retourne les entités de persistance du package `entity`, sans dépendance au format JSON. Les DTO définissent les champs exposés par l'API. Les entités sont des records Java immuables, mappés explicitement par JDBC ; le service n'utilise pas JPA. Cette architecture concerne Spring Boot. Pour Python, Payments utilise `routers`, `schemas`, `services`, `clients`, `repositories` et `models` dans son propre dossier ; les prochains services Python suivront cette organisation.
 
 ### Rejouer les tests
 
@@ -156,6 +161,12 @@ Les réservations n'expirent pas automatiquement. La libération après refus de
 
 Vérification sur la base de développement le 4 décembre 2026 : connexion avec `inventory_service` en lecture seule, `GET /v1/warehouses` et `GET /v1/inventory?product_id=101` en `200` avec listes vides, conformes aux tables alors vides. Les identifiants absent, nul et texte renvoient `400`. Les entrepôts et stocks ont été comparés avant/après les appels : données inchangées. Ce contrôle confirme le branchement réel ; les calculs sur stocks non vides sont couverts par les tests d'intégration temporaires. Le client `psql` Windows étant bloqué par la stratégie d'exécution locale lors de ce contrôle, les lectures de comparaison ont été faites avec le client du conteneur PostgreSQL, en TCP avec le compte Inventory.
 
+## Payments — FastAPI
+
+Le [guide Payments](services/payments/README.md) décrit les dépendances, la migration SQL, les tests, le lancement et les erreurs. Le service expose `POST /v1/payments` avec une clé d'idempotence et `GET /v1/payments/{id}`. Il simule un paiement EUR accepté jusqu'à **20 000 centimes inclus**, refusé au-dessus. Un refus est persisté avec `status=failed`, et non annoncé comme un paiement accepté.
+
+Validation du 4 décembre 2026 : **64 tests Payments réussis**, dont concurrence, absence de double paiement, limites, rollback et erreurs ; les **11 tests Python historiques** passent aussi. Les tests utilisent uniquement PostgreSQL temporaire. La migration `06_payments_currency.sql` a été appliquée sur la table de développement vide, sans créer ni modifier de paiement. Le compte existant `payments_service` a été vérifié et le `.env` conservé. API locale : `http://127.0.0.1:8082`, documentation interactive : `http://127.0.0.1:8082/docs`.
+
 ## Contrôles Olist et tests
 
 Les scripts utilisent uniquement la bibliothèque standard Python et retrouvent les CSV depuis leur emplacement dans le dépôt.
@@ -206,11 +217,11 @@ Ces durées concernent l'exécution SQL avec cache chaud, un client et des donn�
 | `inventory.warehouses`, `inventory.stock` | Un produit peut être présent dans plusieurs entrepôts : stock identifié par `(product_id, warehouse_id)`. Quantités positives ou nulles et réservation inférieure ou égale au stock. La capacité est positive ; son respect cumulé est contrôlé sous verrou par l'API d'initialisation. Les écritures SQL directes ne sont pas couvertes par ce contrôle applicatif. |
 | `inventory.stock_reservations` | Conserver le suivi des réservations séparément du stock. Quantité strictement positive, statuts contrôlés et clé d'idempotence unique. La FK composée impose un stock existant ; les transactions Inventory assurent la cohérence entre le compteur et les transitions de réservation. Les écritures SQL directes restent hors de ce contrôle applicatif. |
 | `orders.customers`, `orders.orders`, `orders.order_items` | Séparer le client, l'en-tête et les lignes évite de répéter les informations client à chaque article. Montants en centimes et quantités contrôlés. Après `05`, la FK `(order_id, order_created_at)` rattache chaque ligne à la bonne commande partitionnée. La somme des lignes doit encore être contrôlée par le service. |
-| `payments.payments` | Isoler l'état des paiements et leur clé d'idempotence du cycle de commande. Montant positif ou nul et statuts contrôlés. La clé reste nullable dans le schéma actuel : l'API devra l'exiger pour empêcher les paiements rejoués. |
+| `payments.payments` | Isoler l'état des paiements et leur clé d'idempotence du cycle de commande. L'API exige une clé et un montant strictement positif ; PostgreSQL en garantit l'unicité. Après `06`, la devise est obligatoire (EUR/BRL) et un index unique interdit deux paiements EUR acceptés pour une commande, même avec des clés différentes. Les paiements multiples de l'historique BRL restent possibles. |
 
 Les schémas séparent les responsabilités et permettent les droits par service. Les produits restent dans MongoDB : aucun lien PostgreSQL ne peut en vérifier directement l'existence. Le format partagé de `product_id` reste à convenir avec Ikram avant les API (entier SQL actuel, identifiant source Olist textuel). Les dates Olist historiques utilisent actuellement la partition `DEFAULT`, les partitions mensuelles couvrant 2026–2027.
 
-Le format entier de `product_id` est confirmé. La consultation, la création d'entrepôts, l'initialisation du stock et les réservations avec confirmation/libération sont implémentées et testées. Le contrat reste à partager avec Ikram pour l'intégration Catalog. Prochaine étape du lot Ameni : Payments en FastAPI, puis Orders et la compensation de commande. La mise à jour du stock (`PUT`), le chargement Olist avec Idriss, la sauvegarde/restauration, les événements et la résilience restent à réaliser et à tester séparément.
+Le format entier de `product_id` est confirmé. Inventory et le paiement simulé EUR sont implémentés et testés. Le contrat reste à partager avec Ikram pour l'intégration Catalog. Prochaine étape du lot Ameni : Orders en Django et la compensation de commande après un paiement refusé. La mise à jour du stock (`PUT`), le chargement Olist avec Idriss, la sauvegarde/restauration, les événements et la résilience restent à réaliser et à tester séparément.
 
 ## Documentation et preuves
 

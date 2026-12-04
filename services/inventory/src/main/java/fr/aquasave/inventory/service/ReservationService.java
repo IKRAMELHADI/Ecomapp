@@ -3,7 +3,7 @@ package fr.aquasave.inventory.service;
 import fr.aquasave.inventory.dto.CreateReservationRequest;
 import fr.aquasave.inventory.dto.ReservationResponse;
 import fr.aquasave.inventory.repository.ReservationRepository;
-import fr.aquasave.inventory.repository.ReservationRepository.Reservation;
+import fr.aquasave.inventory.entity.Reservation;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

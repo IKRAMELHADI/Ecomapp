@@ -1,5 +1,6 @@
 package fr.aquasave.inventory.repository;
 
+import fr.aquasave.inventory.entity.Reservation;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,9 +14,6 @@ public class ReservationRepository {
     public ReservationRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
-
-    public record Reservation(UUID id, int orderId, int productId, int warehouseId,
-                              int quantity, String status, String idempotencyKey) {}
 
     private static final RowMapper<Reservation> MAPPER = (rs, row) -> new Reservation(
             rs.getObject("id", UUID.class), rs.getInt("order_id"), rs.getInt("product_id"),
