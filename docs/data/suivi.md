@@ -2,7 +2,7 @@
 
 Ce fichier me sert à savoir où j'en suis, ce qui a été décidé et pourquoi, et ce qui reste à trancher avec l'équipe. Le détail jour par jour est dans le [journal](journal.md).
 
-Dernière mise à jour : 3 décembre 2026, branche `feat/data-platform`.
+Dernière mise à jour : 4 décembre 2026, branche `feat/data-platform`.
 
 ## Où j'en suis
 
@@ -12,7 +12,7 @@ Dernière mise à jour : 3 décembre 2026, branche `feat/data-platform`.
 | Lakehouse et indicateurs | en cours | MinIO et les buckets par zone sont en place. Tous les événements Kafka arrivent en raw, sont contrôlés et dédupliqués en staging, et les invalides vont en quarantaine avec leurs motifs. La zone consumption reçoit l'agrégat. Olist passe par les quatre zones : raw, staging avec rapport de qualité, curated, puis un KPI par date et catégorie en consumption. Il reste le curated des événements Kafka (en attente du format d'équipe) et l'API Dashboard. |
 | Chargement Olist avec Ameni | fait côté data | Les 9 CSV sont en zone raw avec leur manifeste, puis en staging : typés, en UTC, en centavos, avec les clients pseudonymisés, la quarantaine et les anomalies signalées. Le rapport de qualité présente le bilan des lignes chargées et rejetées. Il reste la validation des règles par Ameni et son chargement PostgreSQL. |
 | Analyse multisource | fait sur Olist | Commandes et catalogue sont croisés par `product_id` pour donner un KPI par date et catégorie. Le recalcul indépendant depuis les CSV donne exactement le même résultat, sans doublon ni rejet. Il faudra le refaire sur les vraies commandes quand le format de `product_id` sera fixé. |
-| Sécurité du lake avec Ikram | à faire | Les buckets par zone facilitent les droits par zone. |
+| Sécurité du lake avec Ikram | fait côté data | Un compte MinIO par étape du pipeline, limité à ses zones ; le compte root ne sert plus qu'à `minio-init`. Chaque jeu de données a une exposition et une durée de conservation dans le catalogue, et `purge-lake` applique les durées. Les objectifs de latence, de débit et de capacité sont comparés aux mesures (7 sur 9 atteints). Reste la validation du tableau des droits par Ikram. |
 | Mesures du streaming | fait | Débit, durée des lots, lag, temps de reprise, et délai entre l'événement et l'API avec un avant/après : écrire le KPI par ajout plutôt que par `MERGE`, et un lot toutes les 2 s. Délai p95 de 6,4 s depuis l'envoi dans Kafka : la cible de 5 s n'est pas atteinte, les leviers restants sont notés dans « La suite ». |
 | Qualité et catalogue de données | fait | Le rapport de qualité d'Olist a son historique dans `consumption/olist_quality`. Le catalogue décrit les 23 jeux de données du lake (origine, responsable, fréquence, transformations, données personnelles), avec leurs métadonnées réelles, dans `consumption/data_catalog`. |
 | Time travel et compaction | fait | Un incident simulé sur le KPI Olist est retrouvé en relisant la version précédente, puis annulé par `RESTORE`. Les tables écrites par un flux se compactent elles-mêmes ; `compact-lake` compacte les tables batch et passe `VACUUM` partout, avec la rétention de 7 jours. Mesures avant/après dans le rapport. |
@@ -20,7 +20,7 @@ Dernière mise à jour : 3 décembre 2026, branche `feat/data-platform`.
 | Routes `/v1/dashboard/summary` et `/alerts` | fait côté data | L'API lit le KPI temps réel dans le lake et vérifie le JWT et le rôle. Le contrat est proposé dans `data/api/openapi.yaml`. Restent la validation du contrat et du JWT par l'équipe, le passage par la gateway et le branchement de l'onglet Overview par Ikram, et le taux de rupture, qui attend le service Stock d'Ameni. |
 | Métriques Prometheus | fait côté data | Les jobs Spark, l'exporteur et l'API publient leurs métriques : débit, lag lu dans les checkpoints, rejets, retards, durée des lots, appels et âge du KPI. Les règles d'alerte sont dans `data/prometheus/`. La preuve montre une panne détectée en 8,9 s. Restent l'intégration dans le Prometheus et le Grafana d'Ikram, et la validation des noms par l'équipe. |
 | Feature store et recommandation | plus tard | Prévu après le premier parcours complet. |
-| ADR-003 et ADR-005 | à faire | La matière est dans la partie « À expliquer dans les ADR ». |
+| ADR-003 et ADR-005 | proposés | `docs/adr/ADR-003-lakehouse-minio-delta.md` et `docs/adr/ADR-005-kafka-spark-streaming.md`, à relire en équipe. |
 
 Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à faire. T13 (qualité en staging) est fait : quarantaine des événements et d'Olist, identifiants clients pseudonymisés. Les deux se rejouent devant le jury : la preuve A1 à A3 pour les événements, et le rapport de qualité pour Olist. T14 (tout démarrer avec le compose) est en partie fait : Kafka, MinIO et le job Spark démarrent déjà avec le compose racine.
 
@@ -158,6 +158,24 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 66. **La preuve renvoie 300 messages déjà envoyés** (03/12). Sans eux, aucun doublon n'arrive dans un autre lot que l'original, et une déduplication limitée à un lot passait la preuve. La contre-épreuve l'a montré.
 
+67. **Un compte MinIO par étape du pipeline** (04/12). Huit comptes : `lake-ingest`, `lake-staging`, `lake-curated`, `lake-streaming`, `lake-api`, `lake-exporter`, `lake-maintenance` et `analyst`. Chacun lit la zone d'avant et écrit la sienne ; l'API Dashboard ne lit que consumption. Les politiques sont dans `data/minio/policies/`, et `minio-init` crée les comptes à chaque démarrage. Un compte par job aurait fait seize comptes pour des droits identiques deux à deux.
+
+68. **Les droits attendus sont écrits à part des politiques** (04/12). La preuve compare chaque accès à un tableau écrit dans `validate.py`, pas aux fichiers JSON. Une politique trop large ou trop étroite la fait échouer : la contre-épreuve qui donne l'écriture à `lake-api` trouve 5 écarts.
+
+69. **Les checkpoints sont accessibles en entier aux jobs** (04/12). Les preuves utilisent des chemins de checkpoint dédiés, qu'une restriction par sous-dossier bloquerait. Les checkpoints ne contiennent pas de données métier.
+
+70. **Les tables de preuve des flux vont dans `consumption/preuve-*`** (04/12). C'est là que le compte des flux peut écrire, en plus de ses deux tables. `t09` est gardé tel quel pour ne pas casser le catalogue. Le contrôle de la preuve A1 à A3 passe par le compte du staging, le seul qui lit à la fois raw et staging.
+
+71. **La conservation est une règle du catalogue** (04/12). Chaque entrée de `data/catalog.json` dit son exposition et sa durée de conservation, et le catalogue échoue si l'une manque. Événements bruts et quarantaine : 30 jours, parce qu'ils contiennent les messages en clair et que Kafka garde déjà 7 jours. Staging des événements : 1 an. Olist et les agrégats : sans limite. `purge-lake` lit les règles et supprime les lignes trop anciennes, sans commit vide quand il n'y a rien à supprimer.
+
+72. **La purge ne touche pas une table qui vient d'être écrite** (04/12). Le LogStore S3 ne protège qu'un écrivain : `purge-lake` refuse une table dont le dernier commit date de moins de 2 minutes, et renvoie une erreur. La procédure arrête les flux, purge, puis les relance ; le checkpoint évite toute perte.
+
+73. **Une suppression n'est complète qu'après `VACUUM`** (04/12). Après le `DELETE`, l'ancienne version reste lisible par time travel. Je garde la rétention de 7 jours de Delta, pour pouvoir revenir sur une erreur, et je l'assume : une donnée disparaît physiquement 7 jours après sa purge.
+
+74. **Des objectifs chiffrés, comparés aux dernières mesures** (04/12). Les cibles de l'énoncé pour la latence et la reprise, et trois cibles d'équipe : tenir 50 événements/s, rattraper un retard à au moins 10 fois ce débit, et garder la conservation prévue sous la moitié du disque libre à 5 événements/s en moyenne. `data/validation/objectifs/validate.py` relit le dernier run réussi de chaque preuve et mesure la capacité.
+
+75. **Les rejets du KPI sont comparés lot par lot** (04/12). La preuve A1 à A3 lit dans le checkpoint du job les offsets de chaque lot validé, et compte les rejets de référence dans chaque intervalle. Chaque lot journalisé doit avoir exactement ce compte. Un lot validé mais jamais journalisé, parce que le job a été tué entre les deux, est signalé à part au lieu de fausser le total. C'est arrivé au quatrième run : le lot 5 manquait au journal, avec ses 6 rejets.
+
 ## À trancher avec l'équipe
 
 - **Format de `product_id`.** Il est en `BIGINT` sur `main` et en `integer` chez Ameni, et Olist utilise des identifiants hexadécimaux. Ma proposition : un entier attribué par le catalogue, et l'identifiant Olist gardé à part en staging avec une table de correspondance. En attendant, mon producteur utilise les identifiants 1001 à 1010.
@@ -170,6 +188,7 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 - **Règles de qualité Olist, à valider par Ameni** : ce qui part en quarantaine et ce qui est seulement signalé (décision 25). En particulier, les 203 commandes aux dates incohérentes et les 3 paiements `not_defined` sont gardés et signalés. Il faut aussi décider ce qu'on fait des 303 commandes dont le paiement ne correspond pas aux articles, et des 775 commandes sans articles. Le rapport de qualité donne tous ces chiffres.
 - **Contrat et JWT de l'API Dashboard** : valider `data/api/openapi.yaml` avant de le passer dans `contracts/`, et fixer avec Ikram l'algorithme, la clé et les champs du JWT. Il faut aussi choisir les droits de `/v1/dashboard/alerts`, que la matrice ne couvre pas (je propose les mêmes que `/summary`), un format d'erreur commun, et la devise du flux temps réel (l'euro est supposé).
 - **Lecture du stock pour le dashboard** : il faut une route du service Stock qui donne le taux de rupture, ou les quantités et les seuils.
+- **Droits du lake, avec Ikram** : valider le tableau des huit comptes de l'ADR-003, et dire qui reçoit le compte `analyst`. Il faut aussi choisir un planificateur pour `purge-lake` et `compact-lake`, ou les laisser manuels pour la démo.
 - **Noms des métriques** : les miens commencent par `market_`, avec un libellé `stream` pour les jobs. Il faut les aligner avec Ikram et Ameni et les écrire dans `contracts/`. Il faut aussi vérifier avec Ikram que la gateway n'expose pas `/metrics`.
 - **`.env.example`** : il contient la valeur `renova` comme mot de passe. Il faut vérifier que ce n'est pas un vrai mot de passe, et choisir entre `market` et `aquasave` pour le nom de la base.
 
@@ -179,7 +198,13 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 
 - un seul broker Kafka avec une réplication à 1 : si le broker tombe, on perd le service ;
 - Spark en mode local, sans cluster ;
-- Spark et l'API Dashboard utilisent le compte administrateur de MinIO, en attendant un compte par zone ;
+- les jobs écrivent dans tout le bucket `checkpoints`, et un compte peut lister les noms d'objets des buckets où il écrit ;
+- le compte `analyst` sert à la démonstration : les personnes passent normalement par l'API ;
+- pas de TLS entre les conteneurs ni de chiffrement au repos, et MinIO tourne sur un seul disque ;
+- la purge des tables de flux se fait flux arrêtés, et `purge-lake` comme `compact-lake` se lancent à la main : pas de planificateur ;
+- une donnée purgée reste lisible par time travel jusqu'au `VACUUM` suivant, soit 7 jours de plus ;
+- deux objectifs manqués : 6,4 s de latence pour 5 s, et 40,7 s de reprise après une minute de panne à 50/s pour 30 s ;
+- la capacité est estimée sur nos petits volumes, à 5 événements/s en moyenne, sans compter Olist ni les anciennes versions gardées 7 jours : d'où la marge de la moitié du disque ;
 - le JWT est signé avec une clé partagée (HS256) : une clé publique (RS256) éviterait de donner la clé de signature aux services ;
 - la table gardée en mémoire l'est par processus : avec plusieurs copies de l'API, chacune garde la sienne ;
 - le seuil du pic de commandes est fixe : il ne s'adapte ni à l'heure de la journée ni aux saisons ;
@@ -197,7 +222,7 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - `/metrics` ne demande pas de jeton : la gateway ne doit pas l'exposer ;
 - à 50 commandes par seconde, un lot prend 3 à 4 s : avec un lot toutes les 2 s, le job enchaîne ses lots sans pause ;
 - la preuve A1 à A3 applique les mêmes règles que le staging : elle ne prouve pas que ces règles sont justes ;
-- si le job des KPI est tué entre la validation d'un lot et sa ligne de progression, les rejets de ce lot manquent au compte de la preuve A1 à A3. La fenêtre est très courte ;
+- si le job des KPI est tué entre la validation d'un lot et sa ligne de progression, ce lot n'a pas de compte du job. La preuve A1 à A3 le signale et compare tous les autres lots un par un. C'est arrivé une fois sur cinq runs ;
 - le format des événements et `product_id` sont provisoires ;
 - le chiffre d'affaires est compté dès la création de la commande, et sa définition Olist est provisoire ;
 - les KPI sont comptés par date UTC et non par date locale ;
@@ -222,7 +247,7 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 
 - **Qualité et quarantaine des événements** (C2.3) : sur 9 466 messages en raw, 8 500 en staging, 46 en quarantaine avec leurs motifs et 920 doublons écartés, avec un bilan exact.
 - **Rejets cohérents entre KPI et quarantaine** (C2.3) : 72 rejets comptés par le job des KPI, et 72 messages de `orders.events` en quarantaine.
-- **Zone raw, staging et rejets du KPI, rejouables** (C1.3, C2.2, C2.3, T13) : les trois contrôles ci-dessus en une commande, malgré l'arrêt brutal de chacun des trois jobs. Sur 90 221 messages, la zone raw est identique à Kafka octet pour octet. Le staging contient exactement les 85 150 `event_id` valides, et la quarantaine les 654 messages invalides avec les mêmes motifs. 4 417 doublons sont écartés, dont 300 renvoyés après coup, et le job des KPI compte 644 rejets, autant que la quarantaine de `orders.events`. Les deux contre-épreuves (déduplication coupée, checkpoint perdu) font échouer la preuve. Pour la rejouer : `python data/validation/raw-staging/validate.py` depuis la racine du dépôt.
+- **Zone raw, staging et rejets du KPI, rejouables** (C1.3, C2.2, C2.3, T13) : les trois contrôles ci-dessus en une commande, malgré l'arrêt brutal de chacun des trois jobs. Sur 90 221 messages, la zone raw est identique à Kafka octet pour octet. Le staging contient exactement les 85 150 `event_id` valides, et la quarantaine les 654 messages invalides avec les mêmes motifs. 4 417 doublons sont écartés, dont 300 renvoyés après coup, et le job des KPI compte 644 rejets, autant que la quarantaine de `orders.events`. Les deux contre-épreuves (déduplication coupée, checkpoint perdu) font échouer la preuve. Rejouée le 04/12 avec les comptes restreints et la comparaison lot par lot : 111 705 messages, 11 lots du KPI identiques à la référence, 1 252 rejets. Pour la rejouer : `python data/validation/raw-staging/validate.py` depuis la racine du dépôt.
 - **Provenance et intégrité d'Olist en zone raw** (C1.3, C2.3) : 9 fichiers déposés avec leur manifeste, et 9 empreintes sur 9 identiques entre MinIO, le manifeste et les originaux. Pour le rejouer : `docker compose run --rm load-olist`.
 - **Olist en staging** (C2.3, T13) : 1 550 922 enregistrements lus, 1 289 064 chargés, 27 en quarantaine, 261 831 copies exactes écartées et 842 lignes signalées, avec un bilan exact pour chaque table. Les totaux en centavos sont identiques au centavo près aux CSV, et aucun identifiant client en clair ne reste en staging. Le job tourne en une minute environ. Pour le rejouer : `docker compose run --rm stage-olist`.
 - **Rapport de qualité Olist** (C2.3, C2.4) : 63 contrôles OK sur 9 tables, aucune alerte, en 40 secondes. Les contrôles entre tables retrouvent exactement les chiffres des scripts d'Ameni. Pour le rejouer : `docker compose run --rm stage-olist`, puis `docker compose run --rm quality-olist`. Le rapport se trouve dans `data/validation/olist-qualite/run-<horodatage>/rapport.md`.
@@ -234,8 +259,11 @@ Ce sont des simplifications que j'assume, mais qu'il faudra justifier :
 - **API Dashboard** (C2.1, C2.4) : trois fois 401, un 403 et deux 200 comme attendu ; chiffres égaux à un recalcul direct depuis la table pour les trois jours présents (6 000, 2 800 et 27 000 commandes) ; latence p50 de 12,6 ms et p95 de 14,4 ms sur 300 appels, pour un objectif de 500 ms. La preuve échoue bien face à une API au calcul faussé. Pour la rejouer : `docker compose up -d dashboard-api`, puis la commande indiquée en tête de `data/validation/dashboard-api/validate.py`.
 - **Métriques Prometheus et alertes** (C1.4, C2.4) : 12 métriques collectées. L'exporteur compte 76 235 messages, comme Kafka. Le débit mesuré est de 50,1 messages par seconde pour 50 envoyés, et les 5 appels sans jeton sont comptés en 401. Quand le job des KPI est tué, l'alerte `DataServiceDown` part en 8,9 s, le lag monte jusqu'à 3 035 messages et `KafkaLagHigh` part en 34 s. Après la relance, le lag revient à 0 et les alertes sont levées en 40,7 s, et le KPI a 12 s d'âge. Pour la rejouer : `python data/validation/metriques/validate.py` depuis la racine du dépôt.
 - **Coût du contrôle qualité** (C2.4) : environ 19 000 messages par seconde en staging, écritures Delta comprises.
+- **Droits par zone du lake** (C1.3) : 8 comptes, 11 tables, 304 tentatives de lecture, d'écriture, de suppression et de liste, toutes conformes au tableau des droits. Sans compte : 403 partout. L'API Dashboard lit son KPI (117 lignes) et se voit refuser `raw/kafka_events`. Un job de flux écrit une table Delta en consumption et se voit refuser curated. Aucun service, à part `minio` et `minio-init`, ne reçoit le compte root. La contre-épreuve (écriture donnée à `lake-api`) trouve 5 écarts. Toute la chaîne Olist, la preuve A1 à A3, celle des alertes et celle de l'API repassent avec les comptes restreints. Pour la rejouer : `python data/validation/lake-acces/validate.py` depuis la racine du dépôt.
+- **Durée de conservation** (C1.3) : sur 61 jours d'événements bruts avec une adresse e-mail fictive, la purge à 30 jours supprime exactement les 600 lignes trop anciennes et garde les 620 autres. Avant `VACUUM`, les 600 e-mails restent lisibles par time travel ; après, les fichiers des 30 jours purgés sont effacés, et seulement eux, et l'ancienne version n'est plus lisible. Une table écrite il y a moins de 20 s est refusée. Pour la rejouer : la commande indiquée en tête de `data/validation/conservation/validate.py`.
+- **Objectifs de latence, de débit et de capacité** (C1.3, C2.4) : 7 objectifs atteints sur 9. Manqués : 6,4 s de latence pour 5 s, et 40,7 s de reprise après une minute de panne à 50/s pour 30 s. Rattrapage à 1 057 messages/s pour 500 visés (1 516 au run précédent, sur un historique plus court). 140 octets par événement en raw et 129 en staging : la conservation prévue demande 21 Go à 5 événements/s, et le disque de la démo tiendrait environ 114 événements/s en moyenne. Pour le rejouer : `python data/validation/objectifs/validate.py` depuis la racine du dépôt.
 
-Les 106 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 34 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
+Les 110 tests automatiques se lancent avec `docker build -t market-data data && docker run --rm market-data pytest -q`. Les 34 tests de l'API Dashboard se lancent avec `docker build -t market-dashboard-api data/api && docker run --rm market-dashboard-api pytest -q`.
 
 ## La suite
 
@@ -244,4 +272,4 @@ Les 106 tests automatiques se lancent avec `docker build -t market-data data && 
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
 4. Plus tard, pour descendre sous 5 s : éviter que le test « lot vide » calcule le lot une deuxième fois (environ 0,5 s par lot), essayer un lot par seconde, et refaire la mesure sur une machine moins chargée.
 5. Donner à Ikram `data/prometheus/` pour le Prometheus et le Grafana d'`observability/`, avec au moins deux indicateurs par rôle. Montrer plus tard l'effet d'une optimisation sur le lag, par exemple plus de partitions, comme le demande l'énoncé.
-6. Lot 4, D6 et D7 : la sécurité du lake avec Ikram, puis les ADR-003 et ADR-005.
+6. Faire relire les ADR-003 et ADR-005 par l'équipe, et valider avec Ikram le tableau des droits du lake.

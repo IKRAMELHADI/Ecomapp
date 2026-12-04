@@ -2,6 +2,67 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Vendredi 4 décembre
+
+### Lot 4, étape D6a : un compte MinIO par étape du pipeline
+
+Jusqu'ici, tous les jobs et l'API se connectaient à MinIO avec le compte root. Choix retenus : un compte par étape du pipeline plutôt qu'un par job, le bucket `checkpoints` ouvert en entier aux jobs, et un compte `analyst` pour montrer un refus sur raw.
+
+Huit comptes, avec leurs politiques dans `data/minio/policies/` : `lake-ingest` (raw), `lake-staging` (lit raw, écrit staging et le rapport de qualité), `lake-curated` (lit staging, écrit curated et le KPI Olist), `lake-streaming` (les deux tables des flux), `lake-api` (lit consumption), `lake-exporter` (lit les checkpoints), `lake-maintenance` (compaction, catalogue, purge) et `analyst` (lit curated et consumption). `minio-init` les crée à chaque démarrage, et une deuxième exécution ne change rien. Les services lisent maintenant `MINIO_ACCESS_KEY` et `MINIO_SECRET_KEY`. Les secrets sont dans `.env`, et `.env.example` donne les noms. Le compte root ne sert plus qu'à `minio-init`.
+
+Deux ajustements en chemin. Un compte qui écrit une table Delta doit aussi la lire, pour son journal : « écrit raw » veut donc dire « lit et écrit raw ». Et les preuves qui tournaient avec le compte des flux écrivent leurs tables dans `consumption/preuve-*` : j'ai ouvert ce préfixe à `lake-streaming`, ainsi que `t09`. Le contrôle de la preuve A1 à A3 lisait raw et staging avec le compte des flux. Il passe maintenant par le service `stage-events`, dont le compte a ces deux lectures.
+
+La preuve, `data/validation/lake-acces/validate.py`, se lance depuis l'hôte, sans Kafka. Pour chaque compte et un chemin de chaque table, elle tente de lire un objet témoin posé par root, d'écrire le sien puis de le supprimer. Elle compare le résultat à un tableau des droits écrit dans le script, indépendamment des politiques. Elle vérifie aussi :
+
+- l'accès sans compte ;
+- la configuration du compose : quel service reçoit quel compte, et aucun ne reçoit root ;
+- deux usages réels : l'API lit son KPI avec `deltalake`, et un job Spark écrit une table Delta.
+
+Résultat : 304 tentatives, toutes conformes. Sans compte, liste, lecture et écriture répondent 403. L'API lit 117 lignes de son KPI et se voit refuser `raw/kafka_events`. Le job des flux écrit 3 lignes en consumption et se voit refuser curated. Aucun objet témoin ne reste dans le lake. La contre-épreuve donne l'écriture sur consumption à `lake-api` : la preuve trouve 5 écarts, un par table de consumption.
+
+Avec les comptes restreints, toute la chaîne batch repasse sans un seul refus : `load-olist`, `stage-olist`, `quality-olist`, `curate-olist`, `build-catalog` et `compact-lake`.
+
+Pour les preuves qui ont besoin de Kafka, je n'ai pas arrêté les conteneurs de l'autre projet cette fois. Un fichier compose complémentaire, gardé hors du dépôt, publie notre broker sur le port 19094 de l'hôte, et les preuves passent par le réseau interne. La preuve des alertes et celle de l'API repassent. Pour les alertes, le seuil a été franchi pendant l'arrêt du job, et l'alerte est partie 28,8 s après, au premier lot qui suit la relance.
+
+**La preuve A1 à A3 a échoué une fois, sans lien avec les comptes.** Le job des KPI a été tué juste après avoir validé son lot 5, avant d'avoir écrit sa ligne de journal : 1 095 rejets comptés pour 1 101 en quarantaine, soit les 6 rejets de ce lot. C'est la limite que j'avais notée à l'étape D5, et la fenêtre n'est pas si courte. La preuve lit maintenant dans le checkpoint du job les offsets de chaque lot validé, compte les rejets de référence dans chaque intervalle, et compare chaque lot journalisé à ce compte. Un lot validé mais non journalisé est signalé à part. Relancée, elle passe : 111 705 messages, raw identique à Kafka, 103 450 `event_id` en staging, 1 270 messages en quarantaine, et 11 lots du KPI identiques à la référence, pour 1 252 rejets.
+
+Entre deux runs, le PC s'est mis en veille pendant 8 heures malgré le blocage de la veille, puis Docker Desktop s'est arrêté. Le premier run des alertes a échoué sur le rattrapage pour cette raison, et je l'ai relancé.
+
+### Lot 4, étape D6b : ce qui peut être exposé, et combien de temps on garde
+
+Chaque entrée du catalogue dit maintenant son exposition et sa durée de conservation, et `build-catalog` échoue si l'une manque.
+
+- Raw et staging sont internes et jamais exposés. Curated est réservée à l'équipe data, consumption est exposable.
+- Les événements bruts et la quarantaine sont gardés 30 jours, parce qu'ils contiennent les messages en clair. Le staging des événements est gardé 1 an.
+- Olist et les agrégats sont gardés sans limite.
+
+`purge-lake` (`data/purge_lake.py`) lit ces règles dans le catalogue et supprime les lignes trop anciennes. Il ne fait pas de commit quand il n'y a rien à supprimer. Comme un seul écrivain est sûr par table sur S3, il refuse une table qui a reçu un commit dans les 2 dernières minutes : on arrête d'abord les flux, et ils reprennent sur leur checkpoint. Sur le vrai lake, il passe sur les trois tables concernées et ne trouve encore rien d'assez ancien.
+
+La preuve, `data/validation/conservation/validate.py`, écrit 61 jours d'événements au format de raw, 20 par jour, avec une adresse e-mail fictive dans chaque message. Elle les purge à 30 jours avec la même fonction, puis passe `VACUUM` sans délai, sur cette table seulement. Les 600 lignes de plus de 30 jours sont supprimées, et les 620 autres gardées. Avant `VACUUM`, les 600 e-mails restent lisibles en relisant la version d'avant la purge. Après, les fichiers des 30 jours purgés sont effacés, et seulement eux, et cette version n'est plus lisible. C'est le point à retenir pour les données personnelles : un `DELETE` seul ne fait rien disparaître du disque.
+
+**Une première version qui passait à tort.** Pour vérifier que l'ancienne version n'était plus lisible, je faisais un `count()`. Il répondait quand même après le `VACUUM` : Delta sert le nombre de lignes à partir des statistiques de son journal, sans ouvrir les fichiers. La preuve lit donc vraiment le contenu des messages et compte les e-mails.
+
+### Lot 4, étape D6c : objectifs de latence, de débit et de capacité
+
+`data/validation/objectifs/validate.py` reprend le dernier run réussi de chaque preuve et mesure la capacité du lake pendant le run. Il compare 9 objectifs :
+
+- ceux de l'énoncé pour la latence, la fraîcheur, l'API, l'alerte et la reprise ;
+- trois objectifs d'équipe : tenir 50 événements/s, rattraper un retard à au moins 10 fois ce débit, et garder la conservation prévue sous la moitié du disque libre à 5 événements/s en moyenne.
+
+Résultat : 7 sur 9. Les deux manqués :
+
+- 6,4 s de latence pour 5 s ;
+- 40,7 s de reprise après une minute de panne à 50/s, pour 30 s. La reprise de T09, après 20 s de panne à 25/s, tient en 23,8 s.
+
+Le rattrapage atteint 1 057 messages/s pour 500 visés. Il était de 1 516 au run précédent, sur un historique plus court. Un événement prend 140 octets en raw et 129 en staging. La conservation prévue demande donc 21 Go à 5 événements/s, et le disque de la démo tiendrait environ 114 événements/s en moyenne. Ces chiffres sont tirés de nos petits volumes, d'où la marge de moitié.
+
+### Lot 4, étape D7 : ADR-003 et ADR-005
+
+Deux ADR dans `docs/adr/`, à relire en équipe :
+
+- **ADR-003, MinIO, Delta Lake et les quatre zones :** les options étudiées, le rôle de chaque zone et le moment où une donnée passe à la suivante, puis la gouvernance (catalogue, qualité, versions), les droits, l'exposition et la conservation. Il se termine par les mesures, les simplifications assumées et le compromis CAP/BASE.
+- **ADR-005, Kafka et Spark Structured Streaming :** l'adéquation du streaming à chaque rôle, et pourquoi pas de flux pour l'analyste et le gestionnaire du catalogue. Il compare les options, puis décrit les jobs, les fenêtres, le watermark et la sémantique de traitement de bout en bout. Viennent ensuite les mesures, dont les deux cibles manquées, et les compromis.
+
 ## Jeudi 3 décembre
 
 ### Lot 4, étape D2 : les alertes, en commençant par le pic de commandes
