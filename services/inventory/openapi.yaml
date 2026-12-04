@@ -1,0 +1,119 @@
+openapi: 3.0.3
+info:
+  title: AquaSave Inventory
+  version: 0.1.0
+  description: >-
+    Premier lot en lecture seule. product_id est un entier positif partagé
+    avec Catalog. Une ligne représente le stock d'un produit dans un entrepôt.
+    Authentification Gateway et réservations à intégrer dans les lots suivants.
+servers:
+  - url: http://127.0.0.1:8081
+paths:
+  /v1/warehouses:
+    get:
+      operationId: listWarehouses
+      summary: Lister les entrepôts par identifiant croissant
+      responses:
+        '200':
+          description: Entrepôts ; liste vide si aucun entrepôt
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Warehouse'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/inventory:
+    get:
+      operationId: getProductStock
+      summary: Consulter le stock d'un produit, trié par entrepôt
+      parameters:
+        - in: query
+          name: product_id
+          required: true
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 2147483647
+          example: 101
+      responses:
+        '200':
+          description: >-
+            Stocks par entrepôt. Un produit sans ligne de stock retourne [].
+            Une ligne avec available_quantity à 0 indique un stock épuisé
+            ou entièrement réservé. Cette API ne vérifie pas l'existence dans Catalog.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Stock'
+              example:
+                - product_id: 101
+                  warehouse_id: 1
+                  quantity: 10
+                  reserved_quantity: 2
+                  available_quantity: 8
+        '400':
+          description: product_id absent, non entier, non positif ou hors int32
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  responses:
+    Unavailable:
+      description: Lecture PostgreSQL indisponible ; aucun détail SQL exposé
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [type, title, status, detail]
+            properties:
+              type:
+                type: string
+              title:
+                type: string
+              status:
+                type: integer
+                enum: [503]
+              detail:
+                type: string
+                example: Le stock est temporairement indisponible.
+  schemas:
+    Warehouse:
+      type: object
+      required: [id, name, capacity_units]
+      properties:
+        id:
+          type: integer
+          format: int32
+        name:
+          type: string
+        capacity_units:
+          type: integer
+          format: int32
+          minimum: 1
+    Stock:
+      type: object
+      required: [product_id, warehouse_id, quantity, reserved_quantity, available_quantity]
+      properties:
+        product_id:
+          type: integer
+          format: int32
+        warehouse_id:
+          type: integer
+          format: int32
+        quantity:
+          type: integer
+          format: int32
+          minimum: 0
+        reserved_quantity:
+          type: integer
+          format: int32
+          minimum: 0
+        available_quantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: quantity moins reserved_quantity

@@ -1,12 +1,13 @@
 # AquaSave — Ecomapp
 
-Projet de plateforme e-commerce et de préparation des données Olist. Le dépôt contient les scripts PostgreSQL, les contrôles des CSV et la configuration locale PostgreSQL/MongoDB. Le backend Inventory Spring Boot reste à développer.
+Projet de plateforme e-commerce et de préparation des données Olist. Le dépôt contient les scripts PostgreSQL, les contrôles des CSV, la configuration locale PostgreSQL/MongoDB et le premier lot Inventory Spring Boot en lecture seule.
 
 ## Organisation
 
 | Dossier | Contenu |
 |---|---|
 | `database/postgres/` | Snapshot, rôles techniques et partitionnement PostgreSQL |
+| `services/inventory/` | API Spring Boot, contrat REST et tests HTTP/PostgreSQL |
 | `scripts/seed/` | Analyse des CSV Olist : valeurs manquantes, relations, doublons, montants et statuts |
 | `data/raw/olist/` | Données source locales, exclues de Git |
 | `data/generated/` | Données générées locales, exclues de Git |
@@ -31,6 +32,73 @@ Le contrôle en lecture seule sur la base de développement utilise aussi `INVEN
 ```powershell
 python artifacts/validation/PG-T06/verify_development.py
 ```
+
+## Inventory — premier lot REST
+
+Choix retenus pour le périmètre Ameni : Inventory en **Spring Boot**, Payments prévu en **FastAPI** et Orders prévu en **Django**. Ces deux derniers services restent à développer. Le contrat partagé utilise un `product_id` entier positif de 32 bits. Le service Inventory utilise Java 21, Spring Boot 4.1.0 et JDBC ; les versions des dépendances sont gérées par Spring Boot. Référence : [documentation Spring Boot](https://docs.spring.io/spring-boot/4.1/).
+
+Chaque service dispose de son propre dossier sous `services/`, avec sa configuration, ses dépendances et ses tests. Inventory suit l'architecture suivante dans `src/main/java/fr/aquasave/inventory/` :
+
+```text
+InventoryApplication.java
+controller/
+  InventoryController.java
+  InventoryErrors.java
+service/
+  InventoryService.java
+repository/
+  InventoryRepository.java
+dto/
+  StockResponse.java
+  WarehouseResponse.java
+```
+
+Le controller reçoit les requêtes HTTP et délègue au service. Le service calcule la disponibilité et construit les DTO de réponse. Le repository exécute les requêtes SQL et retourne les données de persistance, sans dépendance au format JSON. Les DTO définissent les champs exposés par l'API. Les futurs services Payments et Orders auront chacun leur dossier lors de leur implémentation.
+
+### Rejouer les tests
+
+Prérequis : JDK 21, Docker actif et accès aux dépôts Maven et aux images Docker lors du premier lancement. Le lanceur Maven est inclus : aucune installation globale de Maven n'est nécessaire.
+
+```powershell
+cd services/inventory
+.\mvnw.cmd -B -ntp verify
+```
+
+Les tests lancent PostgreSQL 16 temporairement avec Testcontainers et appliquent les vrais scripts `00`, `03`, `05`. L'API est interrogée par HTTP sur un port libre avec le compte `inventory_service`. Les données de test sont insérées uniquement dans cette base temporaire, supprimée automatiquement. Aucun fichier `.env` n'est chargé par les tests. Les sorties de compilation et rapports de tests restent dans `target/`, exclu du versionnement.
+
+Validation du 4 décembre 2026 : **12 tests Inventory réussis**, sans échec ni test ignoré, et JAR généré par `verify`. Cas couverts : entrepôts, stock multi-entrepôt, disponibilité calculée, stock entièrement réservé ou nul, produit sans stock, sept identifiants absents/invalides, compte technique réel, refus d'écriture, isolation des paiements et réponse `503` après retrait temporaire du droit de lecture dans la base de test. Les **11 tests Python existants** passent également.
+
+### Lancer sur la base de développement
+
+La base PostgreSQL existante doit déjà contenir les schémas et le compte Inventory configuré, conformément au guide PG-T06. Depuis `services/inventory`, saisir le mot de passe de ce compte (valeur `INVENTORY_DB_PASSWORD` du `.env` local), puis lancer :
+
+```powershell
+$inventoryPassword = Read-Host 'Mot de passe inventory_service' -AsSecureString
+$env:INVENTORY_DB_PASSWORD = [System.Net.NetworkCredential]::new('', $inventoryPassword).Password
+.\mvnw.cmd spring-boot:run
+```
+
+Après arrêt par `Ctrl+C`, effacer la variable du terminal :
+
+```powershell
+Remove-Item Env:INVENTORY_DB_PASSWORD
+Remove-Variable inventoryPassword
+```
+
+Par défaut : écoute locale `127.0.0.1:8081`, base `jdbc:postgresql://localhost:5433/aquasave`, compte `inventory_service`. Variables facultatives : `INVENTORY_DB_URL`, `INVENTORY_DB_USER`, `INVENTORY_HOST`, `INVENTORY_PORT`. Le service n'initialise et ne modifie pas le schéma ; les connexions sont configurées en lecture seule côté PostgreSQL pour ce lot.
+
+Dans un autre terminal :
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:8081/v1/warehouses'
+Invoke-RestMethod 'http://127.0.0.1:8081/v1/inventory?product_id=101'
+```
+
+Le [contrat OpenAPI](services/inventory/openapi.yaml) décrit les deux routes et les réponses. Les stocks sont renvoyés par entrepôt avec `available_quantity = quantity - reserved_quantity`. Un produit sans stock enregistré renvoie `200 []` ; une quantité disponible nulle reste une ligne de stock. Un identifiant absent ou invalide renvoie `400`, une erreur de lecture PostgreSQL renvoie `503` sans détail SQL.
+
+Ce lot couvre la consultation uniquement. La création du stock, les réservations concurrentes, l'idempotence, l'authentification Gateway et l'instrumentation restent à intégrer. L'API est destinée au développement local à ce stade.
+
+Vérification sur la base de développement le 4 décembre 2026 : connexion avec `inventory_service` en lecture seule, `GET /v1/warehouses` et `GET /v1/inventory?product_id=101` en `200` avec listes vides, conformes aux tables alors vides. Les identifiants absent, nul et texte renvoient `400`. Les entrepôts et stocks ont été comparés avant/après les appels : données inchangées. Ce contrôle confirme le branchement réel ; les calculs sur stocks non vides sont couverts par les tests d'intégration temporaires. Le client `psql` Windows étant bloqué par la stratégie d'exécution locale lors de ce contrôle, les lectures de comparaison ont été faites avec le client du conteneur PostgreSQL, en TCP avec le compte Inventory.
 
 ## Contrôles Olist et tests
 
@@ -86,7 +154,7 @@ Ces durées concernent l'exécution SQL avec cache chaud, un client et des donn�
 
 Les schémas séparent les responsabilités et permettent les droits par service. Les produits restent dans MongoDB : aucun lien PostgreSQL ne peut en vérifier directement l'existence. Le format partagé de `product_id` reste à convenir avec Ikram avant les API (entier SQL actuel, identifiant source Olist textuel). Les dates Olist historiques utilisent actuellement la partition `DEFAULT`, les partitions mensuelles couvrant 2026–2027.
 
-Prochaine étape du lot Ameni : aligner `product_id` et le contrat Inventory avec Ikram, puis exposer le stock et tester les réservations concurrentes et l'idempotence. Ensuite viennent Payments, Orders et la compensation de commande. Le chargement Olist avec Idriss, la sauvegarde/restauration et la résilience restent à réaliser et à tester séparément.
+Le format entier de `product_id` est confirmé et la consultation Inventory est implémentée et testée. Le contrat reste à partager avec Ikram pour l'intégration Catalog. Prochaine étape du lot Ameni : créer le stock puis implémenter les réservations avec leurs tests de concurrence et d'idempotence. Ensuite viennent Payments, Orders et la compensation de commande. Le chargement Olist avec Idriss, la sauvegarde/restauration et la résilience restent à réaliser et à tester séparément.
 
 ## Documentation et preuves
 

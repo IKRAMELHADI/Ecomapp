@@ -16,3 +16,6 @@ __pycache__/
 venv/
 # PostgreSQL backups
 database/postgres/backups/
+
+# Java build outputs
+**/target/
