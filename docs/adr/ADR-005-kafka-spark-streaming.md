@@ -1,0 +1,109 @@
+# ADR-005 : Kafka et Spark Structured Streaming pour les chiffres et les alertes en temps réel
+
+- Statut : proposé par Idriss, à valider en équipe
+- Date : 4 décembre 2026
+- Volet : 4, streaming (compétences C2.2 et C2.4)
+
+## Contexte
+
+Les services publient leurs événements (commandes, paiements, stocks, livraisons, catalogue, clics). L'onglet Vue d'ensemble doit afficher les chiffres du jour et des alertes en direct, et le lake doit recevoir tous ces événements pour l'analyse. L'énoncé impose des fenêtres de temps, un watermark, un état, une reprise sur checkpoint, et demande de préciser la sémantique de traitement de bout en bout.
+
+Le streaming coûte plus cher que le batch : il ne se justifie que là où l'attente se paie. Les cibles de l'énoncé, par rôle :
+
+| Rôle | Besoin | Cible | Notre choix |
+|---|---|---|---|
+| logistics | rupture proche, entrepôt plein | événement → écran p95 < 5 s | streaming |
+| admin | service ou Kafka dégradé | panne → alerte < 10 s, lag < 1 000 | streaming (métriques et alertes) |
+| service_account | échec de paiement, fraude | p99 < 2 s, reprise < 30 s | streaming (alertes de paiement à venir) |
+| analyst | ventes du jour, pics | fraîcheur < 60 s | micro-lots du flux pour le jour même, batch pour l'historique Olist |
+| catalog_manager | prise en compte d'un prix | < 1 min | pas de streaming : l'API du catalogue suffit |
+
+Pour l'analyste, l'historique Olist (1,5 million d'enregistrements, figés) n'a aucune raison d'être traité en continu : un batch à la demande le recharge en une minute. Pour le gestionnaire du catalogue, un prix est lu à la source par le service Commandes à chaque achat : un flux n'apporterait rien. C'est un arbitrage, pas un oubli.
+
+## Options étudiées
+
+**Transport des événements.**
+
+| Option | Pour | Contre |
+|---|---|---|
+| **Kafka** | journal persistant et relisable ; partitions (parallélisme, ordre par clé) ; offsets gérés par le lecteur ; demandé par l'énoncé | plus lourd à exploiter qu'une file |
+| RabbitMQ | simple, routage riche | un message lu est supprimé : pas de relecture de l'historique |
+| Redis Streams | très léger | limité par la mémoire, peu d'outillage d'analyse |
+| Pulsar | stockage séparé, multi-tenant | plus de composants, moins répandu |
+
+La relecture est décisive : la zone raw, la reprise après panne et nos preuves relisent l'historique des topics. Avec une file qui supprime les messages lus, une erreur du staging serait définitive.
+
+**Traitement.**
+
+| Option | Pour | Contre |
+|---|---|---|
+| **Spark Structured Streaming** | même moteur pour le batch (Olist) et le flux ; fenêtres, watermark et état intégrés ; écriture Delta native et idempotente ; checkpoints sur MinIO | micro-lots : latence de l'ordre de la seconde ; JVM lourde |
+| Flink | vrai flux, latence plus faible | une deuxième pile à exploiter, connecteur Delta moins mûr en Python |
+| Kafka Streams | léger, exactly-once natif dans Kafka | Java seulement ; n'écrit pas dans le lake |
+| Consommateur Python simple | aucune dépendance | état, fenêtres, retards et reprise à réécrire, sans garantie |
+
+Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la seconde (p99 < 2 s du paiement) demanderait Flink ou un traitement par événement : à revoir si ce cas est retenu pour la démo.
+
+## Décision
+
+**Kafka 3.9 en mode KRaft**, un broker, six topics de trois partitions (réglable), création automatique de topics désactivée. La clé d'un message est l'identifiant de l'agrégat, ce qui garde l'ordre par commande. Le producteur de test est idempotent (`enable.idempotence`, `acks=all`). Les messages sont gardés 7 jours (réglage par défaut de Kafka).
+
+**Quatre jobs Spark Structured Streaming**, chacun seul écrivain de ses tables :
+
+| Job | Lit | Écrit | Lot | Rôle |
+|---|---|---|---|---|
+| `ingest-raw` | les six topics | `raw/kafka_events` | 30 s | copie brute, avec la position Kafka |
+| `stage-events` | `raw/kafka_events` | `staging/events`, `staging/quarantine_events` | 30 s | contrôle, déduplication par `event_id` sans limite de temps, quarantaine |
+| `spark-orders` | `orders.events` | `consumption/orders_per_minute` | 2 s | KPI par fenêtre d'une minute |
+| `spark-alerts` | `orders.events` | `consumption/alerts` | 10 s | pic de commandes (seuil réglable) |
+
+Le job des KPI lit Kafka directement, sans attendre le staging : passer par les deux étages ajouterait 30 à 60 s. Il applique la même règle de validité que le staging, donc ses rejets égalent la quarantaine de `orders.events` (vérifié par la preuve A1 à A3).
+
+**Temps et retards.** Les fenêtres sont calculées sur l'heure de l'événement, pas sur l'heure d'arrivée. Le watermark est de 10 minutes : un événement plus en retard est écarté et compté (`dropped_late` dans les métriques). Les doublons sont retirés par `event_id` dans la limite du watermark, ce qui garde l'état borné.
+
+**Sémantique de traitement.** Spark ne garantit pas seul l'exactly-once vers n'importe quelle destination. Chez nous :
+
+- Kafka garde les messages : un lot non validé est relu (au moins une fois) ;
+- le checkpoint de chaque job, sur MinIO, enregistre les offsets et l'état de chaque lot avant de passer au suivant ;
+- chaque destination est idempotente : la zone raw par le sink Delta, qui note le numéro de lot ; le KPI et les alertes par `txnAppId` et `txnVersion`, avec lesquels Delta ignore un lot déjà écrit ; le staging par un `MERGE` sur `event_id`.
+
+Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé par des arrêts brutaux (`docker kill`) en pleine charge.
+
+**Supervision.** Spark ne range pas ses offsets dans un groupe de consommateurs Kafka : le lag est donc lu dans les checkpoints par `data-exporter`. Chaque job publie ses métriques (messages lus, rejetés, en retard, durée des lots, dernier lot) pour Prometheus, avec deux alertes : job arrêté, et lag au-delà de 1 000 messages.
+
+## Mesures
+
+| Indicateur | Cible | Mesuré | Preuve |
+|---|---|---|---|
+| Événement (envoi dans Kafka) → API, p95 | < 5 s | **6,4 s**, non atteint | `data/validation/streaming` |
+| Fraîcheur du KPI servi | < 60 s | p95 10,1 s depuis l'heure d'événement | `data/validation/streaming` |
+| Panne du job des KPI → alerte | < 10 s | 8,9 s | `data/validation/metriques` |
+| Lag en régime normal | < 1 000 | 234 messages au maximum | `data/validation/streaming` |
+| Reprise après arrêt brutal | < 30 s | 23,8 s, 0 perte, 0 doublon sur 3 000 commandes ; mais **40,7 s** après 60 s de panne à 50/s | `data/validation/T09`, `data/validation/metriques` |
+| Débit soutenu | 50 événements/s | 50,1/s, lag revenu à 0 | `data/validation/metriques` |
+| Rattrapage d'un retard (raw, staging et KPI ensemble) | ≥ 500 messages/s | 1 057 à 1 516 messages/s selon les runs | `data/validation/raw-staging` |
+| Pertes et doublons en raw et staging | 0 | 0 sur 111 705 messages, malgré l'arrêt des trois jobs | `data/validation/raw-staging` |
+
+L'optimisation principale a été mesurée avant et après : le KPI écrit par ajout au lieu d'un `MERGE` fait passer un lot de 4 à 5 s à environ 1 s, et le p95 depuis l'envoi de 11,8 s (lot toutes les 10 s) à 6,4 s (lot toutes les 2 s). Les leviers restants pour passer sous 5 s : éviter le double calcul du test « lot vide » (0,5 s par lot), un lot par seconde, et une machine moins chargée.
+
+## Conséquences
+
+Ce que l'on gagne :
+
+- une seule technologie de traitement pour le flux et le batch, et un seul format de sortie (Delta) ;
+- une reprise sans perte ni doublon, démontrable devant le jury ;
+- l'historique des topics est relisable, ce qui permet de reconstruire la zone raw et de rejouer les preuves.
+
+Ce que l'on accepte, à dire à l'oral :
+
+- un seul broker avec une réplication à 1 : si le broker tombe, le flux s'arrête. Les producteurs n'écrivent plus, mais rien de ce qui est déjà dans Kafka n'est perdu tant que le disque survit ;
+- Spark en mode local, un conteneur par job : pas de répartition de charge. À 50 événements/s, un lot du KPI prend 3 à 4 s, donc le job enchaîne ses lots sans pause ;
+- deux cibles manquées : 6,4 s de latence pour 5 s, et 40,7 s de reprise après une panne d'une minute à 50/s, pour 30 s. Le bilan des objectifs (`data/validation/objectifs`) les suit ;
+- le seuil du pic de commandes est fixe, et une alerte n'a pas de statut « résolue » ;
+- une JVM par job, gourmande en mémoire (2,5 Go mesurés pour le job de compaction), et une image de 2,5 Go.
+
+## Compromis CAP et BASE
+
+Kafka, dans un vrai déploiement à trois brokers, se règle du côté de la cohérence : `replication.factor=3`, `min.insync.replicas=2`, `acks=all` et pas d'élection d'un réplica en retard. En cas de partition réseau, un producteur qui ne joint plus que un réplica voit ses écritures refusées plutôt que de risquer de perdre un message acquitté. Avec un seul broker, la question ne se pose pas : il n'y a ni partition ni tolérance à la panne.
+
+Entre Kafka et les tables du lake, la cohérence est à terme (BASE) : le KPI a quelques secondes de retard sur les événements, le staging jusqu'à une minute. Ce retard est assumé et rendu visible : l'API renvoie l'âge du KPI et la version Delta lue, et une alerte part quand le lag dépasse 1 000 messages. À l'intérieur d'une table, chaque lot est atomique : un lecteur voit tout le lot ou rien.
