@@ -1,0 +1,68 @@
+%%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 24}}}%%
+%% AquaSave / Ecomapp
+%% Existant : docker-compose.yml, scripts/seed et database/postgres.
+%% Les scripts SQL sont séparés de Compose. Leur application a été validée
+%% sur une instance isolée PostgreSQL 16 (PG-T06, preuves dans artifacts/validation).
+%% 00_schema_snapshot.sql : clés étrangères internes à orders, inventory et auth.
+%% 03_create_roles.sql : quatre rôles LOGIN, accès aux tables et séquences par schéma.
+%% 05_partitioning.sql : tables vides requises, partitions mensuelles UTC 2026–2027
+%% et DEFAULT, PK (id, created_at), FK composite des articles avec cascade.
+%% Index : commandes par client/date et statut/date, articles par commande ;
+%% stock par entrepôt, réservations actives et par commande, paiements par commande.
+%% Cible ETL : rapport Olist. Cible applicative, Kafka, Spark, MinIO et
+%% observabilité : diagramme initial. Ces briques ne sont pas livrées dans le dépôt.
+flowchart TB
+    subgraph CURRENT["EXISTANT"]
+        direction TB
+        subgraph DATA["1 · Parcours des données Olist"]
+            direction LR
+            CSV["CSV Olist<br/>9 fichiers locaux"]
+            QA["Contrôles Python<br/>5 fichiers analysés"]
+            REPORT["Résultats en console<br/>Chargement à développer"]
+            CSV --> QA --> REPORT
+        end
+
+        subgraph STORAGE["2 · Bases déclarées dans Docker Compose"]
+            direction LR
+            PG[("PostgreSQL 16<br/>orders · inventory · payments · auth")]
+            MONGO[("MongoDB 8.0<br/>Catalogue à créer")]
+            PG ~~~ MONGO
+        end
+
+        DATA ~~~ STORAGE
+    end
+
+    subgraph TARGET["CIBLE · NON IMPLÉMENTÉE"]
+        direction TB
+        subgraph IMPORT["3 · Chargement Olist"]
+            direction LR
+            STAGING["Staging<br/>Conserver les identifiants source"]
+            TRANSFORM["Transformation<br/>Identifiants, statuts, dates, montants"]
+            LOAD["Chargement<br/>PostgreSQL et MongoDB"]
+            STAGING -.-> TRANSFORM -.-> LOAD
+        end
+
+        subgraph APP["4 · Application et exploitation envisagées"]
+            direction LR
+            UI["Interface et API"]
+            SERVICES["Services métier<br/>Commandes, stock, paiements, catalogue"]
+            EVENTS["Événements et analyse<br/>Kafka, Spark, MinIO"]
+            OBS["Supervision"]
+            UI -.-> SERVICES -.-> EVENTS
+            SERVICES -.-> OBS
+        end
+        IMPORT ~~~ APP
+    end
+
+    CURRENT ~~~ TARGET
+
+    classDef current fill:#eff6ff,stroke:#4272a8,color:#172d46
+    classDef target fill:#fff8e8,stroke:#ab7934,color:#473012
+    class CSV,QA,REPORT,PG,MONGO current
+    class STAGING,TRANSFORM,LOAD,UI,SERVICES,EVENTS,OBS target
+    style CURRENT fill:#f7fbff,stroke:#82a5c9
+    style TARGET fill:#fffcf5,stroke:#c5a268
+    style DATA fill:#ffffff,stroke:#c7d8e9
+    style STORAGE fill:#ffffff,stroke:#c7d8e9
+    style IMPORT fill:#ffffff,stroke:#e3d1b3
+    style APP fill:#ffffff,stroke:#e3d1b3

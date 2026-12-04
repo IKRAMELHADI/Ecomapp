@@ -1,7 +1,7 @@
 import csv
 from pathlib import Path
 
-DATA_DIR = Path("data/raw/olist")
+DATA_DIR = Path(__file__).resolve().parents[2] / "data/raw/olist"
 
 CHECKS = [
     ("olist_customers_dataset.csv", ["customer_id"]),
@@ -11,31 +11,35 @@ CHECKS = [
     ("olist_order_payments_dataset.csv", ["order_id", "payment_sequential"]),
 ]
 
-for filename, columns in CHECKS:
+def main():
+    for filename, columns in CHECKS:
 
-    seen = set()
-    duplicates = 0
-    total = 0
+        seen = set()
+        duplicates = 0
+        total = 0
 
-    with (DATA_DIR / filename).open(
-        encoding="utf-8-sig",
-        newline=""
-    ) as file:
+        with (DATA_DIR / filename).open(
+            encoding="utf-8-sig",
+            newline=""
+        ) as file:
 
-        reader = csv.DictReader(file)
+            reader = csv.DictReader(file)
 
-        for row in reader:
-            total += 1
+            for row in reader:
+                total += 1
 
-            key = tuple(row[column] for column in columns)
+                key = tuple(row[column] for column in columns)
 
-            if key in seen:
-                duplicates += 1
-            else:
-                seen.add(key)
+                if key in seen:
+                    duplicates += 1
+                else:
+                    seen.add(key)
 
-    print(f"\nFichier : {filename}")
-    print(f"Clé vérifiée : {', '.join(columns)}")
-    print(f"Nombre de lignes : {total}")
-    print(f"Clés distinctes : {len(seen)}")
-    print(f"Lignes avec clé dupliquée : {duplicates}")
+        print(f"\nFichier : {filename}")
+        print(f"Clé vérifiée : {', '.join(columns)}")
+        print(f"Nombre de lignes : {total}")
+        print(f"Clés distinctes : {len(seen)}")
+        print(f"Lignes avec clé dupliquée : {duplicates}")
+
+if __name__ == "__main__":
+    main()

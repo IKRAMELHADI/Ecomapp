@@ -1,7 +1,7 @@
 import csv
 from pathlib import Path
 
-DATA_DIR = Path("data/raw/olist")
+DATA_DIR = Path(__file__).resolve().parents[2] / "data/raw/olist"
 
 
 def load_ids(filename, column):
@@ -39,43 +39,48 @@ def check_relationship(
     print(f"Références inexistantes : {invalid}")
 
 
-customers = load_ids(
-    "olist_customers_dataset.csv",
-    "customer_id"
-)
 
-orders = load_ids(
-    "olist_orders_dataset.csv",
-    "order_id"
-)
+def main():
+    customers = load_ids(
+        "olist_customers_dataset.csv",
+        "customer_id"
+    )
 
-products = load_ids(
-    "olist_products_dataset.csv",
-    "product_id"
-)
+    orders = load_ids(
+        "olist_orders_dataset.csv",
+        "order_id"
+    )
 
-print("=== VALIDATION DES RELATIONS OLIST ===")
+    products = load_ids(
+        "olist_products_dataset.csv",
+        "product_id"
+    )
 
-check_relationship(
-    "olist_orders_dataset.csv",
-    "customer_id",
-    customers
-)
+    print("=== VALIDATION DES RELATIONS OLIST ===")
 
-check_relationship(
-    "olist_order_items_dataset.csv",
-    "order_id",
-    orders
-)
+    check_relationship(
+        "olist_orders_dataset.csv",
+        "customer_id",
+        customers
+    )
 
-check_relationship(
-    "olist_order_items_dataset.csv",
-    "product_id",
-    products
-)
+    check_relationship(
+        "olist_order_items_dataset.csv",
+        "order_id",
+        orders
+    )
 
-check_relationship(
-    "olist_order_payments_dataset.csv",
-    "order_id",
-    orders
-)
+    check_relationship(
+        "olist_order_items_dataset.csv",
+        "product_id",
+        products
+    )
+
+    check_relationship(
+        "olist_order_payments_dataset.csv",
+        "order_id",
+        orders
+    )
+
+if __name__ == "__main__":
+    main()
