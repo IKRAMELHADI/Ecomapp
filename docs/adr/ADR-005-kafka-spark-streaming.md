@@ -79,12 +79,15 @@ Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé
 | Fraîcheur du KPI servi | < 60 s | p95 10,1 s depuis l'heure d'événement | `data/validation/streaming` |
 | Panne du job des KPI → alerte | < 10 s | 8,9 s | `data/validation/metriques` |
 | Lag en régime normal | < 1 000 | 234 messages au maximum | `data/validation/streaming` |
+| Lag en pointe, 150 commandes/s | < 1 000 | 860 à 1 024 au maximum, au-dessus de 1 000 pendant 0 à 1 % du temps | `data/validation/lag` |
 | Reprise après arrêt brutal | < 30 s | 23,8 s, 0 perte, 0 doublon sur 3 000 commandes ; mais **40,7 s** après 60 s de panne à 50/s | `data/validation/T09`, `data/validation/metriques` |
 | Débit soutenu | 50 événements/s | 50,1/s, lag revenu à 0 | `data/validation/metriques` |
 | Rattrapage d'un retard (raw, staging et KPI ensemble) | ≥ 500 messages/s | 1 057 à 1 516 messages/s selon les runs | `data/validation/raw-staging` |
 | Pertes et doublons en raw et staging | 0 | 0 sur 111 705 messages, malgré l'arrêt des trois jobs | `data/validation/raw-staging` |
 
-L'optimisation principale a été mesurée avant et après : le KPI écrit par ajout au lieu d'un `MERGE` fait passer un lot de 4 à 5 s à environ 1 s, et le p95 depuis l'envoi de 11,8 s (lot toutes les 10 s) à 6,4 s (lot toutes les 2 s). Les leviers restants pour passer sous 5 s : éviter le double calcul du test « lot vide » (0,5 s par lot), un lot par seconde, et une machine moins chargée.
+L'optimisation principale a été mesurée avant et après : le KPI écrit par ajout au lieu d'un `MERGE` fait passer un lot de 4 à 5 s à environ 1 s, et le p95 depuis l'envoi de 11,8 s (lot toutes les 10 s) à 6,4 s (lot toutes les 2 s). Les leviers restants pour passer sous 5 s : un lot par seconde, une écriture Delta moins coûteuse, et une machine moins chargée. Éviter le double calcul du test « lot vide » ne gagne presque rien : Spark réutilise l'étape la plus coûteuse.
+
+Le lag a lui aussi été mesuré avant et après, à 150 commandes/s. Avec un lot toutes les 2 s au lieu de 10, le lag maximal passe d'environ 2 000 à moins de 1 000 messages, et le temps passé au-dessus de 1 000 de la moitié à presque rien. Le lag suit à peu près le débit multiplié par l'intervalle plus la durée d'un lot. En revanche, 12 partitions au lieu de 3 ne le réduisent pas : les lots s'allongent de 20 à 30 %. Un lot de quelques centaines de messages prend déjà 1,6 à 1,8 s, et un lot de 60 000 en prend 2,5 à 3,6 : le coût d'un lot est presque fixe, et la lecture de Kafka n'est pas le goulot. Plus de partitions servirait avec plusieurs consommateurs en parallèle ou un traitement plus lourd par message. Les topics gardent donc 3 partitions.
 
 ## Conséquences
 

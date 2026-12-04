@@ -63,6 +63,36 @@ Deux ADR dans `docs/adr/`, à relire en équipe :
 - **ADR-003, MinIO, Delta Lake et les quatre zones :** les options étudiées, le rôle de chaque zone et le moment où une donnée passe à la suivante, puis la gouvernance (catalogue, qualité, versions), les droits, l'exposition et la conservation. Il se termine par les mesures, les simplifications assumées et le compromis CAP/BASE.
 - **ADR-005, Kafka et Spark Structured Streaming :** l'adéquation du streaming à chaque rôle, et pourquoi pas de flux pour l'analyste et le gestionnaire du catalogue. Il compare les options, puis décrit les jobs, les fenêtres, le watermark et la sémantique de traitement de bout en bout. Viennent ensuite les mesures, dont les deux cibles manquées, et les compromis.
 
+### Lot 4, complément : l'effet d'un réglage sur le lag
+
+L'énoncé demande de montrer qu'une optimisation fait bouger le lag, avec l'exemple « plus de partitions → moins de lag ». Pour changer le nombre de partitions sans toucher à `orders.events`, le job des KPI et le producteur acceptent maintenant un autre topic (`ORDERS_TOPIC` et `--topic`). Chaque configuration lit son propre topic, créé pour le run puis supprimé.
+
+La preuve, `data/validation/lag/validate.py`, compare trois réglages du job :
+
+- 3 partitions et un lot toutes les 10 s, l'ancien réglage ;
+- 3 partitions et un lot toutes les 2 s, le réglage actuel ;
+- 12 partitions et un lot toutes les 2 s.
+
+Pour chacun : un échauffement, 12 000 commandes à 150/s avec 5 % de doublons, puis une rafale de 60 000 commandes d'un coup. Un petit sondeur mesure le lag toutes les 0,5 s avec les fonctions de `data-exporter`. À la fin, la table est relue avec le compte de l'API : chaque commande doit être comptée une fois. Deux runs, avec les mêmes conclusions :
+
+| Sous charge soutenue, run 1 / run 2 | 10 s, 3 partitions | 2 s, 3 partitions | 2 s, 12 partitions |
+|---|---|---|---|
+| Lag maximal | 1 974 / 2 056 | 1 024 / 860 | 844 / 976 |
+| Lag médian | 997 / 1 006 | 433 / 439 | 460 / 546 |
+| Temps au-dessus de 1 000 | 48 % / 54 % | 1 % / 0 % | 0 % / 0 % |
+| Retour à 0 après l'envoi | 9,0 s / 9,0 s | 2,5 s / 2,5 s | 3,5 s / 3,5 s |
+| Durée médiane d'un lot | 1,9 s / 1,8 s | 1,6 s / 1,8 s | 2,0 s / 2,4 s |
+
+Les 72 300 commandes sont comptées exactement dans les six tables. Ces tables de preuve ont leur entrée dans le catalogue, et `build-catalog` passe avec 31 entrées et 78 tables.
+
+Le levier qui marche, c'est l'intervalle entre deux lots. Le lag suit à peu près le débit multiplié par l'intervalle plus la durée d'un lot : 150 × (10 + 1,8), soit environ 1 800 messages au pire, contre 150 × (2 + 1,8), soit environ 570 en régime. Les pics vers 900 à 1 000 viennent des lots plus lents, quand Delta écrit le checkpoint de son journal toutes les 10 écritures.
+
+Plus de partitions ne réduit pas le lag, et l'augmente même un peu : le lag médian passe de 433 à 460, puis de 439 à 546, et les lots s'allongent de 20 à 30 %. Le détail des lots l'explique. Un lot de 300 messages prend déjà 1,6 à 1,8 s, un lot de 60 000 en prend 2,5 à 3,6 : presque tout le temps d'un lot est fixe (écriture Delta sur MinIO, état de la fenêtre et de la déduplication, planification). Les partitions accélèrent seulement la lecture de Kafka, qui n'est pas le goulot, et ajoutent des tâches. Le job regroupe d'ailleurs sur 3 partitions de shuffle, quel que soit le topic. Elles serviraient avec plusieurs consommateurs en parallèle, ou un traitement bien plus lourd par message. Je garde donc 3 partitions.
+
+En explorant, j'ai aussi mesuré le levier noté à l'étape D3 : garder le lot en cache pour que le test « lot vide » ne le calcule pas deux fois. Pour une rafale de 60 000, le lot passe de 3,3 à 3,2 s avec 3 partitions, et de 3,9 à 3,7 s avec 12. Spark réutilise déjà l'étape la plus coûteuse, donc je ne le garde pas.
+
+Une première version de l'exploration est restée bloquée. Elle attendait le lot 1 sur un topic vide, alors que Spark ne déclenche pas de lot sans données. Elle attend maintenant le lot 0.
+
 ## Jeudi 3 décembre
 
 ### Lot 4, étape D2 : les alertes, en commençant par le pic de commandes
