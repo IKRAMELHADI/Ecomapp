@@ -439,6 +439,36 @@
       "conservation": "Sans limite : pas de donnée personnelle directe ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
+      "chemin": "consumption/features/olist_products",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Feature store Olist : variables de chaque produit vendu, un instantané par mois (as_of) : catégorie, prix moyen, commandes sur 30, 90 et 365 jours et au total, première vente.",
+      "origine": "curated/olist/sales",
+      "responsable": "Idriss",
+      "frequence": "Batch à la demande, après curate-olist.",
+      "produit_par": "data/features_olist.py (service features-olist)",
+      "transformations": "Ventes seulement (is_sale), une ligne par commande et produit. Un instantané au 1er de chaque mois, 0 h UTC, ne voit que les ventes strictement antérieures : un produit n'y apparaît qu'après sa première vente. Prix moyen par article, arrondi au centavo ; popularité en commandes distinctes.",
+      "cle": ["as_of", "product_id"],
+      "donnees_personnelles": "Aucune (agrégat par produit).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Sans limite : historique Olist (une purge sur as_of effacerait tout, les dates datant de 2016 à 2018) ; versions précédentes gardées 7 jours pour le time travel."
+    },
+    {
+      "chemin": "consumption/features/olist_copurchase",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Feature store Olist : paires de produits achetés dans une même commande, avec leur nombre de commandes, un instantané par mois (as_of).",
+      "origine": "curated/olist/sales",
+      "responsable": "Idriss",
+      "frequence": "Batch à la demande, après curate-olist.",
+      "produit_par": "data/features_olist.py (service features-olist)",
+      "transformations": "Ventes seulement (is_sale), produits distincts d'une même commande ; chaque paire est rangée dans les deux sens. Même règle point-in-time que olist_products.",
+      "cle": ["as_of", "product_id", "other_product_id"],
+      "donnees_personnelles": "Aucune : paires de produits, sans identifiant de client ni de commande.",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Sans limite : historique Olist ; versions précédentes gardées 7 jours pour le time travel."
+    },
+    {
       "chemin": "consumption/olist_quality",
       "zone": "consumption",
       "format": "delta",

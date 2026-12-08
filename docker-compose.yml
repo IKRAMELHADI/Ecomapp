@@ -112,6 +112,7 @@ services:
       LAKE_EXPORTER_SECRET: ${LAKE_EXPORTER_SECRET}
       LAKE_MAINTENANCE_SECRET: ${LAKE_MAINTENANCE_SECRET}
       LAKE_ANALYST_SECRET: ${LAKE_ANALYST_SECRET}
+      LAKE_FEATURES_SECRET: ${LAKE_FEATURES_SECRET}
     volumes:
       - ./data/minio/policies:/policies:ro
     entrypoint: ["/bin/sh", "-c"]
@@ -135,6 +136,7 @@ services:
         account lake-exporter "$$LAKE_EXPORTER_SECRET"
         account lake-maintenance "$$LAKE_MAINTENANCE_SECRET"
         account analyst "$$LAKE_ANALYST_SECRET"
+        account lake-features "$$LAKE_FEATURES_SECRET"
     restart: "no"
 
   spark-orders:
@@ -307,6 +309,20 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: lake-curated
       MINIO_SECRET_KEY: ${LAKE_CURATED_SECRET}
+
+  # Feature store Olist, un instantané par mois, après curate-olist : docker compose run --rm features-olist
+  features-olist:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "features_olist.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-features
+      MINIO_SECRET_KEY: ${LAKE_FEATURES_SECRET}
 
   # API Dashboard en lecture seule : http://localhost:8010/v1/dashboard/summary
   dashboard-api:
