@@ -85,6 +85,44 @@ La preuve, `data/validation/reco/validate.py`, recalcule tout depuis les CSV, en
 
 Les 13 tests du job détectent les 17 mutations essayées. Parmi elles : un produit qui se recommande lui-même, des étapes mélangées, des égalités mal départagées, des produits inactifs proposés, une période de test qui inclut sa date de fin, des commandes non vendues dans les cas, une catégorie inconnue comptée comme une réussite, une réussite comptée à n'importe quel rang, un intervalle à 90 %, la décision prise sur le taux brut ou sur une seule coupure. La suite complète passe à 131 tests, et le catalogue à 35 entrées pour 82 tables.
 
+Commits : `8f7c927`, `f89bd28` et `3df2ab1`, poussés.
+
+### Lot 5, étape E3 : le contrat de `GET /v1/recommendations`
+
+Le contrat est écrit avant le code, dans `data/api/openapi.yaml`, à côté de `/summary` et `/alerts`.
+
+- `product_id` est l'entier du catalogue, comme chez Ameni. Il est facultatif : sans lui, c'est la liste d'un visiteur sans produit consulté.
+- `limit` va de 1 à 10, avec 4 par défaut, la taille d'une catégorie AquaSave.
+- Un produit sans liste calculée, neuf ou inconnu, reçoit 200 avec les produits populaires et `fallback` à vrai, plutôt qu'un 404 : une fiche toute neuve affiche quand même des produits.
+- Seuls des produits actifs du catalogue sont renvoyés, donc au plus `limit` produits.
+- Chaque produit porte son rang, sa raison (`co_achat`, `categorie`, `populaire`), sa catégorie, son prix moyen et ses commandes sur la fenêtre, lus dans le feature store. La raison rend chaque recommandation explicable et testable.
+- La réponse dit aussi quel modèle est servi, la fenêtre, l'instantané `as_of`, et la table lue avec sa version et son âge.
+- Les rôles sont ceux de `/summary` : admin, catalog_manager, analyst et logistics. `service_account` reçoit 403, puisqu'aucun service n'en a besoin.
+
+Les modèles Pydantic sont dans `data/api/app/schemas/recommendations.py`, et `test_contract.py` vérifie qu'ils ont les mêmes champs que le contrat. Le test qui exige que chaque route du contrat soit servie échoue, comme prévu, tant que la route n'existe pas : c'est l'étape E4. Je n'ai pas pu passer un validateur OpenAPI : depuis les conteneurs, PyPI échoue sur un certificat SSL.
+
+### Lot 5, étape E4 : la route dans l'API Dashboard
+
+La route lit trois tables de consumption, la seule zone que le compte `lake-api` peut lire :
+
+- les listes de recommandations ;
+- les variables du feature store, au même instantané ;
+- le statut des produits du catalogue.
+
+Ce seront les tables AquaSave de l'étape E6 (`consumption/reco/aquasave_recommendations`, `consumption/features/aquasave_products` et `consumption/reco/aquasave_catalog`), et leurs chemins se changent par variable d'environnement. Tant qu'elles n'existent pas, la route répond 503, comme le taux de rupture aujourd'hui. Je l'ai vérifié sur la vraie pile : 503 avec un rôle autorisé, 403 pour `service_account`, 401 sans jeton, et `/summary` répond toujours.
+
+Le fonctionnement :
+
+- la route prend le dernier instantané de la table des listes, puis la liste du produit consulté ;
+- si ce produit n'a pas de liste, elle prend la liste sans produit consulté, avec `fallback` à vrai ;
+- elle écarte les produits qui ne sont pas actifs dans le catalogue au moment de servir, garde les `limit` premiers et les renumérote ;
+- un produit absent du catalogue n'est pas servi : en cas de doute, on refuse ;
+- la catégorie, le prix moyen et les commandes sur la fenêtre viennent du feature store, au même instantané que la liste.
+
+Les 20 nouveaux tests tournent sur des tables Delta locales. Ils couvrent la liste d'un produit sans ses produits inactifs, les variables du bon instantané, le repli pour un produit absent ou inconnu, `limit`, la source, les rôles (401, 403, 200), les paramètres hors bornes (422), et le 503 pour chacune des trois tables manquantes ou une table vide. Un nouveau test de contrat compare les bornes et les valeurs par défaut des paramètres du contrat avec celles que FastAPI sert, pour les trois routes. Les 10 mutations essayées sont détectées : produits inactifs servis, ancien instantané lu, autre instantané des variables, mauvaise fenêtre, pas de repli, rang du calcul au lieu de la position servie, `limit` jusqu'à 20, 10 produits par défaut, `service_account` accepté, statut non vérifié.
+
+Deux corrections en route. Une mutation a d'abord survécu, parce que le jeu de test écrivait l'ancien instantané en premier : le bon passait par chance. Il est maintenant écrit en dernier. J'avais aussi converti la liste d'identifiants au type de chaque colonne, en pensant qu'Arrow ne le faisait pas. Un essai montre qu'il le fait, même pour une liste vide ou un autre type entier : j'ai retiré cette conversion. Les tests gardent des identifiants `int64` d'un côté et `int32` de l'autre, comme Spark peut les écrire. L'API passe à 54 tests.
+
 ## Vendredi 4 décembre
 
 ### Lot 4, étape D6a : un compte MinIO par étape du pipeline
