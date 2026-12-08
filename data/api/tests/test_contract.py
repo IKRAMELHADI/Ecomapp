@@ -4,13 +4,14 @@ import yaml
 
 from app.main import app
 from app.schemas.dashboard import Alert, AlertList, HourPoint, Sources, StockSource, Summary, TableSource
+from app.schemas.recommendations import Recommendation, RecommendationList
 
 CONTRACT = yaml.safe_load((Path(__file__).parents[1] / "openapi.yaml").read_text(encoding="utf-8"))
 
 
 def test_contract_and_models_have_the_same_fields():
     schemas = CONTRACT["components"]["schemas"]
-    for model in (Summary, HourPoint, Sources, TableSource, StockSource, Alert, AlertList):
+    for model in (Summary, HourPoint, Sources, TableSource, StockSource, Alert, AlertList, Recommendation, RecommendationList):
         assert set(schemas[model.__name__]["properties"]) == set(model.model_fields), model.__name__
         assert set(schemas[model.__name__]["required"]) == set(model.model_fields), model.__name__
 

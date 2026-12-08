@@ -3,7 +3,7 @@ info:
   title: API Dashboard
   version: 1.0.0
   description: >
-    Lecture seule des KPI calculés par la plateforme data (Kafka, Spark, lake Delta).
+    Lecture seule des KPI et des recommandations calculés par la plateforme data (Kafka, Spark, lake Delta).
     Proposition de contrat à valider en équipe avant de rejoindre contracts/.
     Hypothèse à confirmer : les montants du flux temps réel sont en centimes d'euro.
 servers:
@@ -95,6 +95,61 @@ paths:
           description: Paramètre mal formé ou limit hors de 1 à 500.
         "503":
           description: Table des alertes indisponible dans le lake.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/recommendations:
+    get:
+      summary: Produits recommandés sur la fiche d'un produit du catalogue
+      description: >
+        Listes calculées en batch par la plateforme data (feature store et modèle évalué face à la popularité),
+        lues dans le lake. Sans product_id, ou pour un produit sans liste calculée (produit neuf ou inconnu),
+        la réponse donne les produits populaires (fallback vrai) plutôt qu'un 404 : une fiche toute neuve affiche
+        quand même des produits. Seuls des produits actifs du catalogue sont renvoyés, donc au plus limit produits.
+      operationId: getRecommendations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: product_id
+          in: query
+          required: false
+          description: Produit consulté, identifiant du catalogue. Absent pour un visiteur sans produit consulté.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 4
+      responses:
+        "200":
+          description: Produits recommandés et état de la source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationList"
+        "401":
+          description: Jeton absent, invalide ou expiré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics (proposition, hors matrice de l'énoncé ; service_account refusé, aucun service n'en a besoin)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: product_id ou limit mal formé ou hors bornes.
+        "503":
+          description: Recommandations indisponibles dans le lake.
           content:
             application/json:
               schema:
@@ -222,6 +277,61 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Alert"
+        source:
+          $ref: "#/components/schemas/TableSource"
+    Recommendation:
+      type: object
+      required: [rank, product_id, reason, category, avg_price_cents, currency, orders_in_window]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          description: Position dans la liste renvoyée, de 1 à limit.
+        product_id:
+          type: integer
+        reason:
+          type: string
+          enum: [co_achat, categorie, populaire]
+          description: >
+            co_achat : souvent acheté avec le produit consulté ; categorie : parmi les plus commandés de sa catégorie ;
+            populaire : parmi les plus commandés.
+        category:
+          type: string
+          example: robinetterie
+        avg_price_cents:
+          type: integer
+          description: Prix moyen de vente par article, lu dans le feature store.
+        currency:
+          type: string
+          example: EUR
+        orders_in_window:
+          type: integer
+          description: Commandes distinctes du produit sur la fenêtre de popularité (window_days), lues dans le feature store.
+    RecommendationList:
+      type: object
+      required: [product_id, fallback, model, window_days, as_of, recommendations, source]
+      properties:
+        product_id:
+          type: [integer, "null"]
+          description: Produit consulté, tel que demandé.
+        fallback:
+          type: boolean
+          description: Vrai quand aucune liste n'est calculée pour ce produit, ou sans produit consulté ; ce sont alors les produits populaires.
+        model:
+          type: string
+          enum: [cascade, categorie, popularite]
+          description: Modèle retenu par l'évaluation face à la popularité.
+        window_days:
+          type: integer
+          description: Fenêtre de popularité, en jours.
+        as_of:
+          type: string
+          format: date
+          description: Instantané du feature store utilisé ; il ne compte que les ventes strictement antérieures à cette date, à 0 h UTC.
+        recommendations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recommendation"
         source:
           $ref: "#/components/schemas/TableSource"
     Error:
