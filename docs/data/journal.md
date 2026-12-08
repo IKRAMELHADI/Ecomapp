@@ -81,7 +81,7 @@ Le job écrit deux tables dans `consumption/reco` :
 
 Il garde aussi la version du feature store qu'il a lue. Le tout prend 42 s.
 
-La preuve, `data/validation/reco/validate.py`, recalcule tout depuis les CSV, en Python pur, avec sa propre copie des règles. Elle vérifie que la fenêtre choisie, les 12 lignes d'évaluation, le modèle servi et les 329 520 recommandations sont identiques. Sa contre-épreuve reprend les fonctions du job avec l'instantané du mois qui suit chaque coupure : le modèle voit alors le premier mois de la période de test. La cascade passe de 10,2 % à 37,3 % en mars, et de 7,4 % à 38,2 % en juin. C'est exactement l'erreur que la règle point-in-time de E1 empêche : avec un mois de fuite, on présenterait un modèle presque quatre fois meilleur qu'il n'est.
+La preuve, `data/validation/reco/validate.py`, recalcule tout depuis les CSV, en Python pur, avec sa propre copie des règles. Elle vérifie que la fenêtre choisie, les 12 lignes d'évaluation, le modèle servi et les 329 520 recommandations sont identiques. Sa contre-épreuve reprend les fonctions du job avec l'instantané du mois qui suit chaque coupure : le modèle voit alors le premier mois de la période de test. La cascade passe de 10,2 % à 37,3 % en mars, et de 7,4 % à 38,2 % en juin. C'est exactement l'erreur que la règle point-in-time de E1 empêche : avec un mois de fuite, on présenterait un modèle quatre à cinq fois meilleur qu'il n'est.
 
 Les 13 tests du job détectent les 17 mutations essayées. Parmi elles : un produit qui se recommande lui-même, des étapes mélangées, des égalités mal départagées, des produits inactifs proposés, une période de test qui inclut sa date de fin, des commandes non vendues dans les cas, une catégorie inconnue comptée comme une réussite, une réussite comptée à n'importe quel rang, un intervalle à 90 %, la décision prise sur le taux brut ou sur une seule coupure. La suite complète passe à 131 tests, et le catalogue à 35 entrées pour 82 tables.
 
@@ -122,6 +122,20 @@ Le fonctionnement :
 Les 20 nouveaux tests tournent sur des tables Delta locales. Ils couvrent la liste d'un produit sans ses produits inactifs, les variables du bon instantané, le repli pour un produit absent ou inconnu, `limit`, la source, les rôles (401, 403, 200), les paramètres hors bornes (422), et le 503 pour chacune des trois tables manquantes ou une table vide. Un nouveau test de contrat compare les bornes et les valeurs par défaut des paramètres du contrat avec celles que FastAPI sert, pour les trois routes. Les 10 mutations essayées sont détectées : produits inactifs servis, ancien instantané lu, autre instantané des variables, mauvaise fenêtre, pas de repli, rang du calcul au lieu de la position servie, `limit` jusqu'à 20, 10 produits par défaut, `service_account` accepté, statut non vérifié.
 
 Deux corrections en route. Une mutation a d'abord survécu, parce que le jeu de test écrivait l'ancien instantané en premier : le bon passait par chance. Il est maintenant écrit en dernier. J'avais aussi converti la liste d'identifiants au type de chaque colonne, en pensant qu'Arrow ne le faisait pas. Un essai montre qu'il le fait, même pour une liste vide ou un autre type entier : j'ai retiré cette conversion. Les tests gardent des identifiants `int64` d'un côté et `int32` de l'autre, comme Spark peut les écrire. L'API passe à 54 tests.
+
+Commits : `6be9e96` (le contrat), `cfb724c` (la route) et `7cdf074`, poussés. Le contrat est commité avant la route, et ce premier commit garde un test rouge jusqu'au second.
+
+### Lot 5, étape E5 : l'ADR-006
+
+`docs/adr/ADR-006-feature-store-recommandation.md` reprend le lot sur le modèle de l'ADR-005 :
+
+- le contexte : AquaSave sans historique, Olist comme seul historique réel, et pourquoi aucun produit n'est mis en correspondance ;
+- les options : Feast, des tables Delta par instantané ou un calcul à la demande pour le feature store ; popularité, catégorie, cascade, ALS ou embeddings pour le modèle ; le batch ; l'emplacement de la route ;
+- la décision et le protocole d'évaluation fixé d'avance ;
+- les mesures des preuves E1, E2 et E4 ;
+- ce que l'on accepte, le compromis BASE entre le catalogue et les listes, et les évolutions possibles.
+
+En relisant les chiffres, j'ai corrigé une formule : avec un mois de fuite, le modèle paraîtrait quatre à cinq fois meilleur qu'il n'est (37,3 % contre 10,2 %, et 38,2 % contre 7,4 %), et non « presque quatre fois ».
 
 ## Vendredi 4 décembre
 
