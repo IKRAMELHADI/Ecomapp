@@ -324,6 +324,20 @@ services:
       MINIO_ACCESS_KEY: lake-features
       MINIO_SECRET_KEY: ${LAKE_FEATURES_SECRET}
 
+  # Modèle de recommandation Olist et son évaluation, après features-olist : docker compose run --rm reco-olist
+  reco-olist:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "reco_olist.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-features
+      MINIO_SECRET_KEY: ${LAKE_FEATURES_SECRET}
+
   # API Dashboard en lecture seule : http://localhost:8010/v1/dashboard/summary
   dashboard-api:
     build: ./data/api

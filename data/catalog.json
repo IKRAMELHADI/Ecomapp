@@ -469,6 +469,36 @@
       "conservation": "Sans limite : historique Olist ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
+      "chemin": "consumption/reco/olist_evaluation",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Évaluation des modèles de recommandation sur une fiche produit Olist, face à la popularité : taux de réussite à 4 et 10 produits, intervalle de confiance, catégorie, couverture, décision.",
+      "origine": "consumption/features (instantanés aux coupures), curated/olist/sales (commandes de test) et curated/olist/products (catégories)",
+      "responsable": "Idriss",
+      "frequence": "Batch à la demande, après features-olist.",
+      "produit_par": "data/reco_olist.py (service reco-olist)",
+      "transformations": "Coupures au 1er mars et au 1er juin 2018, trois mois de test chacune. Un cas = un produit d'une commande d'au moins deux produits, les autres produits étant la cible. Le modèle ne lit que l'instantané de la coupure. Intervalle de Wilson à 95 % ; un modèle est retenu s'il bat la popularité aux deux coupures sans recouvrement des intervalles.",
+      "cle": ["cutoff", "model", "k"],
+      "donnees_personnelles": "Aucune (compteurs).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Réécrite à chaque lancement ; versions précédentes gardées 7 jours pour le time travel."
+    },
+    {
+      "chemin": "consumption/reco/olist_recommendations",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Les 10 produits recommandés sur la fiche de chaque produit du catalogue Olist, avec leur raison (co_achat, categorie, populaire), au dernier instantané. product_id vide : la liste servie sans produit consulté.",
+      "origine": "consumption/features (dernier instantané), curated/olist/products (catégories), modèle retenu par consumption/reco/olist_evaluation",
+      "responsable": "Idriss",
+      "frequence": "Batch à la demande, après features-olist.",
+      "produit_par": "data/reco_olist.py (service reco-olist)",
+      "transformations": "Co-achats les plus fréquents, puis produits populaires de la même catégorie, puis produits populaires, sans le produit lui-même ni doublon. Popularité sur la fenêtre choisie à la première coupure ; seuls les produits vendus dans cette fenêtre sont proposés par catégorie ou popularité.",
+      "cle": ["as_of", "product_id", "rank"],
+      "donnees_personnelles": "Aucune : identifiants de produits.",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Réécrite à chaque lancement ; versions précédentes gardées 7 jours pour le time travel."
+    },
+    {
       "chemin": "consumption/olist_quality",
       "zone": "consumption",
       "format": "delta",
