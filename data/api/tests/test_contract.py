@@ -23,3 +23,22 @@ def test_contract_routes_exist_and_are_secured():
         for operation in methods.values():
             assert operation["security"] == [{"bearerAuth": []}]
             assert {"200", "401", "403"} <= set(operation["responses"])
+
+
+def bounds(param):
+    schema = param["schema"]
+    found = {"required": param.get("required", False)}
+    for part in schema.get("anyOf", [schema]):
+        found.update({k: part[k] for k in ("minimum", "maximum") if k in part})
+    if schema.get("default") is not None:
+        found["default"] = schema["default"]
+    return found
+
+
+def test_contract_parameters_match_the_served_ones():
+    served = app.openapi()["paths"]
+    for path, methods in CONTRACT["paths"].items():
+        for verb, operation in methods.items():
+            params = {p["name"]: p for p in served[path][verb].get("parameters", [])}
+            for param in operation.get("parameters", []):
+                assert bounds(param) == bounds(params[param["name"]]), (path, param["name"])

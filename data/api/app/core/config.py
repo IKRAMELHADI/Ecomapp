@@ -2,6 +2,10 @@ import os
 
 ORDERS_TABLE = os.environ.get("ORDERS_PER_MINUTE_TABLE", "s3://consumption/orders_per_minute")
 ALERTS_TABLE = os.environ.get("ALERTS_TABLE", "s3://consumption/alerts")
+# Tables AquaSave du lot 5, écrites par le job de recommandation (étape E6) : la route répond 503 tant qu'elles manquent.
+RECO_TABLE = os.environ.get("RECO_TABLE", "s3://consumption/reco/aquasave_recommendations")
+FEATURES_TABLE = os.environ.get("FEATURES_TABLE", "s3://consumption/features/aquasave_products")
+CATALOG_TABLE = os.environ.get("CATALOG_TABLE", "s3://consumption/reco/aquasave_catalog")
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 # Les événements de commande n'ont pas de champ devise : hypothèse à confirmer en équipe.
 CURRENCY = "EUR"

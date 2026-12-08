@@ -53,3 +53,28 @@ def recent_alerts(uri, since, limit):
         data = dt.to_pyarrow_dataset()
         rows = data.to_table(filter=_since(data, "window_start", since)).sort_by([("window_start", "descending")])
         return rows.slice(0, limit).to_pylist(), _last_update(data), dt.version()
+
+
+def recommendations(reco_uri, features_uri, catalog_uri, product_id):
+    with _lock:
+        reco = _table(reco_uri)
+        data = reco.to_pyarrow_dataset()
+        as_of = pc.max(data.to_table(columns=["as_of"])["as_of"])
+        latest = pc.field("as_of") == as_of
+        rows = data.to_table(filter=latest & (pc.field("product_id") == product_id)) if product_id else None
+        fallback = rows is None or rows.num_rows == 0
+        if fallback:
+            rows = data.to_table(filter=latest & pc.field("product_id").is_null())
+        ids = pc.field("product_id").isin(rows["recommended_id"].to_pylist())
+        found = _table(features_uri).to_pyarrow_dataset().to_table(filter=latest & ids)
+        active = _table(catalog_uri).to_pyarrow_dataset().to_table(
+            columns=["product_id"], filter=(pc.field("status") == "active") & ids)
+        return {
+            "as_of": as_of.as_py(),
+            "fallback": fallback,
+            "rows": rows.sort_by("rank").to_pylist(),
+            "features": found.to_pylist(),
+            "active": set(active["product_id"].to_pylist()),
+            "last": pc.max(data.to_table(columns=["computed_at"])["computed_at"]).as_py(),
+            "version": reco.version(),
+        }
