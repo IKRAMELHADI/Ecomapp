@@ -45,6 +45,46 @@ Aux deux coupures de l'évaluation, 3 009 produits sur 20 967 et 3 967 sur 26 70
 
 Les 8 tests du job détectent les 8 mutations essayées : instantané qui inclut sa date, fenêtre sans son premier jour, ventes non filtrées, articles comptés au lieu des commandes, prix tronqué, paire d'un produit avec lui-même, instantanés décalés d'un mois, fenêtre de 31 jours. La preuve des droits est rejouée avec les 9 comptes : 396 tentatives, toutes conformes. Une politique élargie à tout consumption pour `lake-features` fait trouver 5 écarts. Le catalogue passe à 33 entrées pour 80 tables, toutes décrites.
 
+Commits : `b740b50`, `d7e084d` et `b69567a`, poussés.
+
+### Lot 5, étape E2 : le modèle et son évaluation face à la popularité
+
+Le job `data/reco_olist.py` (service `reco-olist`, compte `lake-features`) teste trois façons de remplir la fiche d'un produit :
+
+- la popularité, la référence : les produits les plus commandés ;
+- la catégorie puis la popularité : les produits populaires de la même catégorie d'abord ;
+- la cascade : les produits le plus souvent achetés avec celui-ci, puis la catégorie, puis la popularité.
+
+Le modèle ne lit que l'instantané du feature store à la date de la coupure. La catégorie du produit consulté vient du catalogue : on la connaît même pour un produit qui n'a jamais été vendu. Un produit ne se recommande jamais lui-même, et un produit déjà proposé n'apparaît pas deux fois. Seuls les produits vendus dans la fenêtre de popularité sont proposés par catégorie ou par popularité. « unknown » n'est pas une catégorie : ces produits passent directement à la popularité.
+
+L'évaluation suit le protocole fixé avant le code (décision 83). Un cas, c'est un produit consulté dans une commande d'au moins deux produits, dans les trois mois qui suivent la coupure. Le cas est réussi si l'un des 4 produits proposés fait partie de la même commande. On obtient 1 478 cas à la coupure de mars et 1 360 à celle de juin.
+
+| Réussite à 4 produits | 1er mars 2018 | 1er juin 2018 |
+|---|---|---|
+| Popularité | 1,8 % (1,3 à 2,6) | 0,5 % (0,2 à 1,1) |
+| Catégorie puis popularité | 5,3 % (4,2 à 6,5) | 1,8 % (1,2 à 2,6) |
+| Cascade | 10,2 % (8,8 à 11,9) | 7,4 % (6,1 à 8,9) |
+
+Entre parenthèses, l'intervalle de confiance à 95 % (Wilson). Les deux candidats battent la popularité aux deux coupures, sans recouvrement des intervalles. La cascade est donc retenue et servie. Que la catégorie seule batte aussi la popularité compte pour AquaSave : avec une commande à un seul produit, il n'y aura pas de co-achat.
+
+Ce qu'il faut savoir pour lire ces chiffres :
+
+- 668 cas sur 1 478 et 570 sur 1 360 sont inatteignables : les autres produits de la commande n'avaient jamais été vendus avant la coupure. Sur les cas atteignables, la cascade réussit 151 fois sur 810 en mars, soit 18,6 % ;
+- à 4 produits, 75 à 76 % des cas de la cascade proposent au moins un produit de la catégorie d'un produit de la commande, contre 36 à 43 % pour la popularité ;
+- à 10 produits, la cascade monte à 12,7 % et 9,7 % ;
+- la fenêtre de popularité retenue est de 365 jours. La règle la choisit sur la seule première coupure : 27 réussites, contre 18 pour 30 jours et 15 pour 90 jours. L'écart est faible, mais je suis la règle fixée d'avance, sans la changer après avoir vu les résultats. L'exploration avait suggéré 90 jours, mais sur une autre mesure, sans produit consulté.
+
+Le job écrit deux tables dans `consumption/reco` :
+
+- `olist_evaluation`, 12 lignes : 3 modèles, 2 coupures, 4 et 10 produits. On y trouve le taux de réussite, l'intervalle, la catégorie, la couverture, les cas inatteignables et la décision ;
+- `olist_recommendations` : les 10 produits recommandés pour chacun des 32 951 produits du catalogue au dernier instantané, avec leur raison (`co_achat`, `categorie`, `populaire`), plus la liste servie sans produit consulté, soit 329 520 lignes.
+
+Il garde aussi la version du feature store qu'il a lue. Le tout prend 42 s.
+
+La preuve, `data/validation/reco/validate.py`, recalcule tout depuis les CSV, en Python pur, avec sa propre copie des règles. Elle vérifie que la fenêtre choisie, les 12 lignes d'évaluation, le modèle servi et les 329 520 recommandations sont identiques. Sa contre-épreuve reprend les fonctions du job avec l'instantané du mois qui suit chaque coupure : le modèle voit alors le premier mois de la période de test. La cascade passe de 10,2 % à 37,3 % en mars, et de 7,4 % à 38,2 % en juin. C'est exactement l'erreur que la règle point-in-time de E1 empêche : avec un mois de fuite, on présenterait un modèle presque quatre fois meilleur qu'il n'est.
+
+Les 13 tests du job détectent les 17 mutations essayées. Parmi elles : un produit qui se recommande lui-même, des étapes mélangées, des égalités mal départagées, des produits inactifs proposés, une période de test qui inclut sa date de fin, des commandes non vendues dans les cas, une catégorie inconnue comptée comme une réussite, une réussite comptée à n'importe quel rang, un intervalle à 90 %, la décision prise sur le taux brut ou sur une seule coupure. La suite complète passe à 131 tests, et le catalogue à 35 entrées pour 82 tables.
+
 ## Vendredi 4 décembre
 
 ### Lot 4, étape D6a : un compte MinIO par étape du pipeline
