@@ -2,6 +2,49 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Mardi 8 décembre
+
+### Lot 5 : le point de départ
+
+Le lot 5 porte sur le feature store et un modèle de recommandation simple. Ce n'est pas une exigence de l'énoncé, mais une initiative de l'équipe, prévue après le premier parcours de commande complet, qui n'existe pas encore. Je garde donc un périmètre limité.
+
+Avant d'écrire du code, j'ai mesuré ce qu'Olist permet. J'ai pris deux coupures, au 1er mars et au 1er juin 2018, avec trois mois de test après chacune :
+
+- seuls 431 clients de test sur 18 577 avaient déjà acheté avant la coupure. Pour presque tout le monde, la seule réponse possible est la liste des produits populaires ;
+- 42 à 45 % des cas ne contiennent que des produits jamais vendus avant la coupure. Aucun modèle fondé sur les ventes passées ne peut les trouver ;
+- sur une fiche produit, avec 4 recommandations, la cascade co-achat, puis catégorie, puis popularité retrouve un autre produit de la commande dans 9,9 % et 7,9 % des cas, contre 1,0 % et 0,2 % pour les produits les plus populaires. Sans co-achat (catégorie, puis popularité), on obtient 4,9 % et 1,8 %.
+
+Le plan validé : la méthode se prouve sur Olist, le seul historique réel, puis le service portera sur le catalogue AquaSave. Je ne mets pas un produit Olist en correspondance avec un produit AquaSave : ce serait une donnée inventée.
+
+Le point sur l'équipe aujourd'hui. Ameni a ajouté Payments et Orders, avec la Saga, en euros et un produit par commande ; aucun service ne publie encore d'événements dans Kafka. Elle a aussi chargé dans MongoDB un catalogue de démonstration : 24 produits (1001 à 1024), 6 catégories de 4. Ikram n'a pas encore poussé le catalogue GraphQL, la gateway ni l'interface.
+
+### Lot 5, étape E1 : le compte `lake-features` et le feature store Olist
+
+Un neuvième compte MinIO, `lake-features`, lit curated et écrit `consumption/features/*`, ainsi que `consumption/reco/*` pour l'étape suivante. Le secret est dans `.env`, et `.env.example` donne son nom.
+
+Le job `data/features_olist.py` (service `features-olist`) écrit deux tables :
+
+- `consumption/features/olist_products` : une ligne par produit et par instantané, le 1er de chaque mois, soit 25 instantanés d'octobre 2016 à octobre 2018. On y trouve la catégorie, le prix moyen par article arrondi au centavo, le nombre de commandes sur 30, 90 et 365 jours et au total, et la date de première vente ;
+- `consumption/features/olist_copurchase` : les paires de produits achetés dans une même commande, rangées dans les deux sens, avec leur nombre de commandes.
+
+Le point clé est de ne jamais voir le futur. Un instantané ne compte que les ventes strictement antérieures à sa date, à 0 h UTC, et un produit n'y apparaît qu'après sa première vente : l'existence même d'un produit est une information datée. La popularité est comptée en commandes distinctes : un client qui prend deux exemplaires compte une fois. J'ai laissé de côté la note des avis : AquaSave n'en a pas, le modèle ne s'en sert pas, et les avis ne sont pas en zone curated.
+
+Le job vérifie six points :
+
+- le dernier instantané contient tous les produits vendus et toutes les lignes (commande, produit) ;
+- aucun produit n'apparaît avant sa première vente ;
+- les fenêtres sont cohérentes : 30 j ≤ 90 j ≤ 365 j ≤ total ;
+- aucun total ne baisse d'un instantané au suivant ;
+- toute paire porte sur un produit présent dans l'instantané.
+
+Il tourne en 24 s. Le dernier instantané compte 32 729 produits et 8 108 paires.
+
+La preuve, `data/validation/features/validate.py`, recalcule les deux tables depuis les CSV, en Python pur, avec sa propre copie des règles : ventes, conversion en UTC, centavos, instantanés. Résultat : 339 143 lignes de variables et 76 502 paires, identiques au lake, sans ligne absente, en trop ou différente. La contre-épreuve tourne à chaque run : elle reprend les fonctions du job, mais avec des instantanés calculés le 2 du mois et datés du 1er, donc qui voient un jour de ventes futures. Elle trouve 991 lignes en trop et 8 297 différentes, ainsi que 226 paires en trop et 14 différentes. Enfin, le compte de l'API Dashboard lit les variables et les co-achats d'un produit en 27,3 ms en médiane et 31,6 ms au p95, sur 200 produits tirés au hasard.
+
+Aux deux coupures de l'évaluation, 3 009 produits sur 20 967 et 3 967 sur 26 708 ont au moins un co-achat.
+
+Les 8 tests du job détectent les 8 mutations essayées : instantané qui inclut sa date, fenêtre sans son premier jour, ventes non filtrées, articles comptés au lieu des commandes, prix tronqué, paire d'un produit avec lui-même, instantanés décalés d'un mois, fenêtre de 31 jours. La preuve des droits est rejouée avec les 9 comptes : 396 tentatives, toutes conformes. Une politique élargie à tout consumption pour `lake-features` fait trouver 5 écarts. Le catalogue passe à 33 entrées pour 80 tables, toutes décrites.
+
 ## Vendredi 4 décembre
 
 ### Lot 4, étape D6a : un compte MinIO par étape du pipeline

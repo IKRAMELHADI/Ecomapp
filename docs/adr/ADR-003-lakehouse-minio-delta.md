@@ -70,6 +70,7 @@ Le job des KPI temps réel est la seule exception au parcours : il lit Kafka dir
 | `lake-staging` | stage-events, stage-olist, quality-olist | raw, staging | staging, checkpoints, `consumption/olist_quality` |
 | `lake-curated` | curate-olist | staging, curated | curated, `consumption/olist_sales_daily` |
 | `lake-streaming` | spark-orders, spark-alerts | ses tables | `consumption/orders_per_minute`, `consumption/alerts`, checkpoints |
+| `lake-features` | features-olist | curated | `consumption/features`, `consumption/reco` |
 | `lake-api` | dashboard-api | consumption | aucune |
 | `lake-exporter` | data-exporter | checkpoints | aucune |
 | `lake-maintenance` | compact-lake, build-catalog, purge-lake | tout | tout |
@@ -94,7 +95,7 @@ La purge se fait par `purge-lake` : un `DELETE` des lignes trop anciennes, d'apr
 |---|---|---|
 | Zone raw identique à Kafka, malgré des arrêts brutaux | 111 705 messages, 0 absent, 0 doublon, contenu identique octet pour octet | `data/validation/raw-staging` |
 | Staging et quarantaine exacts | 103 450 `event_id` valides une fois chacun, 1 270 invalides avec leurs motifs, 6 985 doublons écartés | `data/validation/raw-staging` |
-| Droits par zone | 304 tentatives conformes au tableau ; accès sans compte refusé (403) ; l'API lit son KPI et se voit refuser raw ; un job de flux écrit en consumption et se voit refuser curated | `data/validation/lake-acces` |
+| Droits par zone | 396 tentatives conformes au tableau ; accès sans compte refusé (403) ; l'API lit son KPI et se voit refuser raw ; un job de flux écrit en consumption et se voit refuser curated | `data/validation/lake-acces` |
 | Conservation | sur 61 jours d'événements, les 600 lignes de plus de 30 jours sont supprimées ; leurs e-mails restent lisibles par time travel jusqu'au `VACUUM`, puis leurs fichiers sont effacés | `data/validation/conservation` |
 | Retour arrière | un incident sur le KPI Olist (447 lignes faussées) annulé par `RESTORE` en 8,6 s | `data/validation/time-travel` |
 | Compaction | `raw/kafka_events` passe de 148 à 4 fichiers, et sa lecture de 3,1 à 1,5 s | `data/validation/compaction` |
@@ -106,7 +107,7 @@ Ce que l'on gagne :
 
 - des écritures atomiques et rejouables : un job tué au milieu d'un lot ne laisse rien de partiel, et un lot rejoué n'est pas écrit deux fois ;
 - un retour arrière en quelques secondes en cas d'erreur (`RESTORE`), démontré sur le KPI Olist ;
-- des droits vérifiables : la preuve D6a tente 304 accès (8 comptes, 11 tables, lecture, écriture et suppression, plus les listes de buckets) et les compare au tableau ci-dessus.
+- des droits vérifiables : la preuve D6a tente 396 accès (9 comptes, 13 tables, lecture, écriture et suppression, plus les listes de buckets) et les compare au tableau ci-dessus.
 
 Ce que l'on accepte, à dire à l'oral :
 
