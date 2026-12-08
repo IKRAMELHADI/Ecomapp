@@ -19,7 +19,8 @@ RUN = OUT / f"run-{STAMP}"
 ZONES = ["raw", "staging", "curated", "consumption", "checkpoints"]
 PATHS = ["raw/kafka_events", "raw/olist", "staging/events", "staging/olist", "curated/olist",
          "consumption/orders_per_minute", "consumption/alerts", "consumption/olist_quality",
-         "consumption/olist_sales_daily", "consumption/data_catalog", "checkpoints/orders_per_minute"]
+         "consumption/olist_sales_daily", "consumption/data_catalog", "consumption/features/olist_products",
+         "consumption/reco/olist_evaluation", "checkpoints/orders_per_minute"]
 # L = lire, E = écrire, S = supprimer. Le préfixe le plus long l'emporte ; rien = aucun accès.
 RIGHTS = {
     "lake-ingest": {"raw": "LES", "checkpoints": "LES"},
@@ -30,6 +31,7 @@ RIGHTS = {
     "lake-exporter": {"checkpoints": "L"},
     "lake-maintenance": {z: "LES" for z in ZONES},
     "analyst": {"curated": "L", "consumption": "L"},
+    "lake-features": {"curated": "L", "consumption/features": "LES", "consumption/reco": "LES"},
 }
 SECRETS = {name: f"LAKE_{name.removeprefix('lake-').upper()}_SECRET" for name in RIGHTS}
 SERVICES = {
@@ -37,7 +39,7 @@ SERVICES = {
     "stage-olist": "lake-staging", "quality-olist": "lake-staging", "curate-olist": "lake-curated",
     "spark-orders": "lake-streaming", "spark-alerts": "lake-streaming", "dashboard-api": "lake-api",
     "data-exporter": "lake-exporter", "compact-lake": "lake-maintenance", "build-catalog": "lake-maintenance",
-    "purge-lake": "lake-maintenance",
+    "purge-lake": "lake-maintenance", "features-olist": "lake-features",
 }
 
 API_CHECK = """
@@ -153,7 +155,7 @@ def main():
     tests = sum(len(row) * 3 for row in found["objets"].values()) + sum(len(row) for row in found["listes"].values())
     orders_rows = api["s3://consumption/orders_per_minute"]
     checks = [
-        ("minio-init crée les 8 comptes et leurs politiques", init_code == 0),
+        (f"minio-init crée les {len(RIGHTS)} comptes et leurs politiques", init_code == 0),
         ("aucun service, à part minio et minio-init, ne reçoit le compte root", not leaks),
         ("chaque service du lake utilise le compte prévu", accounts == SERVICES),
         (f"lecture, écriture et suppression conformes au tableau ({len(RIGHTS)} comptes, {len(PATHS)} chemins)", not gaps),
