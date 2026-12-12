@@ -10,6 +10,8 @@ from strawberry.scalars import JSON
 from strawberry.schema.config import StrawberryConfig
 from strawberry.types import Info
 
+from services.telemetry import ObserveGraphQL
+
 
 def error(message, code="BAD_USER_INPUT"):
     return GraphQLError(message, extensions={"code": code})
@@ -162,5 +164,6 @@ class Mutation:
 
 
 schema = strawberry.Schema(
-    query=Query, mutation=Mutation, config=StrawberryConfig(auto_camel_case=False)
+    query=Query, mutation=Mutation, config=StrawberryConfig(auto_camel_case=False),
+    extensions=[ObserveGraphQL],
 )

@@ -1,0 +1,147 @@
+{
+  "recorded_at": "2026-12-12T13:31:53.679051+00:00",
+  "grafana": {
+    "uid": "aquasave-platform",
+    "panels": 6,
+    "state_values": [
+      {
+        "catalog_state": 2
+      },
+      {
+        "catalog_state": 0
+      },
+      {
+        "catalog_state": 2
+      }
+    ]
+  },
+  "trace_id": "6e23d7e24734ee066450ca65dd500442",
+  "trace_spans": [
+    {
+      "service": "aquasave-catalog",
+      "name": "GraphQL query",
+      "id": "d6fa56527c8bac59",
+      "parents": [
+        "88e5d0dc562332b4"
+      ]
+    },
+    {
+      "service": "aquasave-catalog",
+      "name": "POST",
+      "id": "88e5d0dc562332b4",
+      "parents": [
+        "7fdac7e3d0cc5ea9"
+      ]
+    },
+    {
+      "service": "aquasave-gateway",
+      "name": "POST catalog",
+      "id": "7fdac7e3d0cc5ea9",
+      "parents": [
+        "6f1b1db4cf75a8c5"
+      ]
+    },
+    {
+      "service": "aquasave-gateway",
+      "name": "POST /graphql",
+      "id": "6f1b1db4cf75a8c5",
+      "parents": []
+    }
+  ],
+  "graphql_error_metrics_verified": true,
+  "catalog_down_gateway_http_status": 502,
+  "snapshots": {
+    "initial": {
+      "observed_at": "2026-12-12T13:31:13.693696+00:00",
+      "services": [
+        {
+          "id": "gateway",
+          "name": "API Gateway",
+          "status": "ok",
+          "requests_5m": 15.072618181818182,
+          "error_ratio_5m": 0.06902127628775945,
+          "p95_seconds_5m": 0.13749999999999993,
+          "alert_firing": false
+        },
+        {
+          "id": "catalog",
+          "name": "Catalog Service",
+          "status": "ok",
+          "requests_5m": 7.071521739130434,
+          "error_ratio_5m": 0.0,
+          "p95_seconds_5m": 0.06499999999999995,
+          "alert_firing": false
+        }
+      ]
+    },
+    "after_requests": {
+      "observed_at": "2026-12-12T13:31:14.831886+00:00",
+      "services": [
+        {
+          "id": "gateway",
+          "name": "API Gateway",
+          "status": "ok",
+          "requests_5m": 15.79507865285785,
+          "error_ratio_5m": 0.06362796674169069,
+          "p95_seconds_5m": 0.12999999999999987,
+          "alert_firing": false
+        },
+        {
+          "id": "catalog",
+          "name": "Catalog Service",
+          "status": "ok",
+          "requests_5m": 7.140852173913043,
+          "error_ratio_5m": 0.0,
+          "p95_seconds_5m": 0.065,
+          "alert_firing": false
+        }
+      ]
+    },
+    "catalog_stopped": {
+      "observed_at": "2026-12-12T13:31:28.297888+00:00",
+      "services": [
+        {
+          "id": "gateway",
+          "name": "API Gateway",
+          "status": "ok",
+          "requests_5m": 23.266612132897063,
+          "error_ratio_5m": 0.08873678536397642,
+          "p95_seconds_5m": 0.09250000000000005,
+          "alert_firing": false
+        },
+        {
+          "id": "catalog",
+          "name": "Catalog Service",
+          "status": "down",
+          "requests_5m": 7.96015652173913,
+          "error_ratio_5m": 0.0,
+          "p95_seconds_5m": 0.06499999999999995,
+          "alert_firing": true
+        }
+      ]
+    },
+    "catalog_restarted": {
+      "observed_at": "2026-12-12T13:31:43.650212+00:00",
+      "services": [
+        {
+          "id": "gateway",
+          "name": "API Gateway",
+          "status": "ok",
+          "requests_5m": 23.25080715438792,
+          "error_ratio_5m": 0.08871093724198877,
+          "p95_seconds_5m": 0.09249999999999999,
+          "alert_firing": false
+        },
+        {
+          "id": "catalog",
+          "name": "Catalog Service",
+          "status": "ok",
+          "requests_5m": 7.054069338409231,
+          "error_ratio_5m": 0.0,
+          "p95_seconds_5m": 0.06499999999999996,
+          "alert_firing": false
+        }
+      ]
+    }
+  }
+}

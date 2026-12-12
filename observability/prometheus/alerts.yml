@@ -1,0 +1,14 @@
+groups:
+  - name: aquasave-availability
+    rules:
+      - alert: AquaSaveServiceUnavailable
+        expr: |
+          (up{job=~"catalog|gateway"} == 0)
+          or
+          (aquasave_service_ready{job=~"catalog|gateway"} == 0)
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} indisponible ou dégradé"
+          description: "Le scrape ou le contrôle de dépendance échoue depuis au moins 10 secondes."

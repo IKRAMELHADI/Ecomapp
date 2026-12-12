@@ -116,3 +116,16 @@ pre { margin-bottom: 0; white-space: pre-wrap; overflow-wrap: anywhere; backgrou
 .session-bar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-bottom: 15px; }
 .session-bar > span { color: var(--muted); font-size: .86rem; }
 .login-form { display: grid; gap: 14px; }
+
+.dashboard-link { text-decoration: none; white-space: nowrap; }
+.observation-time { color: var(--muted); font-size: .85rem; margin-block: 16px; }
+.services-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; }
+.service-card { padding: 21px; }
+.service-card header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.service-card dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0 0; }
+.service-card dt { color: var(--muted); font-size: .79rem; }
+.service-card dd { font-size: 1.15rem; font-weight: 750; margin: 5px 0 0; }
+.service-ok { background: #def4e9; color: #176345; }
+.service-degraded { background: #fff1d2; color: #764e12; }
+.service-down, .service-alert { background: #fae9e5; color: #8c4236; }
+.service-alert { margin-top: 16px; padding: 8px 11px; border-radius: 8px; font-size: .84rem; }

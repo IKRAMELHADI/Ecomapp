@@ -1,0 +1,40 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 5s
+tests:
+  - name: Catalog fails, fires and recovers
+    interval: 5s
+    input_series:
+      - series: 'up{job="catalog",instance="catalog:8000"}'
+        values: '1 0 0 0 1 1'
+      - series: 'aquasave_service_ready{job="catalog",instance="catalog:8000"}'
+        values: '1 stale _ _ 1 1'
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: AquaSaveServiceUnavailable
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: AquaSaveServiceUnavailable
+        exp_alerts:
+          - exp_labels: {job: catalog, instance: "catalog:8000", severity: critical}
+            exp_annotations:
+              summary: "catalog indisponible ou dégradé"
+              description: "Le scrape ou le contrôle de dépendance échoue depuis au moins 10 secondes."
+      - eval_time: 20s
+        alertname: AquaSaveServiceUnavailable
+        exp_alerts: []
+  - name: An available exporter reports a degraded dependency
+    interval: 5s
+    input_series:
+      - series: 'up{job="catalog",instance="catalog:8000"}'
+        values: '1 1 1 1'
+      - series: 'aquasave_service_ready{job="catalog",instance="catalog:8000"}'
+        values: '1 0 0 0'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: AquaSaveServiceUnavailable
+        exp_alerts:
+          - exp_labels: {job: catalog, instance: "catalog:8000", severity: critical}
+            exp_annotations:
+              summary: "catalog indisponible ou dégradé"
+              description: "Le scrape ou le contrôle de dépendance échoue depuis au moins 10 secondes."

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Catalog } from './catalog.jsx'
 import { Session } from './session.jsx'
+import { Observability } from './observability.jsx'
 import './styles.css'
 
 const tabs = [
@@ -9,7 +10,7 @@ const tabs = [
   { id: 'orders', name: 'Orders', icon: '≡', description: 'Les commandes apparaîtront lorsque l’API Orders sera disponible.' },
   { id: 'catalog', name: 'Catalog', icon: '◇' },
   { id: 'logistics', name: 'Logistics', icon: '⇄', description: 'Les stocks et entrepôts dépendent de l’API Inventory.' },
-  { id: 'observability', name: 'Platform Observability', icon: '∿', description: 'Les métriques seront accessibles après l’intégration de la supervision.' },
+  { id: 'observability', name: 'Platform Observability', icon: '∿' },
 ]
 
 function currentTab() {
@@ -50,7 +51,7 @@ function App() {
             setSession(null)
             setNotice('Reconnectez-vous pour modifier le catalogue.')
           }} />
-        ) : (
+        ) : tab.id === 'observability' ? <Observability /> : (
           <>
             <header className="page-title"><h1>{tab.name}</h1></header>
             <section className="panel placeholder"><p>{tab.description}</p></section>

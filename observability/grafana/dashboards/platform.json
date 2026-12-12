@@ -1,0 +1,287 @@
+{
+  "uid": "aquasave-platform",
+  "title": "AquaSave · Platform Observability",
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "tags": [
+    "aquasave"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "État des services",
+      "description": "Disponibilité du scrape et contrôle des dépendances.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min by(job)((up{job=~\"gateway|catalog\"} * (1 + aquasave_service_ready{job=~\"gateway|catalog\"})) or (up{job=~\"gateway|catalog\"} * 0))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "aquasave-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Indisponible",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Dégradé",
+                  "color": "orange"
+                },
+                "2": {
+                  "text": "OK",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Alertes actives",
+      "description": "",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(max by(job)(ALERTS{alertname=\"AquaSaveServiceUnavailable\",job=~\"gateway|catalog\",alertstate=\"firing\"})) or (min by(job)(up{job=~\"gateway|catalog\"}) * 0)",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "aquasave-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Aucune",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "Active",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 3,
+      "title": "Requêtes HTTP sur 5 min",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(job)(increase(aquasave_http_requests_total{job=~\"gateway|catalog\"}[5m]))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "aquasave-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 4,
+      "title": "Latence HTTP p95 sur 5 min",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by(job, le)(rate(aquasave_http_request_duration_seconds_bucket{job=~\"gateway|catalog\"}[5m])))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "aquasave-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 5,
+      "title": "Taux d’erreur HTTP 5xx sur 5 min",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|catalog\",status_class=\"5xx\"}[5m])) or (sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|catalog\"}[5m])) * 0)) / sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|catalog\"}[5m]))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "aquasave-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 6,
+      "title": "Erreurs d’exécution GraphQL sur 5 min",
+      "description": "Erreurs GraphQL, y compris les réponses HTTP 200.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(job)(increase(aquasave_graphql_operations_total{outcome=\"error\"}[5m]))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "aquasave-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

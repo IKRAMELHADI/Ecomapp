@@ -10,8 +10,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 import httpx
 from pydantic import BaseModel, Field
+from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from services.security import TOKEN_SECONDS, check_credentials, graphql_policy, issue_token, require_scope
+from services.telemetry import install_telemetry, propagation
+
+from .observability import summary
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -77,7 +81,12 @@ def create_app(transport=None):
             window = positive_integer("GATEWAY_WINDOW_SECONDS", 60)
             app.state.api_limit = FixedWindow(positive_integer("GATEWAY_API_LIMIT", 120), window)
             app.state.login_limit = FixedWindow(positive_integer("GATEWAY_LOGIN_LIMIT", 10), window)
-            yield
+            telemetry = app.state.telemetry
+            telemetry.start("aquasave-gateway")
+            try:
+                yield
+            finally:
+                await telemetry.close()
 
     app = FastAPI(title="AquaSave API Gateway", lifespan=lifespan)
 
@@ -87,7 +96,7 @@ def create_app(transport=None):
         window = None
         if path in {"/auth/token", "/auth/token/"}:
             window = app.state.login_limit
-        elif path in {"/graphql", "/graphql/"} or path.startswith("/v1/"):
+        elif path in {"/graphql", "/graphql/", "/observability/summary"} or path.startswith("/v1/"):
             window = app.state.api_limit
         if window is not None:
             address = request.client.host if request.client else "unknown"
@@ -132,25 +141,44 @@ def create_app(transport=None):
                 return await forward(request, service, path)
         raise HTTPException(404, "Unknown API route")
 
+    async def ready():
+        return True
+
+    app.add_api_route("/observability/summary", summary, methods=["GET"])
+    install_telemetry(app, ready)
     return app
 
 
 async def forward(request, service, path):
     headers = {key: value for key, value in request.headers.items() if key in REQUEST_HEADERS}
     url = request.app.state.upstreams[service].rstrip("/") + path
-    try:
-        upstream = await request.app.state.client.request(
-            request.method, url, params=list(request.query_params.multi_items()),
-            headers=headers, content=await request.body(),
-        )
-    except httpx.TimeoutException:
-        logger.warning("upstream_error service=%s status=504", service)
-        raise HTTPException(504, "Upstream timed out") from None
-    except httpx.HTTPError:
-        logger.warning("upstream_error service=%s status=502", service)
-        raise HTTPException(502, "Upstream unavailable") from None
-    if upstream.status_code >= 500:
-        logger.warning("upstream_error service=%s status=%s", service, upstream.status_code)
+    tracer = request.app.state.telemetry.tracer
+    with tracer.start_as_current_span(
+        f"{request.method} {service}", kind=SpanKind.CLIENT,
+        record_exception=False, set_status_on_exception=False,
+    ) as span:
+        span.set_attribute("aquasave.upstream", service)
+        span.set_attribute("http.request.method", request.method)
+        propagation.inject(headers)
+        try:
+            upstream = await request.app.state.client.request(
+                request.method, url, params=list(request.query_params.multi_items()),
+                headers=headers, content=await request.body(),
+            )
+        except httpx.TimeoutException:
+            span.set_status(Status(StatusCode.ERROR))
+            span.set_attribute("error.type", "timeout")
+            logger.warning("upstream_error service=%s status=504", service)
+            raise HTTPException(504, "Upstream timed out") from None
+        except httpx.HTTPError:
+            span.set_status(Status(StatusCode.ERROR))
+            span.set_attribute("error.type", "connection")
+            logger.warning("upstream_error service=%s status=502", service)
+            raise HTTPException(502, "Upstream unavailable") from None
+        span.set_attribute("http.response.status_code", upstream.status_code)
+        if upstream.status_code >= 500:
+            span.set_status(Status(StatusCode.ERROR))
+            logger.warning("upstream_error service=%s status=%s", service, upstream.status_code)
     return Response(
         content=upstream.content, status_code=upstream.status_code,
         headers={key: value for key, value in upstream.headers.items() if key in RESPONSE_HEADERS},
