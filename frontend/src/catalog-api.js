@@ -80,3 +80,12 @@ export async function archiveProduct(id, token) {
   )
   return data.archiveProduct
 }
+
+export async function productsByIds(ids, signal) {
+  if (!ids.length) return []
+  const definitions = ids.map((_, index) => `$id${index}: ID!`).join(', ')
+  const lookups = ids.map((_, index) => `p${index}: product(product_id: $id${index}) { ${fields} }`).join('\n')
+  const variables = Object.fromEntries(ids.map((id, index) => [`id${index}`, id]))
+  const data = await graphql(`query RecommendedProducts(${definitions}) { ${lookups} }`, variables, signal)
+  return ids.map((_, index) => data[`p${index}`])
+}

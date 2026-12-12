@@ -129,3 +129,10 @@ pre { margin-bottom: 0; white-space: pre-wrap; overflow-wrap: anywhere; backgrou
 .service-degraded { background: #fff1d2; color: #764e12; }
 .service-down, .service-alert { background: #fae9e5; color: #8c4236; }
 .service-alert { margin-top: 16px; padding: 8px 11px; border-radius: 8px; font-size: .84rem; }
+
+.recommendations { margin-top: 20px; padding: 21px 24px; }
+.recommendations p { margin-top: 10px; color: var(--muted); }
+.recommendation-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.recommendation-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; padding: 0; margin: 14px 0 0; list-style: none; }
+.recommendation-list li { padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.recommendation-list li span { display: block; color: var(--muted); margin-top: 5px; font-size: .86rem; }

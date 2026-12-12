@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { archiveProduct, listCategories, listProducts, saveProduct } from './catalog-api.js'
 import { productInput } from './product-input.js'
+import { Recommendations } from './recommendations.jsx'
 
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
 const price = cents => euros.format(cents / 100)
@@ -152,6 +153,15 @@ export function Catalog({ session, onUnauthorized }) {
           </div>
         )}
       </section>
+      <Recommendations
+        revision={revision}
+        onSelect={product => setDialog({ mode: 'details', product })}
+        onBrowse={() => {
+          clearFilters()
+          setStatus('active')
+          document.getElementById('catalog-search')?.focus()
+        }}
+      />
       {dialog && (dialog.mode === 'details' || canWrite) && <ProductDialog key={dialog.mode} {...dialog} categories={categories}
         onClose={() => setDialog(null)} onComplete={complete} canWrite={canWrite}
         token={session?.token} onUnauthorized={onUnauthorized}
