@@ -4,6 +4,9 @@ import fr.aquasave.inventory.entity.Stock;
 import fr.aquasave.inventory.entity.Warehouse;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -78,5 +81,25 @@ public class InventoryRepository {
                 FROM inventory.stock ORDER BY product_id, warehouse_id
                 """, (rs, row) -> new Stock(rs.getInt("product_id"), rs.getInt("warehouse_id"),
                 rs.getInt("quantity"), rs.getInt("reserved_quantity")));
+    }
+
+    public void writeOutbox(String eventType, String aggregateId, UUID correlationId, Object payload) {
+        var namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+        String jsonPayload;
+        try {
+            jsonPayload = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(payload);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to serialize payload", e);
+        }
+        var params = new MapSqlParameterSource()
+                .addValue("event_id", java.util.UUID.randomUUID())
+                .addValue("event_type", eventType)
+                .addValue("aggregate_id", aggregateId)
+                .addValue("correlation_id", correlationId)
+                .addValue("payload", jsonPayload);
+        namedJdbc.update("""
+            INSERT INTO inventory.outbox (event_id, event_type, aggregate_id, correlation_id, payload)
+            VALUES (:event_id, :event_type, :aggregate_id, :correlation_id, :payload::jsonb)
+            """, params);
     }
 }

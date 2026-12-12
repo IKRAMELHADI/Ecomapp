@@ -3,17 +3,21 @@ package fr.aquasave.inventory.service;
 import fr.aquasave.inventory.dto.CreateReservationRequest;
 import fr.aquasave.inventory.dto.ReservationResponse;
 import fr.aquasave.inventory.repository.ReservationRepository;
+import fr.aquasave.inventory.repository.InventoryRepository;
 import fr.aquasave.inventory.entity.Reservation;
 import java.util.UUID;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ReservationService {
     private final ReservationRepository repository;
+    private final InventoryRepository inventoryRepository;
 
-    public ReservationService(ReservationRepository repository) {
+    public ReservationService(ReservationRepository repository, InventoryRepository inventoryRepository) {
         this.repository = repository;
+        this.inventoryRepository = inventoryRepository;
     }
 
     public static class NotFound extends RuntimeException {}
@@ -43,6 +47,17 @@ public class ReservationService {
             // RuntimeException rolls back both the new reservation and its key.
             throw new Conflict("Stock disponible insuffisant.");
         }
+        // Write stock_reserved event
+        inventoryRepository.writeOutbox("stock_reserved",
+                inserted.get().productId() + "-" + inserted.get().warehouseId(),
+                inserted.get().id(),
+                java.util.Map.of(
+                        "reservation_id", inserted.get().id().toString(),
+                        "order_id", inserted.get().orderId(),
+                        "product_id", inserted.get().productId(),
+                        "warehouse_id", inserted.get().warehouseId(),
+                        "quantity", inserted.get().quantity()
+                ));
         return new Creation(response(inserted.get()), true);
     }
 
@@ -74,6 +89,41 @@ public class ReservationService {
         }
         if (!repository.finishStock(reservation, target.equals("confirmed"))) {
             throw new Conflict("Le stock réservé est incohérent ; aucune modification effectuée.");
+        }
+        var updated = repository.setStatus(id, target);
+        // Write outbox event for stock released or confirmed
+        if (target.equals("released")) {
+            inventoryRepository.writeOutbox("stock_released",
+                    reservation.productId() + "-" + reservation.warehouseId(),
+                    reservation.id(),
+                    java.util.Map.of(
+                            "reservation_id", reservation.id().toString(),
+                            "order_id", reservation.orderId(),
+                            "product_id", reservation.productId(),
+                            "warehouse_id", reservation.warehouseId(),
+                            "quantity", reservation.quantity()
+                    ));
+        } else if (target.equals("confirmed")) {
+            inventoryRepository.writeOutbox("stock_released",
+                    reservation.productId() + "-" + reservation.warehouseId(),
+                    reservation.id(),
+                    java.util.Map.of(
+                            "reservation_id", reservation.id().toString(),
+                            "order_id", reservation.orderId(),
+                            "product_id", reservation.productId(),
+                            "warehouse_id", reservation.warehouseId(),
+                            "quantity", reservation.quantity()
+                    ));
+            // Also publish warehouse_stock_updated for logistics
+            inventoryRepository.writeOutbox("warehouse_stock_updated",
+                    reservation.productId() + "-" + reservation.warehouseId(),
+                    reservation.id(),
+                    java.util.Map.of(
+                            "product_id", reservation.productId(),
+                            "warehouse_id", reservation.warehouseId(),
+                            "available_quantity", reservation.quantity(),
+                            "reserved_quantity", 0
+                    ));
         }
         return response(repository.setStatus(id, target));
     }

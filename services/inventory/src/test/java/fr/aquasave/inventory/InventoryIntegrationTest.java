@@ -48,7 +48,7 @@ class InventoryIntegrationTest {
         try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var statement = connection.createStatement()) {
             var directory = Path.of(System.getProperty("aquasave.root"), "database", "postgres");
-            for (String file : new String[]{"00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql"}) {
+            for (String file : new String[]{"00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "10_inventory_outbox.sql"}) {
                 String sql = Files.readString(directory.resolve(file)).lines()
                         .filter(line -> !line.startsWith("\\"))
                         .collect(Collectors.joining("\n"));
@@ -610,8 +610,16 @@ class InventoryIntegrationTest {
         assertThat(missing.body()).isEqualTo("[]");
     }
 
+    @Test
+    void globalInventoryWithoutProductIdReturnsAllStock() throws Exception {
+        var response = get("/v1/inventory");
+        assertThat(response.statusCode()).isEqualTo(200);
+        // Should return array (possibly empty)
+        assertThat(response.body()).startsWith("[");
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"", "?product_id=0", "?product_id=-1", "?product_id=abc",
+    @ValueSource(strings = {"?product_id=", "?product_id=0", "?product_id=-1", "?product_id=abc",
             "?product_id=1.5", "?product_id=2147483648", "?product_id=101%20OR%201=1"})
     void invalidProductIdIsRejected(String query) throws Exception {
         assertThat(get("/v1/inventory" + query).statusCode()).isEqualTo(400);
