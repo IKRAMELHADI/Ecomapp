@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 from strawberry.fastapi import GraphQLRouter
+
+from services.security import graphql_policy
 
 from .schema import schema
 from .storage import connect, ensure_indexes, products_collection
@@ -23,7 +25,11 @@ async def context(request: Request):
 
 
 app = FastAPI(title="AquaSave Catalog Service", lifespan=lifespan)
-app.include_router(GraphQLRouter(schema, context_getter=context), prefix="/graphql")
+app.include_router(
+    GraphQLRouter(schema, context_getter=context, subscription_protocols=()),
+    prefix="/graphql",
+    dependencies=[Depends(graphql_policy)],
+)
 
 
 @app.get("/health")

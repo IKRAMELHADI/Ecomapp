@@ -112,3 +112,7 @@ pre { margin-bottom: 0; white-space: pre-wrap; overflow-wrap: anywhere; backgrou
   .filters .search-field { flex-basis: 100%; }
   .form-grid { grid-template-columns: 1fr; }
 }
+
+.session-bar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-bottom: 15px; }
+.session-bar > span { color: var(--muted); font-size: .86rem; }
+.login-form { display: grid; gap: 14px; }

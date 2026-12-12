@@ -7,8 +7,9 @@ const messages = {
   STORAGE_ERROR: 'Le stockage du catalogue est indisponible.',
 }
 
-async function graphql(query, variables, signal) {
+async function graphql(query, variables, signal, token) {
   const headers = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Bearer ${token}`
   let response
   try {
     response = await fetch('/graphql', {
@@ -21,7 +22,16 @@ async function graphql(query, variables, signal) {
     if (signal?.aborted) throw error
     throw new Error('Impossible de joindre le catalogue.')
   }
-  if (!response.ok) throw new Error(`Catalogue indisponible (HTTP ${response.status}).`)
+  if (!response.ok) {
+    const details = {
+      401: 'Reconnectez-vous pour effectuer cette action.',
+      403: 'Votre rôle ne permet pas cette action.',
+      429: 'Quota atteint. Réessayez dans quelques instants.',
+    }
+    const error = new Error(details[response.status] ?? `Catalogue indisponible (HTTP ${response.status}).`)
+    error.status = response.status
+    throw error
+  }
   const result = await response.json().catch(() => null)
   if (result?.errors?.length) {
     throw new Error(messages[result.errors[0].extensions?.code] ?? 'La requête GraphQL a échoué.')
@@ -46,27 +56,27 @@ export async function listCategories(signal) {
   return [...new Set(data.products.map(product => product.category))].sort((a, b) => a.localeCompare(b, 'fr'))
 }
 
-export async function saveProduct(input, editing) {
+export async function saveProduct(input, editing, token) {
   if (editing) {
     const data = await graphql(
       `mutation Edit($id: ID!, $input: ProductInput!) {
         updateProduct(product_id: $id, input: $input) { ${fields} }
       }`,
-      { id: input.product_id, input },
+      { id: input.product_id, input }, undefined, token,
     )
     return data.updateProduct
   }
   const data = await graphql(
     `mutation Add($input: ProductInput!) { createProduct(input: $input) { ${fields} } }`,
-    { input },
+    { input }, undefined, token,
   )
   return data.createProduct
 }
 
-export async function archiveProduct(id) {
+export async function archiveProduct(id, token) {
   const data = await graphql(
     `mutation Archive($id: ID!) { archiveProduct(product_id: $id) { ${fields} } }`,
-    { id },
+    { id }, undefined, token,
   )
   return data.archiveProduct
 }

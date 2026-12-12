@@ -47,7 +47,8 @@ function useCatalog(search, category, status, revision) {
   return { ...results, categories }
 }
 
-export function Catalog() {
+export function Catalog({ session, onUnauthorized }) {
+  const canWrite = session?.role === 'catalog_manager'
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
@@ -77,9 +78,9 @@ export function Catalog() {
           <h1>Catalogue</h1>
           <p>Gérez les produits et leur disponibilité dans AquaSave.</p>
         </div>
-        <button className="primary" onClick={() => setDialog({ mode: 'create' })}>
+        {canWrite && <button className="primary" onClick={() => setDialog({ mode: 'create' })}>
           <span aria-hidden="true">＋</span> Ajouter un produit
-        </button>
+        </button>}
       </header>
       <section className="panel" aria-label="Produits">
         <div className="list-heading">
@@ -123,7 +124,7 @@ export function Catalog() {
         {!error && items.length > 0 && (
           <div className="table-scroll" aria-busy={loading}>
             <table>
-              <thead><tr><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Statut</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Statut</th>{canWrite && <th>Actions</th>}</tr></thead>
               <tbody>
                 {items.map(product => (
                   <tr key={product.product_id}>
@@ -136,14 +137,14 @@ export function Catalog() {
                     <td><span className="category">{product.category}</span></td>
                     <td className="money">{price(product.price_cents)}</td>
                     <td><Status active={product.active} /></td>
-                    <td>
+                    {canWrite && <td>
                       <div className="actions">
                         <button className="plain" aria-label={`Modifier ${product.name}`}
                           onClick={() => setDialog({ mode: 'edit', product })}>Modifier</button>
                         {product.active && <button className="plain archive" aria-label={`Archiver ${product.name}`}
                           onClick={() => setDialog({ mode: 'archive', product })}>Archiver</button>}
                       </div>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -151,15 +152,16 @@ export function Catalog() {
           </div>
         )}
       </section>
-      {dialog && <ProductDialog key={dialog.mode} {...dialog} categories={categories}
-        onClose={() => setDialog(null)} onComplete={complete}
+      {dialog && (dialog.mode === 'details' || canWrite) && <ProductDialog key={dialog.mode} {...dialog} categories={categories}
+        onClose={() => setDialog(null)} onComplete={complete} canWrite={canWrite}
+        token={session?.token} onUnauthorized={onUnauthorized}
         onEdit={product => setDialog({ mode: 'edit', product })} />}
     </>
   )
 }
 
 function ProductDialog({
-  mode, product, categories, onClose, onComplete, onEdit,
+  mode, product, categories, onClose, onComplete, onEdit, canWrite, token, onUnauthorized,
 }) {
   const dialog = useRef(null)
   const operation = useRef(false)
@@ -187,15 +189,20 @@ function ProductDialog({
     setError('')
     try {
       if (mode === 'archive') {
-        await archiveProduct(product.product_id)
+        await archiveProduct(product.product_id, token)
         onComplete('Produit archivé.')
       } else {
         const input = productInput(form, product?.product_id)
-        await saveProduct(input, mode === 'edit')
+        await saveProduct(input, mode === 'edit', token)
         onComplete(mode === 'edit' ? 'Produit modifié.' : 'Produit ajouté.')
       }
     } catch (failure) {
-      setError(failure.message)
+      if (failure.status === 401) {
+        onClose()
+        onUnauthorized()
+      } else {
+        setError(failure.message)
+      }
     } finally {
       operation.current = false
       setBusy(false)
@@ -224,9 +231,9 @@ function ProductDialog({
             <h3>Attributs</h3>
             <pre>{JSON.stringify(product.attributes, null, 2)}</pre>
           </>}
-          <div className="dialog-actions">
+          {canWrite && <div className="dialog-actions">
             <button type="button" className="primary" onClick={() => onEdit(product)}>Modifier</button>
-          </div>
+          </div>}
         </div>
       ) : (
         <form className="dialog-body" onSubmit={submit}>

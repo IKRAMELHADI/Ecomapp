@@ -6,15 +6,18 @@ import subprocess
 import sys
 import time
 import unittest
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 from uuid import uuid4
 
 from services.catalog.schema import schema
 from services.catalog.seed import PRODUCTS, seed
 from services.catalog.storage import connect, ensure_indexes
+from services.security import Principal, issue_token
 
 
+TEST_SECRET = "catalog-test-signing-key-only-for-tests-123"
 FIELDS = "product_id name category description price_cents active attributes"
 CREATE = f"mutation($input: ProductInput!) {{ createProduct(input: $input) {{ {FIELDS} }} }}"
 UPDATE = (
@@ -39,6 +42,9 @@ class CatalogIntegrationTests(unittest.TestCase):
         cls.addClassCleanup(client.drop_database, database_name)
         cls.products = client[database_name]["products"]
         ensure_indexes(cls.products)
+        with patch.dict(os.environ, {"AQUASAVE_JWT_SECRET": TEST_SECRET}):
+            cls.manager_token = issue_token(Principal("catalog-tests", "catalog_manager"))
+            cls.viewer_token = issue_token(Principal("viewer-tests", "viewer"))
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen()
@@ -46,7 +52,8 @@ class CatalogIntegrationTests(unittest.TestCase):
             process = subprocess.Popen(
                 [sys.executable, "-m", "uvicorn", "main:app", "--fd", str(listener.fileno()),
                  "--log-level", "critical"],
-                env={**os.environ, "CATALOG_MONGO_DB": database_name},
+                env={**os.environ, "CATALOG_MONGO_DB": database_name,
+                     "AQUASAVE_JWT_SECRET": TEST_SECRET},
                 pass_fds=(listener.fileno(),),
             )
             cls.addClassCleanup(cls.stop_server, process)
@@ -71,11 +78,15 @@ class CatalogIntegrationTests(unittest.TestCase):
                 process.kill()
                 process.wait()
 
-    def graphql(self, query, variables=None):
+    def graphql(self, query, variables=None, *, role="manager"):
+        headers = {"Content-Type": "application/json"}
+        if role is not None:
+            token = self.manager_token if role == "manager" else self.viewer_token
+            headers["Authorization"] = f"Bearer {token}"
         request = Request(
             f"{self.url}/graphql",
             data=json.dumps({"query": query, "variables": variables}).encode(),
-            headers={"Content-Type": "application/json"},
+            headers=headers,
         )
         with urlopen(request, timeout=8) as response:
             return json.load(response)
@@ -95,6 +106,17 @@ class CatalogIntegrationTests(unittest.TestCase):
             "price_cents": 1200, "active": True, "description": "Surveillance hydraulique",
             "attributes": {"radio": {"standard": "LoRa"}, "capteurs": [1, 2]},
         }
+
+    def test_direct_catalog_rejects_unauthorized_writes(self):
+        for role, status in ((None, 401), ("viewer", 403)):
+            payload = self.product_input(199)
+            with self.assertRaises(HTTPError) as failure:
+                self.graphql(CREATE, {"input": payload}, role=role)
+            self.assertEqual(failure.exception.code, status)
+            failure.exception.close()
+        self.assertIsNone(self.products.find_one({"product_id": 199}))
+        response = self.graphql("{ products { product_id } }", role=None)
+        self.assertIn("data", response)
 
     def test_create_lookup_and_duplicate(self):
         item = self.product_input(101)

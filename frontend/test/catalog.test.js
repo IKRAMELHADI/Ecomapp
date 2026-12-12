@@ -61,18 +61,19 @@ test('déduplique les catégories disponibles', async t => {
   assert.deepEqual(await listCategories(), ['Capteurs', 'Vannes'])
 })
 
-test('envoie les mutations avec des identifiants chaîne', async t => {
+test('transmet le jeton des mutations et conserve les identifiants chaîne', async t => {
   const calls = []
   const input = productInput(form())
   t.mock.method(globalThis, 'fetch', async (_url, options) => {
     const body = JSON.parse(options.body)
+    assert.equal(options.headers.Authorization, 'Bearer access-test')
     calls.push(body)
     const field = body.query.match(/(createProduct|updateProduct|archiveProduct)\(/)[1]
     return Response.json({ data: { [field]: input } })
   })
-  assert.deepEqual(await saveProduct(input, false), input)
-  assert.deepEqual(await saveProduct(input, true), input)
-  assert.deepEqual(await archiveProduct(input.product_id), input)
+  assert.deepEqual(await saveProduct(input, false, 'access-test'), input)
+  assert.deepEqual(await saveProduct(input, true, 'access-test'), input)
+  assert.deepEqual(await archiveProduct(input.product_id, 'access-test'), input)
   assert.deepEqual(calls.map(call => call.variables), [
     { input }, { id: input.product_id, input }, { id: input.product_id },
   ])
@@ -83,6 +84,8 @@ test('présente les erreurs GraphQL, HTTP et réseau', async t => {
     errors: [{ extensions: { code: 'CONFLICT' } }],
   }))
   await assert.rejects(saveProduct(productInput(form()), false), /déjà utilisé/)
+  fetch.mock.mockImplementation(async () => new Response('', { status: 401 }))
+  await assert.rejects(archiveProduct('1', 'expired-test'), { status: 401 })
   fetch.mock.mockImplementation(async () => new Response('', { status: 503 }))
   await assert.rejects(listProducts({}), /503/)
   fetch.mock.mockImplementation(async () => { throw new Error('Connection refused') })

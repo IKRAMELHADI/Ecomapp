@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Catalog } from './catalog.jsx'
+import { Session } from './session.jsx'
 import './styles.css'
 
 const tabs = [
@@ -18,6 +19,8 @@ function currentTab() {
 
 function App() {
   const [tab, setTab] = useState(currentTab)
+  const [session, setSession] = useState(null)
+  const [notice, setNotice] = useState('')
   useEffect(() => {
     const updateTab = () => setTab(currentTab())
     window.addEventListener('hashchange', updateTab)
@@ -41,7 +44,13 @@ function App() {
         </nav>
       </aside>
       <main>
-        {tab.id === 'catalog' ? <Catalog /> : (
+        <Session session={session} notice={notice} onSession={setSession} />
+        {tab.id === 'catalog' ? (
+          <Catalog session={session} onUnauthorized={() => {
+            setSession(null)
+            setNotice('Reconnectez-vous pour modifier le catalogue.')
+          }} />
+        ) : (
           <>
             <header className="page-title"><h1>{tab.name}</h1></header>
             <section className="panel placeholder"><p>{tab.description}</p></section>
