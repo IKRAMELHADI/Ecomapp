@@ -54,12 +54,14 @@ Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la secon
 |---|---|---|---|---|
 | `ingest-raw` | les six topics | `raw/kafka_events` | 30 s | copie brute, avec la position Kafka |
 | `stage-events` | `raw/kafka_events` | `staging/events`, `staging/quarantine_events` | 30 s | contrôle, déduplication par `event_id` sans limite de temps, quarantaine |
-| `spark-orders` | `orders.events` | `consumption/orders_per_minute` | 2 s | KPI par fenêtre d'une minute |
-| `spark-alerts` | `orders.events` | `consumption/alerts` | 10 s | pic de commandes (seuil réglable) |
+| `spark-orders` | `orders.events` | `consumption/orders_per_minute` | 2 s | KPI des commandes payées et confirmées (`order_confirmed`), par fenêtre d'une minute |
+| `spark-alerts` | `orders.events` | `consumption/alerts` | 10 s | pic de commandes créées (`order_created`, seuil réglable) |
 
 Le job des KPI lit Kafka directement, sans attendre le staging : passer par les deux étages ajouterait 30 à 60 s. Il applique la même règle de validité que le staging, donc ses rejets égalent la quarantaine de `orders.events` (vérifié par la preuve A1 à A3).
 
-**Temps et retards.** Les fenêtres sont calculées sur l'heure de l'événement, pas sur l'heure d'arrivée. Le watermark est de 10 minutes : un événement plus en retard est écarté et compté (`dropped_late` dans les métriques). Les doublons sont retirés par `event_id` dans la limite du watermark, ce qui garde l'état borné.
+**Temps et retards.** Les fenêtres sont calculées sur l'heure de l'événement, pas sur l'heure d'arrivée. Le watermark est de 10 minutes : un événement plus en retard est écarté et compté (`dropped_late` dans les métriques). Les doublons sont retirés par commande (`order_id`) dans la limite du watermark, ce qui garde l'état borné : un message reçu deux fois, ou une confirmation republiée avec un nouvel `event_id`, ne compte qu'une fois.
+
+**Ce que compte le KPI.** Le nombre de commandes, le chiffre d'affaires et le panier moyen ne portent que sur les commandes payées et confirmées, à l'heure de la confirmation (décision d'équipe du 12 décembre). Une commande refusée au paiement n'y entre pas. L'alerte de pic, elle, compte les commandes créées : elle mesure la charge, pas les ventes.
 
 **Sémantique de traitement.** Spark ne garantit pas seul l'exactly-once vers n'importe quelle destination. Chez nous :
 
@@ -80,14 +82,14 @@ Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé
 | Panne du job des KPI → alerte | < 10 s | 8,9 s | `data/validation/metriques` |
 | Lag en régime normal | < 1 000 | 234 messages au maximum | `data/validation/streaming` |
 | Lag en pointe, 150 commandes/s | < 1 000 | 860 à 1 024 au maximum, au-dessus de 1 000 pendant 0 à 1 % du temps | `data/validation/lag` |
-| Reprise après arrêt brutal | < 30 s | 23,8 s, 0 perte, 0 doublon sur 3 000 commandes ; mais **40,7 s** après 60 s de panne à 50/s | `data/validation/T09`, `data/validation/metriques` |
+| Reprise après arrêt brutal | < 30 s | 16,8 s, 0 perte, 0 doublon : 1 483 commandes confirmées sur 3 000 créées, malgré les doublons et 75 confirmations republiées ; mais **40,7 s** après 60 s de panne à 50/s | `data/validation/T09`, `data/validation/metriques` |
 | Débit soutenu | 50 événements/s | 50,1/s, lag revenu à 0 | `data/validation/metriques` |
 | Rattrapage d'un retard (raw, staging et KPI ensemble) | ≥ 500 messages/s | 1 057 à 1 516 messages/s selon les runs | `data/validation/raw-staging` |
 | Pertes et doublons en raw et staging | 0 | 0 sur 111 705 messages, malgré l'arrêt des trois jobs | `data/validation/raw-staging` |
 
 L'optimisation principale a été mesurée avant et après : le KPI écrit par ajout au lieu d'un `MERGE` fait passer un lot de 4 à 5 s à environ 1 s, et le p95 depuis l'envoi de 11,8 s (lot toutes les 10 s) à 6,4 s (lot toutes les 2 s). Les leviers restants pour passer sous 5 s : un lot par seconde, une écriture Delta moins coûteuse, et une machine moins chargée. Éviter le double calcul du test « lot vide » ne gagne presque rien : Spark réutilise l'étape la plus coûteuse.
 
-Le lag a lui aussi été mesuré avant et après, à 150 commandes/s. Avec un lot toutes les 2 s au lieu de 10, le lag maximal passe d'environ 2 000 à moins de 1 000 messages, et le temps passé au-dessus de 1 000 de la moitié à presque rien. Le lag suit à peu près le débit multiplié par l'intervalle plus la durée d'un lot. En revanche, 12 partitions au lieu de 3 ne le réduisent pas : les lots s'allongent de 20 à 30 %. Un lot de quelques centaines de messages prend déjà 1,6 à 1,8 s, et un lot de 60 000 en prend 2,5 à 3,6 : le coût d'un lot est presque fixe, et la lecture de Kafka n'est pas le goulot. Plus de partitions servirait avec plusieurs consommateurs en parallèle ou un traitement plus lourd par message. Les topics gardent donc 3 partitions.
+Le lag a lui aussi été mesuré avant et après, à 150 commandes/s, quand une commande ne faisait qu'un message. Depuis, chaque commande envoie sa création puis sa confirmation ou son refus : la preuve garde la même charge en messages (75 commandes/s). Avec un lot toutes les 2 s au lieu de 10, le lag maximal passe d'environ 2 000 à moins de 1 000 messages, et le temps passé au-dessus de 1 000 de la moitié à presque rien. Le lag suit à peu près le débit multiplié par l'intervalle plus la durée d'un lot. En revanche, 12 partitions au lieu de 3 ne le réduisent pas : les lots s'allongent de 20 à 30 %. Un lot de quelques centaines de messages prend déjà 1,6 à 1,8 s, et un lot de 60 000 en prend 2,5 à 3,6 : le coût d'un lot est presque fixe, et la lecture de Kafka n'est pas le goulot. Plus de partitions servirait avec plusieurs consommateurs en parallèle ou un traitement plus lourd par message. Les topics gardent donc 3 partitions.
 
 ## Conséquences
 
