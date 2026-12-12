@@ -171,9 +171,10 @@ components:
           format: date
         orders:
           type: integer
-          description: Commandes distinctes de la journée.
+          description: Commandes payées et confirmées de la journée (événements order_confirmed), chacune comptée une fois.
         revenue_cents:
           type: integer
+          description: Montant des seules commandes payées et confirmées ; une commande refusée au paiement n'y entre pas.
         average_basket_cents:
           type: [integer, "null"]
           description: Chiffre d'affaires divisé par le nombre de commandes ; null sans commande.

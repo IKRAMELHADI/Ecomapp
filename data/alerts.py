@@ -83,7 +83,7 @@ def main():
         .load()
     )
     query = (
-        order_peaks(orders_per_minute(parse_orders(raw_df)), PEAK_PER_MINUTE)
+        order_peaks(orders_per_minute(parse_orders(raw_df, "order_created")), PEAK_PER_MINUTE)
         .writeStream.outputMode("update")
         .foreachBatch(lambda df, batch_id: merge_alerts(spark, TABLE, df, batch_id))
         .option("checkpointLocation", CHECKPOINT)

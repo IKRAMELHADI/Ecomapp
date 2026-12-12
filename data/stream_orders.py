@@ -52,7 +52,8 @@ TABLE_SCHEMA = StructType(
 )
 
 
-def parse_orders(raw_df):
+def parse_orders(raw_df, event_type="order_confirmed"):
+    # KPI : seules les commandes payées et confirmées (décision d'équipe du 12/12). Alerte de pic : order_created.
     events = (
         raw_df.withColumn("errors", errors_udf("value"))
         .select(F.from_json(F.col("value").cast("string"), ORDER_SCHEMA).alias("e"), "errors")
@@ -64,8 +65,11 @@ def parse_orders(raw_df):
             F.count(F.when(F.size("errors") > 0, True)).alias("rejetes"),
         )
     )
-    return events.where((F.size("errors") == 0) & (F.col("event_type") == "order_created")).select(
+    return events.where(
+        (F.size("errors") == 0) & (F.col("event_type") == event_type) & F.col("payload.order_id").isNotNull()
+    ).select(
         "event_id",
+        F.col("payload.order_id").alias("order_id"),
         F.to_timestamp("event_time").alias("event_ts"),
         F.col("payload.total_cents").alias("total_cents"),
     )
@@ -74,7 +78,8 @@ def parse_orders(raw_df):
 def orders_per_minute(orders_df):
     return (
         orders_df.withWatermark("event_ts", WATERMARK)
-        .dropDuplicatesWithinWatermark(["event_id"])
+        # Par commande et non par event_id : une confirmation republiée avec un nouvel event_id ne compte pas deux fois.
+        .dropDuplicatesWithinWatermark(["order_id"])
         .groupBy(F.window("event_ts", "1 minute"))
         .agg(F.count("*").alias("orders"), F.sum("total_cents").alias("revenue_cents"))
         .select(

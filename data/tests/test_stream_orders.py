@@ -21,9 +21,9 @@ def spark():
     session.stop()
 
 
-def order(order_id, total_cents, hour, minute, second=0):
+def order(order_id, total_cents, hour, minute, second=0, event_type="order_confirmed"):
     moment = datetime(2026, 11, 30, hour, minute, second, tzinfo=timezone.utc)
-    return make_event("order_created", order_id, {"order_id": order_id, "total_cents": total_cents}, event_time=moment)
+    return make_event(event_type, order_id, {"order_id": order_id, "total_cents": total_cents}, event_time=moment)
 
 
 def raw(spark, events):
@@ -67,7 +67,7 @@ def test_parse_keeps_valid_orders_only(spark):
 
     rows = parse_orders(raw(spark, [good, payment, decimal_total, b"pas du json"])).collect()
 
-    assert [(r.event_id, r.total_cents) for r in rows] == [(good["event_id"], 4990)]
+    assert [(r.event_id, r.order_id, r.total_cents) for r in rows] == [(good["event_id"], 1, 4990)]
     assert rows[0].event_ts == datetime(2026, 11, 30, 12, 0, 30)
 
 
@@ -121,6 +121,36 @@ def test_rejected_events_are_counted_not_aggregated(spark, tmp_path):
     # Le paiement est valide mais n'est pas une commande : ni compté dans le KPI, ni rejeté.
     assert rows == [(0, 1, 1000)]
     assert counts == {"lus": 5, "rejetes": 3}
+
+
+def test_only_confirmed_orders_count_once_each(spark, tmp_path):
+    paid = order(1, 1000, 12, 0, 10)
+    resent = order(1, 1000, 12, 0, 15)
+    batch = [
+        order(1, 1000, 12, 0, 5, "order_created"),
+        paid,
+        paid,
+        resent,
+        order(2, 25000, 12, 0, 20, "order_created"),
+        order(2, 25000, 12, 0, 20, "order_failed"),
+        order(3, 700, 12, 0, 30, "order_created"),
+    ]
+
+    rows, _, _ = run_stream(spark, tmp_path, [batch])
+
+    # Refusée, ou créée sans confirmation : hors KPI. Republiée avec un autre event_id : comptée une fois.
+    assert resent["event_id"] != paid["event_id"]
+    assert rows == [(0, 1, 1000)]
+
+
+def test_order_without_id_is_not_counted(spark, tmp_path):
+    anonymous = make_event("order_confirmed", 9, {"total_cents": 500},
+                           event_time=datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc))
+
+    rows, _, counts = run_stream(spark, tmp_path, [[order(1, 1000, 12, 0, 10), anonymous]])
+
+    assert rows == [(0, 1, 1000)]
+    assert counts == {"lus": 2, "rejetes": 0}
 
 
 def window_row(spark, minute, orders, revenue):

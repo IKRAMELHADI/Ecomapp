@@ -61,7 +61,8 @@ def test_one_alert_per_minute_updated_as_the_minute_fills(spark, tmp_path):
             seen.append(alerts(spark, path))
 
     query = (
-        order_peaks(orders_per_minute(parse_orders(spark.readStream.option("maxFilesPerTrigger", 1).text(str(source)))), 2)
+        order_peaks(orders_per_minute(parse_orders(spark.readStream.option("maxFilesPerTrigger", 1).text(str(source)),
+                                                     "order_created")), 2)
         .writeStream.outputMode("update")
         .foreachBatch(write)
         .option("checkpointLocation", str(tmp_path / "checkpoint"))
