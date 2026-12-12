@@ -1,0 +1,173 @@
+# docker-compose.integration.yml
+# Environnement d'intégration isolé pour AquaSave
+# Projet: aquasave-integration
+# Ne pas utiliser pour le développement - ports et volumes dédiés
+
+services:
+  # ============================================================
+  # PostgreSQL - Instance dédiée pour l'intégration
+  # ============================================================
+  postgres:
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    container_name: aquasave-integration-postgres
+    restart: "no"  # Pas de redémarrage auto en intégration
+    environment:
+      POSTGRES_DB: aquasave
+      POSTGRES_USER: aquasave
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+      # Mots de passe des rôles de service (injectés via secrets)
+      INVENTORY_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
+      PAYMENTS_DB_PASSWORD_FILE: /run/secrets/payments_db_password
+      ORDERS_DB_PASSWORD_FILE: /run/secrets/orders_db_password
+    # Pas de publication de port hôte - accès interne seulement via DNS
+    # expose:
+    #   - "5432"
+    volumes:
+      - integration_postgres_data:/var/lib/postgresql/data
+      - ./database/postgres:/docker-entrypoint-initdb.d:ro
+    networks:
+      - aquasave-integration
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    secrets:
+      - pg_admin_password
+      - inventory_db_password
+      - payments_db_password
+      - orders_db_password
+
+  # ============================================================
+  # Inventory - Spring Boot 4.1.0, Java 21
+  # ============================================================
+  inventory:
+    build:
+      context: ./services/inventory
+      dockerfile: Dockerfile
+    container_name: aquasave-integration-inventory
+    restart: "no"
+    environment:
+      INVENTORY_HOST: "0.0.0.0"
+      INVENTORY_PORT: "8081"
+      INVENTORY_DB_URL: "jdbc:postgresql://postgres:5432/aquasave"
+      INVENTORY_DB_USER: "inventory_service"
+      INVENTORY_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
+    ports:
+      - "18081:8081"  # Port hôte dédié (évite conflit avec 8081 dev)
+    networks:
+      - aquasave-integration
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8081/v1/warehouses"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    secrets:
+      - inventory_db_password
+    entrypoint: ["sh", "-c", "export INVENTORY_DB_PASSWORD=$(cat /run/secrets/inventory_db_password) && java -jar app.jar"]
+
+  # ============================================================
+  # Payments - FastAPI, Python 3.14
+  # ============================================================
+  payments:
+    build:
+      context: ./services/payments
+      dockerfile: Dockerfile
+    container_name: aquasave-integration-payments
+    restart: "no"
+    environment:
+      PAYMENTS_DB_HOST: "postgres"
+      PAYMENTS_DB_PORT: "5432"
+      PAYMENTS_DB_NAME: "aquasave"
+      PAYMENTS_DB_USER: "payments_service"
+      PAYMENTS_DB_PASSWORD_FILE: /run/secrets/payments_db_password
+    ports:
+      - "18082:8082"  # Port hôte dédié
+    networks:
+      - aquasave-integration
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8082/docs"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    secrets:
+      - payments_db_password
+    entrypoint: ["sh", "-c", "export PAYMENTS_DB_PASSWORD=$(cat /run/secrets/payments_db_password) && python -m uvicorn payments.main:create_app --factory --host 0.0.0.0 --port 8082 --app-dir /app"]
+
+  # ============================================================
+  # Orders - Django, Python 3.14
+  # ============================================================
+  orders:
+    build:
+      context: ./services/orders
+      dockerfile: Dockerfile
+    container_name: aquasave-integration-orders
+    restart: "no"
+    environment:
+      ORDERS_DB_HOST: "postgres"
+      ORDERS_DB_PORT: "5432"
+      ORDERS_DB_NAME: "aquasave"
+      ORDERS_DB_USER: "orders_service"
+      ORDERS_DB_PASSWORD_FILE: /run/secrets/orders_db_password
+      INVENTORY_URL: "http://inventory:8081"
+      PAYMENTS_URL: "http://payments:8082"
+    ports:
+      - "18083:8083"  # Port hôte dédié
+    networks:
+      - aquasave-integration
+    depends_on:
+      postgres:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8083/openapi.json"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    secrets:
+      - orders_db_password
+    entrypoint: ["sh", "-c", "export ORDERS_DB_PASSWORD=$(cat /run/secrets/orders_db_password) && python manage.py runserver 0.0.0.0:8083 --noreload"]
+
+# ============================================================
+# Réseau dédié
+# ============================================================
+networks:
+  aquasave-integration:
+    name: aquasave-integration-net
+    driver: bridge
+
+# ============================================================
+# Volumes dédiés (isolés du développement)
+# ============================================================
+volumes:
+  integration_postgres_data:
+    name: aquasave-integration-postgres-data
+
+# ============================================================
+# Secrets (mots de passe injectés au runtime, pas dans l'image)
+# ============================================================
+secrets:
+  pg_admin_password:
+    file: ./secrets/pg_admin_password.txt
+  inventory_db_password:
+    file: ./secrets/inventory_db_password.txt
+  payments_db_password:
+    file: ./secrets/payments_db_password.txt
+  orders_db_password:
+    file: ./secrets/orders_db_password.txt

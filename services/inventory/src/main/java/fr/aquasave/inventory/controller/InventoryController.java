@@ -53,10 +53,13 @@ public class InventoryController {
     }
 
     @GetMapping("/v1/inventory")
-    public List<StockResponse> stock(@RequestParam("product_id") int productId) {
-        if (productId <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    public List<StockResponse> stock(@RequestParam(value = "product_id", required = false) Integer productId) {
+        if (productId != null) {
+            if (productId <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            }
+            return service.stock(productId);
         }
-        return service.stock(productId);
+        return service.allStock();
     }
 }

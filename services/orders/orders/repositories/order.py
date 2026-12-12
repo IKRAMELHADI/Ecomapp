@@ -9,6 +9,10 @@ class OrderRepository:
                 FROM orders.checkout_requests c JOIN orders.orders o
                 ON (o.id,o.created_at)=(c.order_id,c.order_created_at)"""
 
+    LIST_SELECT = """SELECT o.id,o.created_at,o.status,o.total_cents
+                     FROM orders.orders o JOIN orders.checkout_requests c
+                     ON (o.id,o.created_at)=(c.order_id,c.order_created_at)"""
+
     def __init__(self, connection):
         self.connection = connection
 
@@ -19,6 +23,28 @@ class OrderRepository:
     def by_id(self, order_id):
         row = self.connection.execute(self.SELECT + " WHERE c.order_id=%s", (order_id,)).fetchone()
         return Checkout(**row) if row else None
+
+    def list(self, cursor=None, limit=20, status=None, customer_id=None):
+        where_clauses = []
+        params = []
+        if cursor is not None:
+            where_clauses.append("o.id < %s")
+            params.append(cursor)
+        if status is not None:
+            where_clauses.append("o.status = %s")
+            params.append(status)
+        if customer_id is not None:
+            where_clauses.append("o.customer_id = %s")
+            params.append(customer_id)
+        where_sql = " WHERE " + " AND ".join(where_clauses) if where_clauses else ""
+        limit_param = limit + 1
+        params.append(limit_param)
+        sql = f"{self.LIST_SELECT}{where_sql} ORDER BY o.id DESC LIMIT %s"
+        rows = self.connection.execute(sql, tuple(params)).fetchall()
+        has_more = len(rows) > limit
+        items = rows[:limit]
+        next_cursor = items[-1]["id"] if has_more else None
+        return items, next_cursor, has_more
 
     def create(self, key, body):
         with self.connection.transaction():

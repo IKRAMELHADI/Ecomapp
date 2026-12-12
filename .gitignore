@@ -19,3 +19,9 @@ database/postgres/backups/
 
 # Java build outputs
 **/target/
+
+# Secrets d'intégration (jamais versionnés)
+secrets/
+
+# Artefacts d'intégration
+artifacts/integration/

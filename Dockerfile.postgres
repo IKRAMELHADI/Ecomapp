@@ -1,0 +1,11 @@
+# Dockerfile pour PostgreSQL avec initialisation des mots de passe des services
+FROM postgres:16
+
+# Copier les scripts SQL d'initialisation
+COPY database/postgres/ /docker-entrypoint-initdb.d/
+
+# Copier le script d'initialisation des mots de passe
+COPY scripts/init-service-passwords.sh /docker-entrypoint-initdb.d/99-init-service-passwords.sh
+
+# Rendre le script exécutable
+RUN chmod +x /docker-entrypoint-initdb.d/99-init-service-passwords.sh

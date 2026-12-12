@@ -33,6 +33,14 @@ public class InventoryService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<StockResponse> allStock() {
+        return repository.allStock().stream()
+                .map(stock -> new StockResponse(stock.productId(), stock.warehouseId(), stock.quantity(),
+                        stock.reservedQuantity(), stock.quantity() - stock.reservedQuantity()))
+                .toList();
+    }
+
     @Transactional
     public WarehouseResponse createWarehouse(CreateWarehouseRequest request) {
         var warehouse = repository.createWarehouse(request.name().strip(), request.capacityUnits());

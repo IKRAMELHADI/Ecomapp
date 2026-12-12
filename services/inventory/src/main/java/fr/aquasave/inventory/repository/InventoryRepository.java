@@ -71,4 +71,12 @@ public class InventoryRepository {
                 """, (rs, row) -> new Stock(rs.getInt("product_id"), rs.getInt("warehouse_id"),
                 rs.getInt("quantity"), rs.getInt("reserved_quantity")), productId);
     }
+
+    public List<Stock> allStock() {
+        return jdbc.query("""
+                SELECT product_id, warehouse_id, quantity, reserved_quantity
+                FROM inventory.stock ORDER BY product_id, warehouse_id
+                """, (rs, row) -> new Stock(rs.getInt("product_id"), rs.getInt("warehouse_id"),
+                rs.getInt("quantity"), rs.getInt("reserved_quantity")));
+    }
 }

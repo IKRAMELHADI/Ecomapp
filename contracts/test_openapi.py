@@ -1,0 +1,199 @@
+"""Contract publication checks, deliberately outside DB integration fixtures."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import ValidationError
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import export_openapi as export
+
+
+def expand(schema, document):
+    if isinstance(schema, list):
+        return [expand(v, document) for v in schema]
+    if not isinstance(schema, dict):
+        return schema
+    if "$ref" in schema:
+        target = document
+        for key in schema["$ref"].removeprefix("#/").split("/"):
+            target = target[key]
+        return expand(target, document)
+    return {k: expand(v, document) for k, v in schema.items()}
+
+
+class ContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.documents = export.build_documents()
+
+    def test_published_contracts_are_current_and_valid(self):
+        export.publish(self.documents, export.DESTINATION, check=True)
+        for document in self.documents.values():
+            export.validate_document(document)
+
+    def test_missing_and_stale_exports_are_rejected_without_writing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            destination = Path(folder)
+            with self.assertRaisesRegex(RuntimeError, "Missing or stale"):
+                export.publish(self.documents, destination, check=True)
+            self.assertEqual(list(destination.iterdir()), [])
+            export.publish(self.documents, destination)
+            path = destination / "payments.yaml"
+            path.write_text("stale", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "payments"):
+                export.publish(self.documents, destination, check=True)
+            self.assertEqual(path.read_text(encoding="utf-8"), "stale")
+
+    def test_unresolved_reference_is_rejected(self):
+        document = deepcopy(self.documents["orders"])
+        document["paths"]["/v1/orders"]["post"]["requestBody"]["content"]["application/json"]["schema"] = {
+            "$ref": "#/components/schemas/Missing"}
+        with self.assertRaisesRegex(ValueError, "Unresolved OpenAPI reference"):
+            export.validate_document(document)
+
+    def test_inventory_operations_match_real_controllers(self):
+        directory = ROOT / "services/inventory/src/main/java/fr/aquasave/inventory/controller"
+        actual = set()
+        for name in ("InventoryController.java", "ReservationController.java"):
+            actual.update((path, method.lower()) for method, path in re.findall(
+                r'@(Get|Post|Put)Mapping\("([^"]+)"\)', (directory / name).read_text(encoding="utf-8")))
+        published = {(path, method) for path, operations in self.documents["inventory"]["paths"].items()
+                     for method in operations if method in {"get", "post", "put"}}
+        self.assertEqual(actual, published)
+        self.assertEqual(len(actual), 8)
+
+    def test_inventory_schemas_match_dto_fields_and_integer_constraints(self):
+        directory = ROOT / "services/inventory/src/main/java/fr/aquasave/inventory/dto"
+        schemas = self.documents["inventory"]["components"]["schemas"]
+        for java, name in {"CreateWarehouseRequest": "CreateWarehouse", "CreateStockRequest": "CreateStock",
+                           "UpdateStockRequest": "UpdateStock", "CreateReservationRequest": "CreateReservation",
+                           "WarehouseResponse": "Warehouse", "StockResponse": "Stock",
+                           "ReservationResponse": "Reservation"}.items():
+            source = (directory / f"{java}.java").read_text(encoding="utf-8").split("public record", 1)[1]
+            fields = re.findall(r'(?:@JsonProperty\("([^"]+)"\)\s*)?(?:@\w+(?:\([^)]*\))?\s+)*(int|Integer|String|UUID)\s+(\w+)', source)
+            properties = expand(schemas[name], self.documents["inventory"])["properties"]
+            self.assertEqual({alias or field for alias, _, field in fields}, set(properties), java)
+            for alias, field_type, field in fields:
+                schema = properties[alias or field]
+                if field_type in {"int", "Integer"}:
+                    self.assertEqual(schema["type"], "integer")
+                    self.assertEqual(schema["format"], "int32")
+                if field_type == "UUID":
+                    self.assertEqual(schema["format"], "uuid")
+            if java.endswith("Request"):
+                self.assertFalse(schemas[name]["additionalProperties"])
+                for match in re.finditer(r'((?:@\w+(?:\([^)]*\))?\s*)*)(Integer|String)\s+(\w+)', source):
+                    annotations, _, field = match.groups()
+                    alias = re.search(r'@JsonProperty\("([^"]+)"\)', annotations)
+                    key = alias.group(1) if alias else field
+                    if "@NotNull" in annotations or "@NotBlank" in annotations:
+                        self.assertIn(key, schemas[name]["required"])
+                    if "@PositiveOrZero" in annotations:
+                        self.assertEqual(properties[key]["minimum"], 0)
+                    elif "@Positive" in annotations:
+                        self.assertEqual(properties[key]["minimum"], 1)
+
+    def test_identifiers_and_state_contracts(self):
+        for service, schema, fields in (("orders", "OrderResponse", ("order_id", "payment_id")),
+                                         ("payments", "PaymentResponse", ("id", "order_id"))):
+            properties = self.documents[service]["components"]["schemas"][schema]["properties"]
+            for name in fields:
+                node = properties[name]
+                integer = next((v for v in node.get("anyOf", []) if v.get("type") == "integer"), node)
+                self.assertEqual((integer["format"], integer["minimum"], integer["maximum"]), ("int32", 1, 2147483647))
+        properties = self.documents["orders"]["components"]["schemas"]["OrderResponse"]["properties"]
+        self.assertEqual(properties["reservation_id"]["anyOf"][0]["format"], "uuid")
+        self.assertIn("released", properties["stage"]["enum"])
+        self.assertIn("payment_failed", properties["status"]["enum"])
+
+    def test_api_surface_does_not_invent_future_features(self):
+        self.assertEqual(set(self.documents["orders"]["paths"]["/v1/orders"]), {"post", "get"})
+        for document in self.documents.values():
+            self.assertFalse(any(path in document["paths"] for path in ("/health", "/ready", "/metrics")))
+            self.assertNotIn("security", document)
+        header = self.documents["orders"]["paths"]["/v1/orders"]["post"]["responses"]["503"]["headers"]["Retry-After"]
+        self.assertEqual(header["schema"]["enum"], ["1"])
+
+    def test_documented_json_examples_match_published_schemas(self):
+        guide = (ROOT / "docs/integration-contracts-ameni.md").read_text(encoding="utf-8")
+        samples = re.findall(r'<!-- schema: (\w+)\.(\w+) -->\s*\x60{3}json\s*(.*?)\s*\x60{3}', guide, re.S)
+        self.assertGreaterEqual(len(samples), 8)
+        for service, name, raw in samples:
+            document = self.documents[service]
+            schema = expand(document["components"]["schemas"][name], document)
+            Draft202012Validator(schema, format_checker=FormatChecker()).validate(json.loads(raw))
+
+    def test_invalid_identity_examples_are_rejected(self):
+        schema = expand(self.documents["inventory"]["components"]["schemas"]["CreateStock"], self.documents["inventory"])
+        for value in (0, -1, 2147483648, "1001", True):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                Draft202012Validator(schema).validate({"product_id": value, "warehouse_id": 1, "quantity": 0})
+
+    def test_python_handlers_and_serializers_without_database(self):
+        # Actual middleware/routers/serializers; no successful business transaction is claimed.
+        common = '''
+import json, socket, sys
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+def forbidden(*args, **kwargs): raise AssertionError("Unexpected database/network access")
+'''
+        cases = {
+            "payments": '''
+from payments.main import create_app
+from payments.config import Settings
+from payments.schemas.payment import PaymentResponse
+from fastapi.testclient import TestClient
+with patch("payments.main.create_pool", forbidden), patch("psycopg.connect",forbidden):
+ c=TestClient(create_app(Settings(password="offline-test-placeholder")))
+ for path in ["0","-1","abc","2147483648"]:
+  r=c.get("/v1/payments/"+path); assert r.status_code==422
+ r=c.post("/v1/payments",json={}); assert r.status_code==422
+ assert r.headers["content-type"].startswith("application/problem+json")
+ assert r.json()["type"]=="about:blank" and r.json()["errors"]
+ for bad in [True,"900",1.0,0,2147483648]:
+  r=c.post("/v1/payments",json={"order_id":bad,"amount_cents":790,"currency":"EUR"},headers={"Idempotency-Key":"offline-test"})
+  assert r.status_code==422
+ assert c.put("/v1/payments").status_code==405
+ r=c.get("/absent"); assert r.status_code==404
+ r=PaymentResponse.model_validate_json('{"id":42,"order_id":900,"amount_cents":20001,"currency":"EUR","status":"failed","created_at":"2026-12-12T12:00:00Z"}')
+ assert r.model_dump(mode="json")["decline_reason"]=="amount_exceeds_limit"
+ c.close()
+''',
+            "orders": '''
+import os
+os.environ["DJANGO_SETTINGS_MODULE"]="orders.settings"
+import django
+django.setup()
+from django.test import Client
+from orders.schemas.order import OrderResponse
+with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers.order.get_runtime",forbidden),patch("psycopg.connect",forbidden):
+ c=Client()
+ assert c.get("/v1/orders").status_code==405
+ assert c.get("/v1/orders/2147483648").status_code==422
+ assert c.post("/v1/orders",data="{}",content_type="text/plain").status_code==415
+ r=c.post("/v1/orders",data="{}",content_type="application/json")
+ assert r.status_code==422 and r.json()["type"]=="about:blank"
+ for bad in [True,"1001",1.0,0,2147483648]:
+  body={"customer_id":1,"product_id":bad,"warehouse_id":1,"quantity":2,"unit_price_cents":790,"currency":"EUR"}
+  assert c.post("/v1/orders",data=json.dumps(body),content_type="application/json",headers={"Idempotency-Key":"offline-test"}).status_code==422
+ assert c.post("/v1/orders",data='{"padding":"'+ "x"*17000+'"}',content_type="application/json",headers={"Idempotency-Key":"offline-test"}).status_code==413
+ r=OrderResponse.model_validate_json('{"order_id":900,"created_at":"2026-12-12T12:00:00Z","status":"paid","stage":"confirmed","total_cents":1580,"currency":"EUR","reservation_id":"12345678-1234-4234-8234-123456789012","payment_id":42,"retryable":false}')
+ assert r.model_dump(mode="json")["payment_id"]==42
+'''}
+        for service, case in cases.items():
+            result = subprocess.run([str(export.service_python(service)), "-I", "-B", "-c", common + case,
+                                     str(ROOT / "services" / service)], capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, 0, service + ": " + result.stderr.decode(errors="replace"))
+
+
+if __name__ == "__main__":
+    unittest.main()
+

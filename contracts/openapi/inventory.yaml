@@ -1,0 +1,511 @@
+# Export automatique : scripts/export_openapi.py ; ne pas éditer.
+openapi: 3.0.3
+info:
+  title: AquaSave Inventory
+  version: 0.1.0
+  description: Consultation, initialisation, ajustement et réservations du stock. product_id est un entier positif
+    partagé avec Catalog. Une ligne représente le stock d'un produit dans un entrepôt. Authentification Gateway
+    à intégrer dans un prochain lot. Les erreurs métier 404/409/503 utilisent ProblemDetail ; le corps des 400 de
+    validation framework n'est pas normalisé ici.
+servers:
+- url: http://127.0.0.1:8081
+paths:
+  /v1/warehouses:
+    post:
+      operationId: createWarehouse
+      summary: Créer un entrepôt
+      description: Le nom est nettoyé des espaces périphériques et doit être unique (sensible à la casse).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWarehouse'
+      responses:
+        '201':
+          description: Entrepôt créé avec identifiant généré
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warehouse'
+        '400':
+          description: Corps absent, invalide ou contenant un champ inconnu
+        '409':
+          description: Nom d'entrepôt déjà utilisé
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    get:
+      operationId: listWarehouses
+      summary: Lister les entrepôts par identifiant croissant
+      responses:
+        '200':
+          description: Entrepôts ; liste vide si aucun entrepôt
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Warehouse'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/inventory:
+    post:
+      operationId: createInitialStock
+      summary: Initialiser le stock d'un produit dans un entrepôt
+      description: Création uniquement, reserved_quantity vaut 0. Un couple produit/entrepôt existant est refusé
+        sans modification. La somme des quantités ne peut pas dépasser la capacité de l'entrepôt ; les créations
+        concurrentes sont sérialisées par entrepôt. L'existence du produit dans Catalog n'est pas encore vérifiée.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStock'
+      responses:
+        '201':
+          description: Stock initial créé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stock'
+        '400':
+          description: Corps absent, invalide ou contenant un champ inconnu (dont reserved_quantity)
+        '404':
+          description: Entrepôt inexistant
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Stock déjà présent ou capacité d'entrepôt dépassée
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    get:
+      operationId: getProductStock
+      summary: Consulter le stock d'un produit, trié par entrepôt
+      parameters:
+      - in: query
+        name: product_id
+        required: true
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        example: 101
+      responses:
+        '200':
+          description: Stocks par entrepôt. Un produit sans ligne de stock retourne []. Une ligne avec available_quantity
+            à 0 indique un stock épuisé ou entièrement réservé. Cette API ne vérifie pas l'existence dans Catalog.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Stock'
+              example:
+              - product_id: 101
+                warehouse_id: 1
+                quantity: 10
+                reserved_quantity: 2
+                available_quantity: 8
+        '400':
+          description: product_id absent, non entier, non positif ou hors int32
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/inventory/{product_id}:
+    put:
+      operationId: updateStockQuantity
+      summary: Remplacer la quantité physique totale d'un stock existant
+      description: product_id est l'identifiant entier du produit, et warehouse_id désigne l'entrepôt du stock.
+        quantity est la nouvelle quantité totale, pas un ajout. expected_quantity est la quantité totale précédemment
+        lue par le client. Une différence avec la quantité actuelle renvoie 409 sans écriture. reserved_quantity
+        est conservée ; quantity ne peut pas lui être inférieure. La somme des stocks de l'entrepôt doit respecter
+        sa capacité. Les contrôles et la modification sont transactionnels et protégés par verrous. Rejouer un ancien
+        PUT après une modification effective renvoie 409 ; un PUT dont expected_quantity et quantity valent la quantité
+        actuelle renvoie 200. Aucun stock ni entrepôt n'est créé par cette route.
+      parameters:
+      - in: path
+        name: product_id
+        required: true
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStock'
+            example:
+              warehouse_id: 1
+              quantity: 25
+              expected_quantity: 20
+      responses:
+        '200':
+          description: Stock ajusté ou quantité actuelle conservée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stock'
+        '400':
+          description: Identifiants, corps ou quantités invalides ; champs inconnus refusés
+        '404':
+          description: Entrepôt ou couple produit/entrepôt inexistant
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Quantité actuelle différente de celle attendue, réservations non couvertes ou capacité dépassée
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/reservations:
+    post:
+      operationId: reserveStock
+      summary: Réserver du stock sans diminuer la quantité physique
+      description: La clé est persistée dans PostgreSQL avec la réservation. Une même clé et les mêmes champs renvoient
+        la réservation existante dans son état courant, sans modifier le stock, y compris après confirmation ou
+        libération. Changer un champ avec cette clé est refusé. Un échec de réservation ne conserve ni réservation
+        ni clé et peut être retenté avec la même demande.
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        description: Clé opaque, sensible à la casse, unique pour toutes les réservations ; sans expiration automatique.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: ^[!-~]{1,200}$
+        example: order-900-line-1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservation'
+      responses:
+        '201':
+          description: Réservation créée ; reserved_quantity augmenté atomiquement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '200':
+          description: Demande rejouée, réservation existante sans nouvel effet de stock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          description: Corps ou clé absent ou invalide ; entiers positifs requis, champs inconnus refusés
+        '404':
+          description: Aucun stock pour ce couple produit/entrepôt
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Stock insuffisant ou clé déjà utilisée avec une demande différente
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/reservations/{id}/confirm:
+    post:
+      operationId: confirmReservation
+      summary: Confirmer une réservation et consommer le stock
+      description: 'Transition reserved vers confirmed : quantity et reserved_quantity diminuent de la quantité
+        réservée. Rejouer la confirmation renvoie 200 sans nouvel effet. Une réservation released ne peut pas être
+        confirmée. Aucun corps requis.'
+      parameters:
+      - $ref: '#/components/parameters/ReservationId'
+      responses:
+        '200':
+          description: Réservation confirmée ou confirmation déjà effectuée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          description: Identifiant UUID invalide
+        '404':
+          description: Réservation introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Réservation déjà libérée ou compteur réservé incohérent
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/reservations/{id}/release:
+    post:
+      operationId: releaseReservation
+      summary: Libérer une réservation sans diminuer le stock physique
+      description: 'Transition reserved vers released : reserved_quantity diminue de la quantité réservée. Rejouer
+        la libération renvoie 200 sans nouvel effet. Une réservation confirmed ne peut pas être libérée. Aucun corps
+        requis.'
+      parameters:
+      - $ref: '#/components/parameters/ReservationId'
+      responses:
+        '200':
+          description: Réservation libérée ou libération déjà effectuée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          description: Identifiant UUID invalide
+        '404':
+          description: Réservation introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Réservation déjà confirmée ou compteur réservé incohérent
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  parameters:
+    ReservationId:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unavailable:
+      description: Accès PostgreSQL indisponible ; aucun détail SQL exposé
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required:
+            - type
+            - title
+            - status
+            - detail
+            properties:
+              type:
+                type: string
+              title:
+                type: string
+              status:
+                type: integer
+                enum:
+                - 503
+              detail:
+                type: string
+                example: Le stock est temporairement indisponible.
+  schemas:
+    UpdateStock:
+      type: object
+      additionalProperties: false
+      required:
+      - warehouse_id
+      - quantity
+      - expected_quantity
+      properties:
+        warehouse_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        quantity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        expected_quantity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+    PositiveInteger:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 2147483647
+    CreateReservation:
+      type: object
+      additionalProperties: false
+      required:
+      - order_id
+      - product_id
+      - warehouse_id
+      - quantity
+      properties:
+        order_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        product_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        warehouse_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        quantity:
+          $ref: '#/components/schemas/PositiveInteger'
+    Reservation:
+      type: object
+      required:
+      - id
+      - order_id
+      - product_id
+      - warehouse_id
+      - quantity
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        product_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        warehouse_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        quantity:
+          $ref: '#/components/schemas/PositiveInteger'
+        status:
+          type: string
+          enum:
+          - reserved
+          - confirmed
+          - released
+    CreateWarehouse:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - capacity_units
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: \S
+        capacity_units:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+    CreateStock:
+      type: object
+      additionalProperties: false
+      required:
+      - product_id
+      - warehouse_id
+      - quantity
+      properties:
+        product_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        warehouse_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        quantity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+    Warehouse:
+      type: object
+      required:
+      - id
+      - name
+      - capacity_units
+      properties:
+        id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        name:
+          type: string
+        capacity_units:
+          type: integer
+          format: int32
+          minimum: 1
+    Stock:
+      type: object
+      required:
+      - product_id
+      - warehouse_id
+      - quantity
+      - reserved_quantity
+      - available_quantity
+      properties:
+        product_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        warehouse_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        quantity:
+          type: integer
+          format: int32
+          minimum: 0
+        reserved_quantity:
+          type: integer
+          format: int32
+          minimum: 0
+        available_quantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: quantity moins reserved_quantity
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+x-publication:
+  generator: scripts/export_openapi.py
+  service: inventory
+  source: services/inventory/openapi.yaml
+  note: Métadonnées complétées d'après contrôleurs/modèles/SQL ; aucune authentification métier implémentée. Ne
+    pas éditer cet export.

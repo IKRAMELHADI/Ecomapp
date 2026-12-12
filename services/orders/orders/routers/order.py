@@ -11,7 +11,7 @@ from psycopg.errors import InsufficientPrivilege, UndefinedColumn, UndefinedTabl
 from psycopg_pool import PoolClosed, PoolTimeout, TooManyRequests
 
 from orders.clients.runtime import get_runtime
-from orders.schemas.order import CreateOrderRequest, OrderResponse
+from orders.schemas.order import CreateOrderRequest, OrderResponse, OrderListParams, OrderListResponse, OrderListItem
 from orders.services.checkout import CheckoutService
 from orders.services.errors import OrderError
 
@@ -76,6 +76,30 @@ def get_order(request,order_id):
     return JsonResponse(CheckoutService(get_runtime()).get(int(order_id)).model_dump(mode="json"))
 
 
+@errors
+def list_orders(request):
+    if request.method!="GET":
+        return method_error(request,"GET")
+    try:
+        params = OrderListParams(
+            cursor=int(request.GET.get("cursor")) if request.GET.get("cursor") else None,
+            limit=int(request.GET.get("limit", 20)),
+            status=request.GET.get("status"),
+            customer_id=int(request.GET.get("customer_id")) if request.GET.get("customer_id") else None,
+        )
+    except (ValueError, ValidationError):
+        return problem(request,422,"Paramètres de pagination invalides.")
+    items, next_cursor, has_more = get_runtime().repository.list(
+        cursor=params.cursor, limit=params.limit, status=params.status, customer_id=params.customer_id
+    )
+    item_list = [OrderListItem(
+        order_id=row["id"], created_at=row["created_at"], status=row["status"],
+        stage=row["stage"], total_cents=row["total_cents"], currency="EUR"
+    ) for row in items]
+    response = OrderListResponse(items=item_list, next_cursor=next_cursor, has_more=has_more)
+    return JsonResponse(response.model_dump(mode="json"))
+
+
 def not_found(request,exception=None):
     return problem(request,404,"Route introuvable.")
 
@@ -87,11 +111,21 @@ def server_error(request):
 def openapi(request):
     errors={str(status):{"description":description} for status,description in (
         (409,"Clé incompatible ou stock refusé"),(422,"Données invalides"),(500,"Erreur interne"),(503,"Interruption rejouable"))}
+    list_errors={str(status):{"description":description} for status,description in (
+        (422,"Paramètres de pagination invalides"),(500,"Erreur interne"),(503,"Interruption rejouable"))}
     return JsonResponse({"openapi":"3.1.0","info":{"title":"AquaSave Orders","version":"0.1.0"},
         "paths":{"/v1/orders":{"post":{"summary":"Commande EUR mono-produit ; prix de démonstration fourni par l'appelant",
             "parameters":[{"in":"header","name":"Idempotency-Key","required":True,"schema":{"type":"string","pattern":"^[!-~]{1,200}$"}}],
             "requestBody":{"required":True,"content":{"application/json":{"schema":CreateOrderRequest.model_json_schema()}}},
             "responses":{"201":{"description":"Commande créée, vérifier status paid ou payment_failed","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},
-                         "200":{"description":"Commande rejouée ou reprise"},**errors}}},
+                         "200":{"description":"Commande rejouée ou reprise"},**errors}},
+            "get":{"summary":"Liste paginée des commandes",
+            "parameters":[
+                {"in":"query","name":"cursor","schema":{"type":"integer","minimum":1},"description":"Curseur exclusif (order_id)"},
+                {"in":"query","name":"limit","schema":{"type":"integer","minimum":1,"maximum":100,"default":20},"description":"Limite par page"},
+                {"in":"query","name":"status","schema":{"type":"string"},"description":"Filtrer par statut"},
+                {"in":"query","name":"customer_id","schema":{"type":"integer","minimum":1},"description":"Filtrer par client"}
+            ],
+            "responses":{"200":{"description":"Liste paginée des commandes","content":{"application/json":{"schema":OrderListResponse.model_json_schema()}}},**list_errors}}},
             "/v1/orders/{order_id}":{"get":{"parameters":[{"in":"path","name":"order_id","required":True,"schema":{"type":"integer","minimum":1}}],
                 "responses":{"200":{"description":"Avancement de la commande","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},"404":{"description":"Commande introuvable"},**errors}}}}})

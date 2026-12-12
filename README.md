@@ -324,6 +324,8 @@ Le format entier de `product_id` est confirmé. Inventory (y compris les ajustem
 
 ## Documentation et preuves
 
+- [Contrats API publiés, guide d’intégration Ameni et backlog](docs/integration-contracts-ameni.md)
+- [Validation locale du lot contrats et limites de la baseline](docs/validation-contracts-ameni.md)
 - [Architecture existante et cible](docs/architecture/architecture.mmd)
 - [Rapport de préparation ETL Olist](docs/reports/AquaSave_Rapport_Preparation_ETL_Olist.pdf)
 - [Revue de code et nettoyage](docs/REVUE_CODE.md)

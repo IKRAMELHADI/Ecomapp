@@ -1,0 +1,252 @@
+# Export automatique : scripts/export_openapi.py ; ne pas éditer.
+openapi: 3.1.0
+info:
+  title: AquaSave Payments
+  description: 'Simulateur EUR : accepté jusqu''à 20000 centimes inclus, refusé au-dessus. Saga Orders existante
+    en accès direct ; JWT et vérification Catalog futurs. Les GET peuvent lire l''historique BRL.'
+  version: 0.1.0
+paths:
+  /v1/payments:
+    post:
+      tags:
+      - Payments
+      summary: Create Payment
+      description: 'Simule un paiement EUR : accepté jusqu''à 20000 centimes inclus, refusé au-dessus. Un refus
+        métier est enregistré et renvoyé en 201 avec status=failed. La même clé et les mêmes champs renvoient le
+        paiement existant en 200.'
+      operationId: create_payment_v1_payments_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: ^[!-~]{1,200}$
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '200':
+          description: Demande rejouée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '409':
+          description: Clé incompatible ou commande déjà payée
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '422':
+          description: Corps ou clé absent ou invalide
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '503':
+          description: Accès PostgreSQL indisponible
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '500':
+          description: Erreur interne
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '405':
+          description: Méthode indisponible
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+  /v1/payments/{payment_id}:
+    get:
+      tags:
+      - Payments
+      summary: Get Payment
+      operationId: get_payment_v1_payments__payment_id__get
+      parameters:
+      - name: payment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 2147483647
+          exclusiveMinimum: 0
+          title: Payment Id
+          format: int32
+          minimum: 1
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '404':
+          description: Paiement introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '422':
+          description: Identifiant invalide
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '503':
+          description: Accès PostgreSQL indisponible
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '500':
+          description: Erreur interne
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '405':
+          description: Méthode indisponible
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+components:
+  schemas:
+    CreatePaymentRequest:
+      properties:
+        order_id:
+          type: integer
+          maximum: 2147483647
+          exclusiveMinimum: 0.0
+          title: Order Id
+          format: int32
+          minimum: 1
+        amount_cents:
+          type: integer
+          maximum: 2147483647.0
+          exclusiveMinimum: 0.0
+          title: Amount Cents
+        currency:
+          type: string
+          const: EUR
+          title: Currency
+      additionalProperties: false
+      type: object
+      required:
+      - order_id
+      - amount_cents
+      - currency
+      title: CreatePaymentRequest
+    PaymentResponse:
+      properties:
+        id:
+          type: integer
+          title: Id
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        order_id:
+          type: integer
+          title: Order Id
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        amount_cents:
+          type: integer
+          title: Amount Cents
+        currency:
+          type: string
+          enum:
+          - EUR
+          - BRL
+          title: Currency
+        status:
+          type: string
+          enum:
+          - pending
+          - succeeded
+          - failed
+          - refunded
+          title: Status
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        decline_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Decline Reason
+          readOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - order_id
+      - amount_cents
+      - currency
+      - status
+      - created_at
+      - decline_reason
+      title: PaymentResponse
+    ProblemResponse:
+      properties:
+        type:
+          const: about:blank
+          title: Type
+          type: string
+        title:
+          title: Title
+          type: string
+        status:
+          title: Status
+          type: integer
+        detail:
+          title: Detail
+          type: string
+        instance:
+          title: Instance
+          type: string
+        errors:
+          anyOf:
+          - items:
+              additionalProperties:
+                type: string
+              type: object
+            type: array
+          - type: 'null'
+          title: Errors
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      title: ProblemResponse
+      type: object
+servers:
+- url: http://127.0.0.1:8082
+x-publication:
+  generator: scripts/export_openapi.py
+  service: payments
+  source: payments.main.create_app().openapi()
+  note: Métadonnées complétées d'après contrôleurs/modèles/SQL ; aucune authentification métier implémentée. Ne
+    pas éditer cet export.
