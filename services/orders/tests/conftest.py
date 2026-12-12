@@ -79,7 +79,7 @@ def platform():
         else:
             pytest.fail("Disposable PostgreSQL did not become ready")
         with connect() as connection:
-            for filename in ("00_schema_snapshot.sql","03_create_roles.sql","05_partitioning.sql","06_payments_currency.sql","07_orders_checkout.sql"):
+            for filename in ("00_schema_snapshot.sql","03_create_roles.sql","05_partitioning.sql","06_payments_currency.sql","07_orders_checkout.sql","08_orders_outbox.sql","09_payments_outbox.sql"):
                 connection.execute(script(filename))
             for role,password in credentials.items():
                 connection.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role),sql.Literal(password)))

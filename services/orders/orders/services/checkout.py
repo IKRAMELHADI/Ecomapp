@@ -1,5 +1,6 @@
 """Durable Saga. No network call is enclosed in a database transaction."""
 import time
+import uuid
 from orders.repositories.order import OrderRepository
 from orders.schemas.order import OrderResponse
 from orders.services.errors import DependencyUnavailable, OrderError, StockRejected
@@ -41,12 +42,37 @@ class CheckoutService:
                 if checkout and checkout.request != body:
                     raise OrderError(409, "Cette clé d'idempotence correspond à une autre demande.")
                 checkout = checkout or repository.create(key,body)
+
+                # Generate correlation_id for the entire saga (only on first creation)
+                correlation_id = uuid.uuid4()
+                if created:
+                    # Write order_created event
+                    repository.write_outbox("order_created", checkout.order_id, correlation_id, {
+                        "order_id": checkout.order_id,
+                        "customer_id": checkout.request["customer_id"],
+                        "currency": checkout.request["currency"],
+                        "items": [{
+                            "product_id": checkout.request["product_id"],
+                            "quantity": checkout.request["quantity"],
+                            "unit_price_cents": checkout.request["unit_price_cents"]
+                        }],
+                        "total_cents": checkout.total_cents,
+                    })
+
                 try:
                     if checkout.stage == "created":
                         try:
                             reservation = self.runtime.inventory.reserve(checkout)
                         except StockRejected:
                             checkout = repository.advance(checkout,"stock_rejected",status="cancelled")
+                            # Write order_failed event
+                            repository.write_outbox("order_failed", checkout.order_id, correlation_id, {
+                                "order_id": checkout.order_id,
+                                "status": "cancelled",
+                                "total_cents": checkout.total_cents,
+                                "currency": checkout.request["currency"],
+                                "reason": "stock_rejected"
+                            })
                         else:
                             checkout = repository.advance(checkout,"reserved",reservation_id=reservation.id)
                     if checkout.stage == "reserved":
@@ -55,7 +81,25 @@ class CheckoutService:
                     if checkout.stage in ("payment_succeeded","payment_failed"):
                         confirm = checkout.stage == "payment_succeeded"
                         self.runtime.inventory.finish(checkout,confirm)
-                        checkout = repository.advance(checkout,"confirmed" if confirm else "released",status="paid" if confirm else "payment_failed")
+                        if confirm:
+                            checkout = repository.advance(checkout,"confirmed",status="paid")
+                            # Write order_confirmed event (only on successful payment)
+                            repository.write_outbox("order_confirmed", checkout.order_id, correlation_id, {
+                                "order_id": checkout.order_id,
+                                "status": "paid",
+                                "total_cents": checkout.total_cents,
+                                "currency": checkout.request["currency"],
+                            })
+                        else:
+                            checkout = repository.advance(checkout,"released",status="payment_failed")
+                            # Write order_failed event
+                            repository.write_outbox("order_failed", checkout.order_id, correlation_id, {
+                                "order_id": checkout.order_id,
+                                "status": "payment_failed",
+                                "total_cents": checkout.total_cents,
+                                "currency": checkout.request["currency"],
+                                "reason": "payment_failed"
+                            })
                 except DependencyUnavailable:
                     # Preserve the last committed checkpoint. Never release stock while
                     # the payment result is unknown: a retry resolves it with the same key.

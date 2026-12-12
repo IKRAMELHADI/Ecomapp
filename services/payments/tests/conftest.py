@@ -53,7 +53,7 @@ def postgres():
         else:
             pytest.fail("Disposable PostgreSQL did not become ready")
         with connect() as connection:
-            for name_sql in ("00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "06_payments_currency.sql"):
+            for name_sql in ("00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "06_payments_currency.sql", "09_payments_outbox.sql"):
                 connection.execute(script(name_sql))
             connection.execute(sql.SQL("ALTER ROLE payments_service PASSWORD {}").format(sql.Literal(service_password)))
         yield {"connect": connect, "settings": Settings(password=service_password, port=port)}

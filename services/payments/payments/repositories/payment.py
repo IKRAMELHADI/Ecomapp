@@ -1,5 +1,7 @@
 """SQL only: the caller owns the connection and transaction."""
+import uuid
 from psycopg import Connection
+from psycopg.types.json import Jsonb
 from payments.models.payment import Payment
 
 
@@ -27,3 +29,10 @@ class PaymentRepository:
                 VALUES (%s, %s, %s, %s, %s)
                 ON CONFLICT (idempotency_key) DO NOTHING RETURNING {self.COLUMNS}""",
             (order_id, amount_cents, currency, status, key)).fetchone())
+
+    def write_outbox(self, event_type: str, aggregate_id: int, correlation_id: str, payload: dict):
+        event_id = uuid.uuid4()
+        self.connection.execute("""
+            INSERT INTO payments.outbox (event_id, event_type, event_time, aggregate_id, correlation_id, payload)
+            VALUES (%s, %s, NOW(), %s, %s, %s)
+        """, (str(uuid.uuid4()), event_type, str(aggregate_id), str(correlation_id), Jsonb(payload)))

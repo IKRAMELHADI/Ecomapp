@@ -1,3 +1,4 @@
+import uuid
 from psycopg.types.json import Jsonb
 from orders.models.checkout import Checkout
 from orders.services.errors import OrderError
@@ -67,3 +68,11 @@ class OrderRepository:
                 self.connection.execute("UPDATE orders.orders SET status=%s WHERE id=%s AND created_at=%s",
                                         (status,checkout.order_id,checkout.order_created_at))
         return self.load(checkout.idempotency_key)
+
+    def write_outbox(self, event_type, aggregate_id, correlation_id, payload):
+        event_id = uuid.uuid4()
+        event_time = "NOW()"
+        self.connection.execute("""
+            INSERT INTO orders.outbox (event_id, event_type, event_time, aggregate_id, correlation_id, payload)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (str(event_id), event_type, event_time, str(aggregate_id), str(correlation_id), Jsonb(payload)))

@@ -1,5 +1,8 @@
+import uuid
 from psycopg.errors import UniqueViolation
 from psycopg_pool import ConnectionPool
+from psycopg.types.json import Jsonb
+import psycopg
 
 from payments.schemas.payment import CreatePaymentRequest, PaymentResponse
 from payments.models.payment import Payment
@@ -28,7 +31,7 @@ class PaymentService:
             raise PaymentConflict("Cette clé d'idempotence correspond à une autre demande.")
         return self.response(payment), False
 
-    def create(self, request: CreatePaymentRequest, key: str):
+    def create(self, request: CreatePaymentRequest, key: str, correlation_id: str = None):
         try:
             # Commit (including deferred failures) occurs before returning to the controller.
             with self.pool.connection() as connection:
@@ -41,6 +44,31 @@ class PaymentService:
                 if row is None:
                     # A concurrent request committed with this key during INSERT.
                     return self.replay(repository.by_key(key), request)
+                
+                # Write outbox event
+                event_type = "payment_succeeded" if status == "succeeded" else "payment_failed"
+                event_payload = {
+                    "payment_id": row.id,
+                    "order_id": row.order_id,
+                    "amount_cents": row.amount_cents,
+                    "currency": row.currency,
+                    "status": row.status,
+                }
+                if status == "failed":
+                    event_payload["reason"] = "amount_exceeds_limit"
+                
+                # Use provided correlation_id or generate one
+                corr_id = correlation_id if correlation_id else str(uuid.uuid4())
+                
+                repository.write_outbox(event_type, row.id, corr_id, {
+                    "payment_id": row.id,
+                    "order_id": row.order_id,
+                    "amount_cents": row.amount_cents,
+                    "currency": row.currency,
+                    "status": row.status,
+                    "reason": "amount_exceeds_limit" if status == "failed" else None
+                })
+                
                 return self.response(row), True
         except UniqueViolation as error:
             if error.diag.constraint_name == "uq_payments_success_eur_order":

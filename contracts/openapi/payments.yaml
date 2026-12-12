@@ -25,6 +25,14 @@ paths:
           maxLength: 200
           pattern: ^[!-~]{1,200}$
           title: Idempotency-Key
+      - name: X-Correlation-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Correlation-Id
       requestBody:
         required: true
         content:
