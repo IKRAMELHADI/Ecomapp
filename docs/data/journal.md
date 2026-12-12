@@ -2,6 +2,27 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Samedi 12 décembre
+
+### Le KPI ne compte plus que les commandes payées et confirmées
+
+Ikram demande que le chiffre d'affaires ne compte que les commandes payées et confirmées, et de vérifier la déduplication, le JWT de l'API, les recommandations, le test sur un vrai broker et les droits MinIO. Personne n'avait poussé de changement sur `data/` : le seul point à développer était le chiffre d'affaires. La déduplication, le broker réel et les droits MinIO étaient déjà prouvés ; le JWT attend l'alignement de la gateway, et les recommandations AquaSave les événements d'Ameni.
+
+Ce qui change :
+
+- le job des KPI compte les `order_confirmed` au lieu des `order_created`. L'alerte de pic reste sur les créations ;
+- la déduplication se fait par `order_id`. Une confirmation republiée avec un nouvel `event_id` ne compte qu'une fois ;
+- le producteur de test envoie, après chaque commande, sa confirmation ou son refus (au-dessus de 200 €), avec une option pour republier des confirmations ;
+- le contrat de l'API et le catalogue de données le disent.
+
+En chemin, un vrai problème : le producteur numérotait ses commandes à partir de 1 à chaque lancement. Avec la déduplication par commande, deux lancements rapprochés auraient fusionné des commandes différentes. Les identifiants partent maintenant de l'instant du lancement.
+
+Tests : 137 côté data (6 nouveaux), 54 côté API. Trois mutations essayées sont détectées : déduplication par `event_id`, KPI sur les créations, commande sans identifiant acceptée. Le test du producteur passe aussi sur le vrai broker Kafka.
+
+T09 rejouée : 3 000 commandes créées, 1 517 refusées, 1 483 confirmées, autant dans la table que dans Kafka, malgré 649 doublons, 75 confirmations republiées et un arrêt brutal du job. Chiffre d'affaires identique au centime, reprise en 16,8 s.
+
+Sur la vraie pile, j'ai supprimé la table `consumption/orders_per_minute` et les checkpoints de `spark-orders` et `spark-alerts`, dont l'état n'était plus compatible. La table des alertes est gardée. Le topic ne contenait plus que les messages du jour, déjà au nouveau format. Après relance, 600 commandes envoyées font monter le résumé de l'API de 285 commandes et 2 878 560 centimes, exactement les commandes confirmées du producteur, malgré 315 refus, 115 doublons et 12 confirmations republiées. La preuve de l'API passe : refus et accès attendus, chiffres égaux au recalcul depuis la table, p95 de 45,5 ms.
+
 ## Mardi 8 décembre
 
 ### Lot 5 : le point de départ
