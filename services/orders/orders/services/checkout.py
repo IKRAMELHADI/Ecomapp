@@ -62,7 +62,7 @@ class CheckoutService:
                 try:
                     if checkout.stage == "created":
                         try:
-                            reservation = self.runtime.inventory.reserve(checkout)
+                            reservation = self.runtime.inventory.reserve(checkout, correlation_id)
                         except StockRejected:
                             checkout = repository.advance(checkout,"stock_rejected",status="cancelled")
                             # Write order_failed event
@@ -76,11 +76,11 @@ class CheckoutService:
                         else:
                             checkout = repository.advance(checkout,"reserved",reservation_id=reservation.id)
                     if checkout.stage == "reserved":
-                        payment = self.runtime.payments.pay(checkout)
+                        payment = self.runtime.payments.pay(checkout, correlation_id)
                         checkout = repository.advance(checkout,"payment_succeeded" if payment.status=="succeeded" else "payment_failed",payment_id=payment.id)
                     if checkout.stage in ("payment_succeeded","payment_failed"):
                         confirm = checkout.stage == "payment_succeeded"
-                        self.runtime.inventory.finish(checkout,confirm)
+                        self.runtime.inventory.finish(checkout,confirm, correlation_id)
                         if confirm:
                             checkout = repository.advance(checkout,"confirmed",status="paid")
                             # Write order_confirmed event (only on successful payment)

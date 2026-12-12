@@ -134,6 +134,7 @@ def platform():
 
 @pytest.fixture(autouse=True)
 def clean(platform):
+    close_runtime()
     runtime=get_runtime()
     runtime.inventory.breaker=CircuitBreaker()
     runtime.payments.breaker=CircuitBreaker()

@@ -24,23 +24,26 @@ public class ReservationController {
 
     @PostMapping("/v1/reservations")
     public ResponseEntity<ReservationResponse> reserve(@Valid @RequestBody CreateReservationRequest request,
-            @RequestHeader("Idempotency-Key") String key) {
+            @RequestHeader("Idempotency-Key") String key,
+            @RequestHeader(value = "X-Correlation-ID", required = false) UUID correlationId) {
         // Printable ASCII, no spaces, 1..200 characters. Keys are opaque and case-sensitive.
         if (!key.matches("[!-~]{1,200}")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        var creation = service.reserve(request, key);
+        var creation = service.reserve(request, key, correlationId);
         return ResponseEntity.status(creation.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(creation.reservation());
     }
 
     @PostMapping("/v1/reservations/{id}/confirm")
-    public ReservationResponse confirm(@PathVariable UUID id) {
-        return service.confirm(id);
+    public ReservationResponse confirm(@PathVariable UUID id,
+            @RequestHeader(value = "X-Correlation-ID", required = false) UUID correlationId) {
+        return service.confirm(id, correlationId);
     }
 
     @PostMapping("/v1/reservations/{id}/release")
-    public ReservationResponse release(@PathVariable UUID id) {
-        return service.release(id);
+    public ReservationResponse release(@PathVariable UUID id,
+            @RequestHeader(value = "X-Correlation-ID", required = false) UUID correlationId) {
+        return service.release(id, correlationId);
     }
 }

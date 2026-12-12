@@ -1,0 +1,18 @@
+# Dockerfile for Orders Outbox Relay
+FROM python:3.14-alpine
+
+WORKDIR /app
+
+# Install runtime dependencies
+RUN apk add --no-cache libpq
+
+# Copy requirements and install
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy the relay script and orders module
+COPY orders/outbox_relay.py .
+COPY orders/ ./orders/
+
+# Run the relay
+CMD ["python", "-u", "outbox_relay.py"]

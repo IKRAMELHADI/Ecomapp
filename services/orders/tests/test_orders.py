@@ -153,8 +153,8 @@ def test_lost_checkpoint_after_remote_effect_is_resumed_once(client,inspect,monk
 def test_lost_payment_response_never_releases_before_reconciliation(client,inspect,monkeypatch):
     runtime=get_runtime()
     original=runtime.payments.pay
-    def lose_response(checkout):
-        original(checkout)
+    def lose_response(checkout, correlation_id=None):
+        original(checkout, correlation_id)
         raise DependencyUnavailable()
     with monkeypatch.context() as patch:
         patch.setattr(runtime.payments,"pay",lose_response)
@@ -185,9 +185,9 @@ def test_initial_commit_failure_keeps_order_and_item_atomic(client,platform,insp
 def test_inventory_restart_after_payment_confirms_without_repaying(client,inspect,platform,monkeypatch):
     runtime=get_runtime()
     original=runtime.inventory.finish
-    def stop_before_confirm(checkout,confirm):
+    def stop_before_confirm(checkout,confirm,correlation_id=None):
         platform["stop"]("inventory")
-        return original(checkout,confirm)
+        return original(checkout,confirm,correlation_id)
     try:
         with monkeypatch.context() as patch:
             patch.setattr(runtime.inventory,"finish",stop_before_confirm)

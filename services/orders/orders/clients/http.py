@@ -41,15 +41,17 @@ class HttpClient:
         self.breaker = CircuitBreaker()
         self.bulkhead = threading.BoundedSemaphore(5)
 
-    def post(self, path, body=None, key=None):
+    def post(self, path, body=None, key=None, correlation_id=None):
         def operation():
             if not self.bulkhead.acquire(timeout=1):
                 raise DependencyUnavailable()
             try:
                 for _ in range(2):
                     try:
-                        response = self.client.post(path, json=body,
-                            headers={"Idempotency-Key": key} if key else {})
+                        headers = {"Idempotency-Key": key} if key else {}
+                        if correlation_id:
+                            headers["X-Correlation-ID"] = str(correlation_id)
+                        response = self.client.post(path, json=body, headers=headers)
                         if response.status_code not in (429, 500, 502, 503, 504):
                             return response
                     except (httpx.NetworkError, httpx.TimeoutException, httpx.ProtocolError):

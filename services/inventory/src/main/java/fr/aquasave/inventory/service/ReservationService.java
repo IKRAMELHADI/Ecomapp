@@ -28,7 +28,7 @@ public class ReservationService {
     public record Creation(ReservationResponse reservation, boolean created) {}
 
     @Transactional
-    public Creation reserve(CreateReservationRequest request, String key) {
+    public Creation reserve(CreateReservationRequest request, String key, UUID correlationId) {
         var existing = repository.byKey(key);
         if (existing.isPresent()) {
             return replay(existing.get(), request);
@@ -50,13 +50,14 @@ public class ReservationService {
         // Write stock_reserved event
         inventoryRepository.writeOutbox("stock_reserved",
                 inserted.get().productId() + "-" + inserted.get().warehouseId(),
-                inserted.get().id(),
+                correlationId != null ? correlationId : inserted.get().id(),
                 java.util.Map.of(
                         "reservation_id", inserted.get().id().toString(),
                         "order_id", inserted.get().orderId(),
                         "product_id", inserted.get().productId(),
                         "warehouse_id", inserted.get().warehouseId(),
-                        "quantity", inserted.get().quantity()
+                        "quantity", inserted.get().quantity(),
+                        "available_quantity", inserted.get().quantity() - inserted.get().reservedQuantity()
                 ));
         return new Creation(response(inserted.get()), true);
     }
@@ -70,16 +71,16 @@ public class ReservationService {
     }
 
     @Transactional
-    public ReservationResponse confirm(UUID id) {
-        return finish(id, "confirmed");
+    public ReservationResponse confirm(UUID id, UUID correlationId) {
+        return finish(id, "confirmed", correlationId);
     }
 
     @Transactional
-    public ReservationResponse release(UUID id) {
-        return finish(id, "released");
+    public ReservationResponse release(UUID id, UUID correlationId) {
+        return finish(id, "released", correlationId);
     }
 
-    private ReservationResponse finish(UUID id, String target) {
+    private ReservationResponse finish(UUID id, String target, UUID correlationId) {
         var reservation = repository.lock(id).orElseThrow(NotFound::new);
         if (reservation.status().equals(target)) {
             return response(reservation);
@@ -95,24 +96,26 @@ public class ReservationService {
         if (target.equals("released")) {
             inventoryRepository.writeOutbox("stock_released",
                     reservation.productId() + "-" + reservation.warehouseId(),
-                    reservation.id(),
+                    correlationId != null ? correlationId : reservation.id(),
                     java.util.Map.of(
                             "reservation_id", reservation.id().toString(),
                             "order_id", reservation.orderId(),
                             "product_id", reservation.productId(),
                             "warehouse_id", reservation.warehouseId(),
-                            "quantity", reservation.quantity()
+                            "quantity", reservation.quantity(),
+                            "available_quantity", reservation.quantity() - (target.equals("confirmed") ? reservation.quantity() : 0)
                     ));
         } else if (target.equals("confirmed")) {
             inventoryRepository.writeOutbox("stock_released",
                     reservation.productId() + "-" + reservation.warehouseId(),
-                    reservation.id(),
+                    correlationId != null ? correlationId : reservation.id(),
                     java.util.Map.of(
                             "reservation_id", reservation.id().toString(),
                             "order_id", reservation.orderId(),
                             "product_id", reservation.productId(),
                             "warehouse_id", reservation.warehouseId(),
-                            "quantity", reservation.quantity()
+                            "quantity", reservation.quantity(),
+                            "available_quantity", 0
                     ));
             // Also publish warehouse_stock_updated for logistics
             inventoryRepository.writeOutbox("warehouse_stock_updated",
@@ -121,7 +124,7 @@ public class ReservationService {
                     java.util.Map.of(
                             "product_id", reservation.productId(),
                             "warehouse_id", reservation.warehouseId(),
-                            "available_quantity", reservation.quantity(),
+                            "available_quantity", 0,
                             "reserved_quantity", 0
                     ));
         }

@@ -5,6 +5,55 @@
 
 services:
   # ============================================================
+  # Apache Kafka - Broker isolé pour l'intégration
+  # ============================================================
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: aquasave-integration-kafka
+    restart: "no"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+    ports:
+      - "19092:9092"  # Port hôte pour tests
+    networks:
+      - aquasave-integration
+    depends_on:
+      zookeeper:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "/etc/confluent/docker/healthcheck.sh"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: aquasave-integration-zookeeper
+    restart: "no"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - aquasave-integration
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ============================================================
   # PostgreSQL - Instance dédiée pour l'intégration
   # ============================================================
   postgres:
@@ -12,19 +61,15 @@ services:
       context: .
       dockerfile: Dockerfile.postgres
     container_name: aquasave-integration-postgres
-    restart: "no"  # Pas de redémarrage auto en intégration
+    restart: "no"
     environment:
       POSTGRES_DB: aquasave
       POSTGRES_USER: aquasave
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin_password
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
-      # Mots de passe des rôles de service (injectés via secrets)
       INVENTORY_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
       PAYMENTS_DB_PASSWORD_FILE: /run/secrets/payments_db_password
       ORDERS_DB_PASSWORD_FILE: /run/secrets/orders_db_password
-    # Pas de publication de port hôte - accès interne seulement via DNS
-    # expose:
-    #   - "5432"
     volumes:
       - integration_postgres_data:/var/lib/postgresql/data
       - ./database/postgres:/docker-entrypoint-initdb.d:ro
@@ -58,7 +103,7 @@ services:
       INVENTORY_DB_USER: "inventory_service"
       INVENTORY_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
     ports:
-      - "18081:8081"  # Port hôte dédié (évite conflit avec 8081 dev)
+      - "18081:8081"
     networks:
       - aquasave-integration
     depends_on:
@@ -89,12 +134,15 @@ services:
       PAYMENTS_DB_NAME: "aquasave"
       PAYMENTS_DB_USER: "payments_service"
       PAYMENTS_DB_PASSWORD_FILE: /run/secrets/payments_db_password
+      KAFKA_BOOTSTRAP: "kafka:9092"
     ports:
-      - "18082:8082"  # Port hôte dédié
+      - "18082:8082"
     networks:
       - aquasave-integration
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:8082/docs"]
@@ -123,8 +171,9 @@ services:
       ORDERS_DB_PASSWORD_FILE: /run/secrets/orders_db_password
       INVENTORY_URL: "http://inventory:8081"
       PAYMENTS_URL: "http://payments:8082"
+      KAFKA_BOOTSTRAP: "kafka:9092"
     ports:
-      - "18083:8083"  # Port hôte dédié
+      - "18083:8083"
     networks:
       - aquasave-integration
     depends_on:
@@ -133,6 +182,8 @@ services:
       inventory:
         condition: service_healthy
       payments:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:8083/openapi.json"]
@@ -143,6 +194,81 @@ services:
     secrets:
       - orders_db_password
     entrypoint: ["sh", "-c", "export ORDERS_DB_PASSWORD=$(cat /run/secrets/orders_db_password) && python manage.py runserver 0.0.0.0:8083 --noreload"]
+
+  # ============================================================
+  # Orders Outbox Relay
+  # ============================================================
+  orders-relay:
+    build:
+      context: ./services/orders
+      dockerfile: Dockerfile.relay
+    container_name: aquasave-integration-orders-relay
+    restart: "no"
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      ORDERS_DB_DSN: "postgresql://orders_service:orders_password@postgres:5432/aquasave"
+      OUTBOX_POLL_INTERVAL: "1.0"
+      OUTBOX_BATCH_SIZE: "100"
+    networks:
+      - aquasave-integration
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    secrets:
+      - orders_db_password
+
+  # ============================================================
+  # Payments Outbox Relay
+  # ============================================================
+  payments-relay:
+    build:
+      context: ./services/payments
+      dockerfile: Dockerfile.relay
+    container_name: aquasave-integration-payments-relay
+    restart: "no"
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      PAYMENTS_DB_DSN: "postgresql://payments_service:payments_password@postgres:5432/aquasave"
+      OUTBOX_POLL_INTERVAL: "1.0"
+      OUTBOX_BATCH_SIZE: "100"
+    networks:
+      - aquasave-integration
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    secrets:
+      - payments_db_password
+
+  # ============================================================
+  # Inventory Outbox Relay
+  # ============================================================
+  inventory-relay:
+    build:
+      context: ./services/inventory
+      dockerfile: Dockerfile
+    container_name: aquasave-integration-inventory-relay
+    restart: "no"
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      INVENTORY_DB_URL: "jdbc:postgresql://postgres:5432/aquasave"
+      INVENTORY_DB_USER: "inventory_service"
+      INVENTORY_DB_PASSWORD_FILE: /run/secrets/inventory_db_password
+      OUTBOX_POLL_INTERVAL: "1000"
+      OUTBOX_BATCH_SIZE: "100"
+    networks:
+      - aquasave-integration
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    secrets:
+      - inventory_db_password
+    entrypoint: ["sh", "-c", "export INVENTORY_DB_PASSWORD=$(cat /run/secrets/inventory_db_password) && java -cp app.jar:BOOT-INF/lib/* fr.aquasave.inventory.outbox.OutboxRelayMain"]
 
 # ============================================================
 # Réseau dédié

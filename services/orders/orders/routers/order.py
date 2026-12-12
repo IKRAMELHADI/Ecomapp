@@ -41,7 +41,8 @@ def errors(view):
                 InsufficientPrivilege,UndefinedColumn,UndefinedTable):
             return problem(request,503,"Accès PostgreSQL temporairement indisponible.",retryable=True)
         except Exception as error:
-            logger.error("Orders internal error (%s)",type(error).__name__)
+            import traceback
+            logger.error("Orders internal error (%s): %s",type(error).__name__, traceback.format_exc())
             return problem(request,500,"La demande n'a pas pu être traitée.")
     return wrapped
 
