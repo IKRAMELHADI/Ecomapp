@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { archiveProduct, listCategories, listProducts, saveProduct } from './catalog-api.js'
 import { productInput } from './product-input.js'
 import { Recommendations } from './recommendations.jsx'
+import { ShoppingAssistant } from './shopping-assistant.jsx'
 
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
 const price = cents => euros.format(cents / 100)
@@ -56,6 +57,7 @@ export function Catalog({ session, onUnauthorized }) {
   const [revision, setRevision] = useState(0)
   const [dialog, setDialog] = useState(null)
   const [notice, setNotice] = useState('')
+  const [showAssistant, setShowAssistant] = useState(false)
   const { items, loading, error, categories } = useCatalog(search, category, status, revision)
   const filtered = Boolean(search.trim() || category || status)
   const refresh = () => setRevision(previous => previous + 1)
@@ -79,10 +81,17 @@ export function Catalog({ session, onUnauthorized }) {
           <h1>Catalogue</h1>
           <p>Gérez les produits et leur disponibilité dans AquaSave.</p>
         </div>
-        {canWrite && <button className="primary" onClick={() => setDialog({ mode: 'create' })}>
-          <span aria-hidden="true">＋</span> Ajouter un produit
-        </button>}
+        <div className="catalog-tools">
+          <button type="button" className="secondary" aria-expanded={showAssistant}
+            aria-controls={showAssistant ? 'shopping-assistant' : undefined}
+            onClick={() => setShowAssistant(visible => !visible)}>Assistant d’achat</button>
+          {canWrite && <button className="primary" onClick={() => setDialog({ mode: 'create' })}>
+            <span aria-hidden="true">＋</span> Ajouter un produit
+          </button>}
+        </div>
       </header>
+      {showAssistant && <ShoppingAssistant categories={categories} revision={revision}
+        onSelect={product => setDialog({ mode: 'details', product })} />}
       <section className="panel" aria-label="Produits">
         <div className="list-heading">
           <h2>Produits</h2>

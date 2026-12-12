@@ -136,3 +136,15 @@ pre { margin-bottom: 0; white-space: pre-wrap; overflow-wrap: anywhere; backgrou
 .recommendation-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; padding: 0; margin: 14px 0 0; list-style: none; }
 .recommendation-list li { padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 .recommendation-list li span { display: block; color: var(--muted); margin-top: 5px; font-size: .86rem; }
+
+.catalog-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.shopping-assistant { padding: 21px 24px; margin-bottom: 20px; }
+.assistant-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; margin: 14px 0; align-items: end; }
+.assistant-answer p { margin-block: 8px; }
+.assistant-answer .recommendation-list p { color: var(--muted); font-size: .85rem; }
+.assistant-comparison { margin-inline: -8px; }
+.assistant-comparison caption { padding: 8px; text-align: left; font-weight: 650; }
+.assistant-comparison :is(th, td) { min-width: 130px; vertical-align: top; overflow-wrap: anywhere; }
+.assistant-attributes { margin: 0; font-size: .8rem; }
+.assistant-attributes dt { font-weight: 700; }
+.assistant-attributes dd { margin: 0 0 4px; }

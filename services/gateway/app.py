@@ -16,6 +16,7 @@ from services.security import TOKEN_SECONDS, check_credentials, graphql_policy, 
 from services.telemetry import install_telemetry, propagation
 
 from .observability import summary
+from .shopping import shop
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -80,6 +81,7 @@ def create_app(transport=None):
             app.state.upstreams = {name: os.getenv(key, default) for name, (key, default) in UPSTREAMS.items()}
             window = positive_integer("GATEWAY_WINDOW_SECONDS", 60)
             app.state.api_limit = FixedWindow(positive_integer("GATEWAY_API_LIMIT", 120), window)
+            app.state.assistant_limit = FixedWindow(positive_integer("GATEWAY_ASSISTANT_LIMIT", 12), window)
             app.state.login_limit = FixedWindow(positive_integer("GATEWAY_LOGIN_LIMIT", 10), window)
             telemetry = app.state.telemetry
             telemetry.start("aquasave-gateway")
@@ -96,6 +98,8 @@ def create_app(transport=None):
         window = None
         if path in {"/auth/token", "/auth/token/"}:
             window = app.state.login_limit
+        elif path in {"/assistant/shopping", "/assistant/shopping/"}:
+            window = app.state.assistant_limit
         elif path in {"/graphql", "/graphql/", "/observability/summary"} or path.startswith("/v1/"):
             window = app.state.api_limit
         if window is not None:
@@ -145,6 +149,7 @@ def create_app(transport=None):
         return True
 
     app.add_api_route("/observability/summary", summary, methods=["GET"])
+    app.add_api_route("/assistant/shopping", shop, methods=["POST"])
     install_telemetry(app, ready)
     return app
 
