@@ -11,3 +11,7 @@ venv/
 .env
 .env.*
 !.env.example
+
+# MongoDB backups
+/backups/
+*.archive.gz
