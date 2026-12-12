@@ -1,0 +1,202 @@
+# Plateforme data et partie d'Ameni : ce qui est fait, ce dont j'ai besoin
+
+## En bref
+
+- **Ce qui est fait.** Le format des événements Kafka et la façon de les publier ; le staging Olist propre, avec son rapport de qualité, pour ton chargement PostgreSQL ; la route des recommandations, déjà écrite côté data.
+- **Ce qui me bloque le plus :**
+  1. aucun service ne publie encore d'événements. Sans `orders.events`, pas de KPI sur les vraies commandes, pas de recommandations AquaSave, et pas d'alerte de paiement ni de stock ;
+  2. le service Stock ne permet pas de lire tout le stock d'un coup. Il me faut le taux de rupture et les produits bientôt en rupture d'Overview ;
+  3. tes règles de qualité Olist ne sont pas validées, alors que le chargement Olist est notre case commune (C2.3).
+- **Des écarts avec l'énoncé** sur le prix, le JWT, les événements, les conteneurs et le contrat d'abord (section 3). Je les signale parce que le jury vérifie ces points, et plusieurs bloquent aussi ma partie.
+- **Un ordre en 5 étapes, avec une seule validation commune à la fin** (section 4).
+
+---
+
+## 1. Ce qui est fait
+
+### 1.1 Le format des événements Kafka
+
+Le format est provisoire, à valider ensemble avant de le passer dans `contracts/`. Il est codé dans `data/events.py`, avec ses tests dans `data/tests/test_events.py`.
+
+**L'enveloppe commune**, identique pour tous les événements :
+
+| Champ | Type | Règle |
+|---|---|---|
+| `event_id` | UUID (forme canonique) | Unique par événement. **Généré une seule fois et gardé** : si tu republies le même événement, il garde son `event_id`. |
+| `event_type` | texte | Une valeur de la liste ci-dessous |
+| `schema_version` | entier | `1` |
+| `event_time` | horodatage ISO 8601 en UTC | Moment où le fait a eu lieu, par exemple `2026-12-12T09:41:02.123Z` |
+| `aggregate_id` | texte | L'identifiant de l'objet concerné (commande, paiement, entrepôt…). C'est aussi la **clé du message Kafka**, pour garder l'ordre d'une même commande. |
+| `correlation_id` | UUID | Le même pour tous les événements d'une commande : création, réservation, paiement, confirmation. On suit ainsi la Saga de bout en bout. |
+| `payload` | objet | Le contenu métier. Tout champ en `_cents` est un entier positif. |
+
+**Les topics**, déjà créés par `kafka-init` avec 3 partitions :
+
+| Topic | Événements | Publié par |
+|---|---|---|
+| `orders.events` | `order_created`, `order_confirmed`, `order_failed` | Orders |
+| `payments.events` | `payment_succeeded`, `payment_failed` | Payments |
+| `inventory.events` | `stock_reserved`, `stock_released` (et `stock_low`, que je propose de calculer dans Spark) | Inventory |
+| `logistics.events` | `warehouse_stock_updated`, `delivery_updated` | Inventory (ou plus tard un service de livraison) |
+| `catalog.events` | `product_created`, `product_updated` | Catalog (Ikram), facultatif |
+| `web.events` | `product_clicked`, `cart_updated`, `checkout_started` | Interface, facultatif |
+
+**Les contenus dont j'ai besoin.** Ce sont des propositions, à ajuster ensemble :
+
+```json
+{"event_id": "0b6f1c9e-5a4e-4a8b-9c1e-1f2d3c4b5a69", "event_type": "order_created", "schema_version": 1,
+ "event_time": "2026-12-12T09:41:02.123Z", "aggregate_id": "50042",
+ "correlation_id": "7d3e2a10-8f4b-4c6d-a1e2-3b4c5d6e7f80",
+ "payload": {"order_id": 50042, "customer_id": 17, "currency": "EUR", "total_cents": 1580,
+             "items": [{"product_id": 1001, "warehouse_id": 1, "quantity": 2, "unit_price_cents": 790}]}}
+```
+
+| Événement | Contenu (`payload`) | Ce que j'en fais |
+|---|---|---|
+| `order_created` | `order_id`, `customer_id`, `currency`, `total_cents`, `items[]` (`product_id`, `warehouse_id`, `quantity`, `unit_price_cents`) | Alerte de pic de commandes ; produits de la commande pour les co-achats des recommandations |
+| `order_confirmed`, `order_failed` | `order_id`, `status`, `total_cents`, `currency`, et `reason` pour un échec | **Commandes, chiffre d'affaires et panier moyen d'Overview** : seules les `order_confirmed` comptent (décision du 12/12, demande d'Ikram), une fois par `order_id`. `order_failed` n'entre pas dans le KPI. |
+| `payment_succeeded`, `payment_failed` | `payment_id`, `order_id`, `amount_cents`, `currency`, et `reason` pour un refus | Alerte « échec de paiement » d'Overview |
+| `stock_reserved`, `stock_released` | `reservation_id`, `order_id`, `product_id`, `warehouse_id`, `quantity`, `available_quantity` après l'opération | Produits bientôt en rupture, alerte de rupture proche |
+| `warehouse_stock_updated` | `warehouse_id`, `stock_units`, `capacity_units` | Taux de remplissage de l'onglet Logistique, alerte au-dessus de 90 % |
+
+Aucune donnée personnelle dans les événements : pas d'email, de nom ni d'adresse. Un `customer_id` technique suffit.
+
+**Comment publier**, en Python (Orders, Payments), avec `confluent-kafka` :
+
+```python
+producer = Producer({"bootstrap.servers": "kafka:9092", "enable.idempotence": True, "acks": "all"})
+producer.produce("orders.events", key=event["aggregate_id"], value=json.dumps(event).encode("utf-8"))
+producer.flush()
+```
+
+Pour Inventory, en Java, c'est la même configuration avec Spring for Apache Kafka : `enable.idempotence=true` et `acks=all`. Depuis un conteneur du compose, l'adresse est `kafka:9092` ; depuis la machine, `localhost:9094`.
+
+**Ce qui se passe ensuite chez moi.** Chaque message est rangé tel quel dans le lake (zone raw), puis contrôlé :
+- un message invalide (champ manquant, `event_id` qui n'est pas un UUID, montant non entier…) part en **quarantaine avec son motif**, sans bloquer les autres ;
+- un même `event_id` reçu deux fois n'est **compté qu'une fois**. Republier un événement après une panne est donc sans risque, à condition de garder son `event_id`. C'est ce qui rend un pattern Outbox simple : l'événement est écrit dans ta transaction avec son `event_id`, puis publié, éventuellement plusieurs fois ;
+- pour le KPI, une confirmation est en plus comptée **une fois par `order_id`** : même republiée avec un nouvel `event_id`, une commande n'est comptée qu'une fois.
+
+Mon producteur de test (`data/produce_orders.py`) publie déjà ce format : chaque commande est suivie de sa confirmation, ou d'un refus au-dessus de 200 € comme ton service Payments. Tu peux le lire comme exemple.
+
+### 1.2 Olist : le staging propre et le rapport de qualité
+
+Pour notre case commune (« Idriss prépare le staging et le flux batch, Ameni valide les règles métier et le chargement PostgreSQL »), le staging est fait.
+
+- Les 9 CSV sont dans le lake (zone raw), avec un manifeste : empreinte, source, licence, devise et fuseau.
+- En staging, les données sont typées, en UTC et en centavos. Les identifiants source, les dates historiques, les statuts d'origine et la devise BRL sont gardés tels quels, comme demandé dans la répartition.
+- Les clients sont pseudonymisés dès le staging : leurs identifiants sont remplacés par un code HMAC-SHA256.
+- Les lignes inutilisables partent en quarantaine avec leurs motifs. Les lignes suspectes mais réelles sont gardées et signalées.
+
+**Le bilan des lignes** (rapport du 3 décembre, `consumption/olist_quality`) :
+
+| Table | Lues | Copies écartées | Chargées | Quarantaine | Signalées |
+|---|---|---|---|---|---|
+| customers | 99 441 | 0 | 99 441 | 0 | 0 |
+| orders | 99 441 | 0 | 99 441 | 0 | 203 |
+| order_items | 112 650 | 0 | 112 650 | 0 | 0 |
+| payments | 103 886 | 0 | 103 886 | 0 | 11 |
+| products | 32 951 | 0 | 32 951 | 0 | 628 |
+| sellers | 3 095 | 0 | 3 095 | 0 | 0 |
+| categories | 71 | 0 | 71 | 0 | 0 |
+| reviews | 99 224 | 0 | 99 224 | 0 | 0 |
+| geolocation | 1 000 163 | 261 831 | 738 305 | 27 | 0 |
+
+Les 63 contrôles du rapport passent : bilan exact, clés uniques, colonnes obligatoires remplies, au plus 1 % de quarantaine. Le rapport complet se rejoue avec `docker compose run --rm quality-olist`.
+
+Les règles à valider sont dans le 2.4. Pour le chargement lui-même, ma proposition est au 2.5.
+
+### 1.3 La route des recommandations
+
+La répartition prévoyait que tu exposes les recommandations « avec Idriss ». Le découpage de l'enseignant place la lecture des données dans `data/`, et dit que Commandes est le seul service qui en appelle d'autres. J'ai donc mis la route dans l'API Dashboard : `GET /v1/recommendations`, en lecture seule, contrat écrit d'abord dans `data/api/openapi.yaml`.
+
+Tu n'as rien à coder pour cette route. Il me faut ton accord sur cet emplacement, et une relecture du contrat si tu veux. La méthode est décrite dans l'ADR-006.
+
+Sur AquaSave, tant qu'une commande ne contient qu'un produit, il n'y aura pas de co-achat : le service proposera la même catégorie, puis les produits populaires. Sur l'historique Olist (coupure de mars 2018, 4 produits proposés), la recommandation par co-achat retrouve un produit de la commande dans 10,2 % des cas, contre 5,3 % sans co-achat et 1,8 % pour la simple popularité.
+
+---
+
+## 2. Ce dont j'ai besoin de toi
+
+| # | Besoin | Pourquoi | Ce que ça bloque |
+|---|---|---|---|
+| 2.1 | **Publier les événements** du 1.1 : d'abord `order_created` avec ses lignes, puis la confirmation ou l'échec, les paiements et les mouvements de stock | Le découpage : « les services publient leurs événements dans Kafka ; Spark les lit pour les chiffres et les alertes » | Les KPI sur les vraies commandes (étape 3 du plan d'équipe), les alertes de paiement et de stock, le test de recette T10, les recommandations AquaSave |
+| 2.2 | **Une lecture de tout le stock** : `GET /v1/inventory` sans `product_id` (liste paginée, avec `available_quantity`), et un seuil de stock bas par produit, ou ton accord pour que je fixe ce seuil côté data | L'énoncé : « le stock restant est lu via le service Stock ». Mon API a déjà le champ `stockout_rate_pct`, à `null` avec `sources.stock.status = "indisponible"` tant que je ne peux pas lire le stock. Aujourd'hui, `product_id` est obligatoire : il faudrait un appel par produit. Le taux de rupture et « produits bientôt en rupture » portent sur tout le catalogue. | Le taux de rupture et la liste des produits bientôt en rupture d'Overview |
+| 2.3 | **Un compte technique** (`service_account`) pour que mon API appelle Stock, avec le rôle le plus limité | L'énoncé : appels entre services avec un compte technique au rôle limité | 2.2 |
+| 2.4 | **La validation des règles de qualité Olist** (tableau ci-dessous) | La répartition : « Ameni valide les règles métier » | Le chargement PostgreSQL et le bilan des lignes chargées et rejetées |
+| 2.5 | **Notre accord sur le chargement Olist** (proposition ci-dessous) | Pour ne pas coder deux fois les mêmes règles | Notre case commune C2.3 |
+| 2.6 | **Ton accord sur le contenu de `order_confirmed`** : `order_id`, `status`, `total_cents`, `currency`, publié une fois la réservation confirmée après un paiement accepté | Le KPI ne compte plus que les commandes payées et confirmées (décision du 12/12) : sans `order_confirmed`, Overview reste à zéro sur les vraies commandes | Les chiffres d'Overview sur les vraies commandes |
+| 2.7 | **Le panier à plusieurs produits**, déjà prévu dans tes tables (`order_items`) | L'énoncé parle de lignes de commande, et c'est la seule source de co-achat | Les recommandations par co-achat sur AquaSave (sans lui, catégorie puis popularité) |
+| 2.8 | **Ton accord sur la route des recommandations** dans `data/api` (1.3) | Ikram l'attend aussi pour brancher son bloc | Le bloc de recommandations |
+| 2.9 | **Un seul catalogue de référence** | Ton jeu `data/seed/aquasave_catalog.json` compte 24 produits (1001 à 1024, 6 catégories en minuscules), et Inventory les connaît. Le seed d'Ikram (`services/catalog/seed.py`) compte d'autres produits (1, 2, 3…) avec d'autres catégories (« Detection », « Robinetterie », « Irrigation »). | Le lien entre catalogue, stock, événements et recommandations par `product_id` (étape 1 du plan d'équipe) |
+| 2.10 | **Le bon endroit pour le seed** : `data/` est mon dossier, et le catalogue appartient à Catalog | Éviter que deux personnes modifient le même fichier | Rien d'urgent, à régler à la fusion |
+
+**2.4 Les règles de qualité Olist à valider.** Pour chaque cas : la règle actuelle, et la question.
+
+| Cas | Lignes | Règle actuelle | À décider |
+|---|---|---|---|
+| Ligne inutilisable : clé absente ou mal formée, valeur illisible, montant négatif, note hors de 1 à 5, référence inconnue, même clé avec deux contenus, point hors du Brésil | 27 (géolocalisation) | Quarantaine avec motif | D'accord ? |
+| Commandes aux dates incohérentes : remise au transporteur avant l'achat (166), livrée avant la remise (23), livrée sans date (8), annulée avec une date de livraison (6) | 203 | Gardées et signalées | Les charger telles quelles, ou les écarter de PostgreSQL ? |
+| Paiements suspects : type non défini (3), paiement à zéro (9), zéro mensualité (2) | 14 | Gardés et signalés | Mêmes options |
+| Produits sans catégorie, ou de catégorie inconnue | 610 + 13 | Gardés, catégorie `unknown` | D'accord ? |
+| Poids nul, ou poids et dimensions absents | 4 + 2 | Gardés et signalés | D'accord ? |
+| Commandes sans articles (603 `unavailable`, 164 `canceled`, 8 autres) | 775 | Gardées, hors chiffre d'affaires | Les charger dans `orders.orders` sans lignes, ou les écarter ? |
+| Paiement différent des articles plus le port (264 au-dessus, 39 au-dessous, écart médian 5,90 BRL) | 303 | Gardées et signalées | Acceptable (bons, intérêts des mensualités), ou anomalie ? |
+| Commande sans paiement | 1 | Gardée et signalée | Même question |
+| Chiffre d'affaires Olist | — | Prix des articles sans le port, hors `canceled` et `unavailable` (`NOT_SALES` dans `data/curate_olist.py`) | D'accord ? |
+
+**2.5 Ma proposition pour le chargement Olist.**
+1. J'écris, depuis le lake, un export prêt à charger : clients pseudonymisés, commandes, lignes, paiements. Les règles validées au 2.4 y sont déjà appliquées.
+2. Tu le lis avec un compte MinIO dédié, limité à cet export, et tu le charges avec ton script, tes rôles SQL et tes contraintes.
+3. On compare ensuite les lignes chargées et rejetées des deux côtés, pour le bilan demandé dans la répartition.
+
+Deux points à trancher ensemble :
+- **Les identifiants produit.** Olist utilise des identifiants hexadécimaux, et `product_id` est un entier. Je propose un entier attribué dans l'export, avec l'identifiant Olist gardé à côté dans une table de correspondance. C'est ce que dit aussi ton README.
+- **Les statuts.** Les statuts Olist (`delivered`, `shipped`, `canceled`, `unavailable`, `invoiced`, `processing`, `created`, `approved`) ne sont pas ceux de ton service. Je propose de garder le statut d'origine dans une colonne à part.
+
+---
+
+## 3. Écarts avec le sujet, à regarder de ton côté
+
+L'énoncé l'emporte sur nos autres documents. Ces points sont ceux que le jury peut vérifier. Pour chacun, il faut soit corriger, soit justifier le choix dans un ADR ou le dossier.
+
+Ce qui est déjà conforme, pour mémoire :
+- la Saga avec libération du stock, et l'idempotence par clé ;
+- le refus de paiement au-dessus de 200 € ;
+- les délais, les nouvelles tentatives, le circuit breaker et le bulkhead, testés avec de vraies pannes ;
+- l'absence de survente sous concurrence ;
+- le partitionnement et l'`EXPLAIN` avant et après index ;
+- un schéma et un rôle SQL par service ;
+- les contraintes `CHECK` sur les montants et les quantités.
+
+| # | Point | Ce que demande l'énoncé | Ce que fait ta branche | Impact |
+|---|---|---|---|---|
+| 3.1 | Prix de la commande | Découpage : « Commandes demande le prix au Catalogue » ; c'est la première étape de la Saga | `unit_price_cents` est fourni par l'appelant | **Fort** : un client peut fixer son prix, et c'est le premier point du schéma de l'enseignant |
+| 3.2 | JWT et rôles | « Chaque service compare le rôle aux droits (403 sinon) » ; matrice des droits (par exemple `POST /v1/orders` : admin et service_account seulement) | Pas encore de contrôle du jeton dans les services | **Fort** : la démo Auth demande « analyst fait `POST /v1/orders` → 403 ». À aligner aussi avec Ikram, dont la gateway utilise d'autres noms de rôles que l'énoncé. |
+| 3.3 | Événements | Découpage : « les services publient leurs événements dans Kafka » ; Overview et Logistique en dépendent | Aucun événement publié | **Bloquant** pour ma partie (2.1) |
+| 3.4 | Conteneurs et démarrage | « Un Dockerfile par service, un seul docker-compose » ; « tout démarre avec une seule commande » | Pas de Dockerfile pour Inventory, Payments ni Orders ; lancement à la main sur 8081, 8082 et 8083 | **Fort** : dans la checklist de soutenance |
+| 3.5 | Contrat d'abord | « Contrat d'abord (OpenAPI), code ensuite », contrats à la racine dans `contracts/` | Le contrat d'Orders est généré depuis le code ; seul Inventory a un YAML, dans son dossier. Les YAML de `contracts/openapi/` sur `main`, qu'Ikram utilise pour la gateway, ne correspondent plus à tes routes (par exemple `GET /v1/inventory?product_id=` chez toi, `GET /v1/inventory/{product_id}` dans le contrat). | Moyen à fort : à resynchroniser, sinon la gateway route mal |
+| 3.6 | Liste des commandes | Matrice : `GET /v1/orders` ; onglet Commandes : « commandes récentes : référence, client, montant, date » | Seulement `GET /v1/orders/{order_id}` | Moyen : l'onglet 2 ne peut pas afficher de liste |
+| 3.7 | Statuts de commande | Onglet Commandes : payée, en préparation, paiement en échec, livrée | `paid`, `payment_failed`, `cancelled`, `pending` | Faible à moyen : « en préparation » et « livrée » manquent, ou l'écart est à justifier |
+| 3.8 | Commande à plusieurs produits | Onglet Commandes : tables clients, commandes et lignes de commande ; « commande enregistrée en entier ou pas du tout » | Un produit et un entrepôt par commande | Moyen : simplification à justifier, et pas de co-achat (2.7) |
+| 3.9 | Observabilité | Métriques Prometheus, traces OpenTelemetry ; santé de commandes et paiement dans l'onglet 5 | Pas encore de `/metrics` ni de traces | Moyen. Ikram propose les noms `aquasave_http_requests_total`, `aquasave_http_request_duration_seconds` et `aquasave_service_ready`, et je m'aligne aussi dessus. |
+| 3.10 | Sauvegarde PostgreSQL | « Sauvegardes et restauration testée » (à montrer) | Encore à faire d'après ton README | Moyen |
+| 3.11 | `PUT /v1/inventory/{id}` | Dans la matrice, sans préciser `{id}` | `{product_id}`, alors que la clé du stock est le couple produit et entrepôt | Faible : à préciser dans le contrat |
+| 3.12 | Arborescence | Découpage : `services/orders-service/`, `stock-service/`, `payment-service/` | `services/orders/`, `inventory/`, `payments/`, `database/postgres/` (et `databases/postgres/` sur `main`) | Faible, à régler à la fusion |
+
+À la fusion, ta branche et la mienne n'entrent en conflit que sur `.gitignore` et `docker-compose.yml`.
+
+---
+
+## 4. Ordre proposé et validation finale
+
+Les étapes s'enchaînent sans validation intermédiaire. Une fois les cinq faites, on fait **une seule validation commune** : on rejoue ensemble tous les tests du tableau, d'un seul tenant, sur le `docker-compose.yml` racine, et on note les résultats pour le dossier.
+
+| Étape | Contenu | Test de la validation finale | Résultat attendu |
+|---|---|---|---|
+| 1. Format des événements | Relire le 1.1, fixer les contenus (dont `order_confirmed`, 2.6), passer le format dans `contracts/` | Publier depuis Orders une commande payée, avec son `order_created` et son `order_confirmed` | Les événements arrivent en raw, passent le contrôle, et le KPI du jour augmente de 1 dans `/v1/dashboard/summary` |
+| 2. Parcours complet | Tous les événements de la Saga (2.1) | Une commande payée, une commande refusée, puis la même demande rejouée | Seule la commande payée entre dans le KPI ; l'alerte d'échec de paiement apparaît ; le rejeu ne compte pas deux fois |
+| 3. Stock | Lecture de tout le stock et compte technique (2.2, 2.3), plus les événements de stock | Réserver le stock d'un produit jusqu'au seuil | Le taux de rupture s'affiche ; le produit apparaît dans « bientôt en rupture » ; l'alerte de rupture proche se déclenche |
+| 4. Olist | Règles validées (2.4) et chargement (2.5) | Lancer l'export, puis ton chargement | Même nombre de commandes, de lignes et de paiements des deux côtés, avec le bilan des rejets |
+| 5. Catalogue et recommandations | Catalogue de référence unique (2.9), accord sur la route (2.8), panier à plusieurs produits si on le garde (2.7) | Quelques commandes réelles, puis l'appel `/v1/recommendations` sur une fiche | Des produits actifs, avec leur raison, sur des identifiants communs au catalogue, au stock et aux événements |
+
+Je fais les changements de mon côté (lecture des nouveaux contenus, export Olist, seuil de stock) dès ton accord.

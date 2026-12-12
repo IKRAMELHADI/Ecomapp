@@ -1,0 +1,210 @@
+# Plateforme data et partie d'Ikram : ce qui est fait, ce dont j'ai besoin
+
+## En bref
+
+- **Ce qui est fait.** L'API Dashboard pour Overview (`/v1/dashboard/summary` et `/alerts`), la route des recommandations, les métriques Kafka et Spark pour l'onglet Observabilité, et les droits du lake, déjà en place et prouvés.
+- **Trois points bloquent le branchement :**
+  1. tes jetons ne passent pas mon API : `role` au lieu de `roles`, d'autres noms de rôles, et des `iss` et `aud` que je ne vérifie pas encore ;
+  2. la gateway ne route pas encore `/v1/dashboard/*` ni `/v1/recommendations` ;
+  3. ton client de recommandations attend `{"product_ids": [...]}`, mais mon contrat renvoie une liste d'objets.
+- **Des écarts avec l'énoncé** sur le JWT, la gateway, les conteneurs et le catalogue (section 3). Je les signale parce que le jury vérifie ces points, et plusieurs touchent aussi ma partie.
+- **Un ordre en 5 étapes, avec une seule validation commune à la fin** (section 4).
+
+---
+
+## 1. Ce qui est fait
+
+### 1.1 L'API Dashboard, pour l'onglet Overview
+
+| | |
+|---|---|
+| Code | `data/api/` (FastAPI, lecture seule) |
+| Contrat | `data/api/openapi.yaml`, avec `securitySchemes` |
+| Service | `dashboard-api` dans le `docker-compose.yml` racine |
+| Adresse | `http://dashboard-api:8000` sur le réseau du compose, `http://127.0.0.1:8010` depuis la machine |
+| Sécurité | JWT HS256 dans `Authorization: Bearer`, avec la clé `JWT_SECRET` du `.env` |
+
+| Route | Rôles autorisés | Codes |
+|---|---|---|
+| `GET /v1/dashboard/summary?date=AAAA-MM-JJ` | admin, catalog_manager, analyst, logistics (matrice de l'énoncé) | 200, 401, 403, 422, 503 |
+| `GET /v1/dashboard/alerts?since=…&limit=…` | les mêmes (proposition : l'énoncé ne fixe pas cette route) | 200, 401, 403, 422, 503 |
+| `GET /v1/recommendations?product_id=…&limit=…` | les mêmes (proposition) | 200, 401, 403, 422, 503 |
+
+`service_account` reçoit 403 sur les trois routes, comme dans la matrice pour `/summary`.
+
+**Réponse de `/summary`** (forme abrégée) :
+
+```json
+{
+  "date": "2026-12-12",
+  "orders": 42,
+  "revenue_cents": 183600,
+  "average_basket_cents": 4371,
+  "currency": "EUR",
+  "orders_by_hour": [{"hour": "2026-12-12T09:00:00Z", "orders": 7, "revenue_cents": 30100}],
+  "stockout_rate_pct": null,
+  "sources": {
+    "orders": {"table": "s3://consumption/orders_per_minute", "version": 812, "last_update": "2026-12-12T09:41:02Z", "age_seconds": 3, "status": "ok"},
+    "stock": {"status": "indisponible"}
+  }
+}
+```
+
+Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, calculées par Spark à partir de Kafka.
+
+**Réponses aux questions de ton `integration-equipe.md` :**
+
+| Ta question | Réponse |
+|---|---|
+| KPI et unités | Commandes payées et confirmées (nombre), leur chiffre d'affaires et leur panier moyen en centimes, devise dans `currency`, commandes heure par heure pour le graphique |
+| Période et fuseau | Une journée UTC, aujourd'hui par défaut, ou `?date=` |
+| Filtres | Aucun autre pour l'instant |
+| Instant du calcul et fraîcheur | `sources.orders.last_update` et `age_seconds`. Un KPI ancien se voit donc à l'écran. |
+| Zéro mesuré ou donnée absente | Une journée sans commande donne `orders: 0` avec une source `ok`. Une table absente donne **503**. Un champ dont la source manque vaut `null` (par exemple le taux de rupture, avec `sources.stock.status = "indisponible"`). |
+| Rôle de consultation | Ceux de la matrice de l'énoncé : admin, catalog_manager, analyst, logistics |
+
+**Ce qui est disponible aujourd'hui, et ce qui ne l'est pas encore :**
+
+| Élément d'Overview (énoncé) | État |
+|---|---|
+| Commandes, chiffre d'affaires, panier moyen, graphique par heure | Disponible, sur les seules commandes payées et confirmées (ta demande du 12/12). Calculé en streaming depuis les `order_confirmed` de `orders.events`, chaque commande comptée une fois, avec mon producteur de test tant qu'Orders ne publie pas. Vérifié sur la pile : 600 commandes envoyées, dont 285 confirmées, font monter le résumé de 285 commandes, sans compter les refus, les doublons ni les confirmations republiées. |
+| Alerte « pic de commandes » | Disponible, dans `/alerts` (`type: pic_commandes`) |
+| Taux de rupture, produits bientôt en rupture, alerte de rupture proche | Attend les événements et une route de lecture du service Stock d'Ameni |
+| Alerte d'échec de paiement | Attend les événements de paiement d'Ameni |
+
+### 1.2 Les recommandations
+
+**Route :** `GET /v1/recommendations?product_id=1001&limit=4`. `product_id` est facultatif ; `limit` va de 1 à 10, avec 4 par défaut.
+
+```json
+{
+  "product_id": 1001,
+  "fallback": false,
+  "model": "categorie",
+  "window_days": 365,
+  "as_of": "2026-12-01",
+  "recommendations": [
+    {"rank": 1, "product_id": 1003, "reason": "categorie", "category": "robinetterie",
+     "avg_price_cents": 1290, "currency": "EUR", "orders_in_window": 12}
+  ],
+  "source": {"table": "…", "version": 3, "last_update": "…", "age_seconds": 3600, "status": "ok"}
+}
+```
+
+Valeurs données à titre d'exemple. Les règles du service :
+- sans `product_id`, ou pour un produit inconnu ou neuf, la route renvoie les produits populaires avec `fallback: true`, jamais une erreur ni une liste vide ;
+- seuls des produits **actifs** du catalogue sont renvoyés, donc au plus `limit` produits ;
+- chaque produit porte sa raison (`co_achat`, `categorie`, `populaire`) et les variables du feature store. C'est ce que demande le scénario « l'API utilise les variables du feature store » de la répartition.
+
+**L'écart avec ton client** (`frontend/src/recommendations-api.js`) :
+
+| | Ton client | Mon contrat |
+|---|---|---|
+| Corps | `{"product_ids": ["2", "1"]}` | `{"recommendations": [{"product_id": 2, …}], …}` |
+| Type de l'identifiant | chaîne | entier, comme le `product_id` confirmé par Ameni |
+| Contexte | liste générale | liste générale sans `product_id`, ou liste d'une fiche produit avec `product_id` |
+| Nombre | 6 au plus | `limit`, de 1 à 10 |
+
+**Ma proposition :** ton client lit `recommendations[].product_id` dans l'ordre, le convertit en chaîne pour GraphQL, et envoie `limit=6`. Sur une fiche produit, il ajoute `product_id`. Ton contrôle du statut actif par Catalog reste utile en double sécurité. Tu peux aussi afficher la raison (« souvent acheté avec », « même catégorie », « populaire »).
+
+**Aujourd'hui, la route répond 503** : les tables AquaSave n'existent pas encore. Il faut des commandes réelles dans Kafka (Ameni) et le statut des produits dans le lake (voir 2.6). Ton bloc gère déjà ce cas avec son repli.
+
+Sur AquaSave, tant qu'une commande ne contient qu'un produit, il n'y aura pas de co-achat : le service proposera la même catégorie, puis les produits populaires. La méthode est prouvée sur l'historique Olist (ADR-006).
+
+### 1.3 Les métriques Kafka et Spark, pour l'onglet Observabilité
+
+L'énoncé demande la santé du « pipeline Kafka » dans cet onglet, et au moins deux indicateurs par rôle dans Grafana. Tout est prêt dans `data/prometheus/` :
+- `prometheus.yml` : les cibles, scrutées toutes les 5 s ;
+- `alerts.yml` : trois règles, `DataServiceDown`, `KafkaUnreachable`, et `KafkaLagHigh` (lag > 1 000 pendant 15 s).
+
+| Cible (réseau du compose) | Job | Ce qu'elle expose |
+|---|---|---|
+| `data-exporter:9108` | `data-exporter` | `market_kafka_up`, `market_kafka_lag_messages` (lag lu dans les checkpoints Spark), `market_kafka_messages` |
+| `spark-orders:9108`, `spark-alerts:9108`, `ingest-raw:9108`, `stage-events:9108` | `spark` | `market_stream_input_rows`, `market_stream_rejected_events`, `market_stream_late_events`, `market_stream_batch_duration_seconds`, `market_stream_last_batch_timestamp_seconds`, `market_stream_checkpoint_timestamp_seconds` (libellé `stream`) |
+| `dashboard-api:8000` | `dashboard-api` | `market_http_requests_total`, `market_http_request_duration_seconds`, `market_kpi_age_seconds` |
+
+Preuve : `python data/validation/metriques/validate.py`, où une panne est détectée en 8,9 s.
+
+**Les noms.** Les tiens commencent par `aquasave_`, les miens par `market_`, alors que le découpage demande les mêmes noms partout. Je propose de passer les miens à `aquasave_`, et de reprendre tes familles HTTP (`aquasave_http_requests_total` par `status_class`, `aquasave_http_request_duration_seconds`, `aquasave_service_ready`) pour mon API. Je fais le changement dès que tu es d'accord.
+
+**Les indicateurs par rôle** que je peux alimenter :
+
+| Rôle | Indicateurs |
+|---|---|
+| admin | lag Kafka, état de Kafka, cibles en panne, durée des lots |
+| analyst | âge du KPI, temps de réponse de l'API |
+| logistics | âge du KPI et débit du flux aujourd'hui ; plus tard, le remplissage des entrepôts et les alertes de rupture, quand les événements de stock d'Ameni existeront |
+
+### 1.4 Les droits du lake
+
+Tu proposes 4 identités et une validation « avant d'écrire les politiques ». Les politiques existent déjà : 9 comptes MinIO, un par étape du pipeline, chacun limité à ses zones. Le compte root ne sert plus qu'à créer les comptes. Détail dans `docs/adr/ADR-003-lakehouse-minio-delta.md` ; politiques dans `data/minio/policies/`.
+
+| Ton identité | Mes comptes | Lecture | Écriture |
+|---|---|---|---|
+| Ingestion | `lake-ingest` | raw | raw, checkpoints |
+| Traitements | `lake-staging`, `lake-curated`, `lake-streaming` | leur zone d'entrée | leur zone de sortie (staging, curated, ou les tables de flux de consumption) |
+| Publication | `lake-curated`, `lake-features` | curated | des préfixes précis de consumption |
+| API et lecture métier | `lake-api`, `analyst` | consumption (plus curated pour `analyst`) | aucune |
+| (en plus) | `lake-exporter`, `lake-maintenance` | checkpoints ; tout | aucune ; tout (compaction, catalogue, purge) |
+
+**Preuve :** `python data/validation/lake-acces/validate.py` essaie 9 comptes sur 13 chemins, soit 396 tentatives, toutes conformes : lectures et écritures autorisées, refus de `raw` pour `lake-api`, refus d'écrire hors de son préfixe. La contre-épreuve, avec une politique volontairement élargie, trouve 5 écarts. Chaque jeu de données a son exposition et sa durée de conservation dans le catalogue de données.
+
+---
+
+## 2. Ce dont j'ai besoin de toi
+
+| # | Besoin | Pourquoi | Ce que ça bloque |
+|---|---|---|---|
+| 2.1 | **Un JWT conforme à l'énoncé** : `sub`, `roles` (liste) et `exp` ; les 5 rôles admin, catalog_manager, analyst, logistics et service_account ; une seule variable pour la clé dans `.env.example` (`JWT_SECRET` ou `AQUASAVE_JWT_SECRET`, à choisir) | Mon API exige `roles` sous forme de liste, comme l'énoncé. Tes jetons portent `role`, donc mon API répond 401. | Tout appel de l'interface vers mon API |
+| 2.2 | **Les valeurs de `iss` et `aud`** si tu les gardes (`aquasave-gateway`, `aquasave-api`) | Un jeton qui contient `aud` est refusé par PyJWT si le service ne la vérifie pas. J'ajouterai cette vérification de mon côté. | Même chose |
+| 2.3 | **Trois routes dans la gateway**, vers `dashboard-api:8000` : `GET /v1/dashboard/summary`, `GET /v1/dashboard/alerts` et `GET /v1/recommendations`, avec les rôles du 1.1 et la transmission des paramètres de requête | Aujourd'hui, `/v1/{route}` répond 404 pour tout ce qui n'est pas dans `ROUTES` | Overview et le bloc de recommandations |
+| 2.4 | **L'onglet Overview** branché sur `/summary` et `/alerts` : chiffres du jour, graphique par heure, alertes, et l'âge de la donnée | L'énoncé : le jury vérifie que l'écran affiche les vraies données | La démo de l'onglet 1 |
+| 2.5 | **Ton client de recommandations aligné** sur mon contrat (proposition du 1.2), ou un autre format décidé ensemble | Le format actuel ne lit pas ma réponse | Le bloc de recommandations |
+| 2.6 | **Le catalogue lisible par un job batch** : l'URL GraphQL joignable depuis le réseau du compose ; la lecture de `products { product_id category active }`, publique ou avec un jeton `service_account` ; des codes de catégorie stables | Pour ranger le statut des produits dans le lake (`consumption/reco/aquasave_catalog`), afin que mon API ne serve que des produits actifs | Les recommandations AquaSave (mon étape E6) |
+| 2.7 | **Mes cibles et mes règles** dans ton Prometheus, et des panneaux Grafana : lag, débit, durée des lots, âge du KPI. Plus ton accord sur le préfixe `aquasave_`. | La santé du pipeline Kafka dans l'onglet 5, et deux indicateurs par rôle | La démo de l'onglet 5 et la mesure du lag devant le jury |
+| 2.8 | **La validation du tableau des droits** (1.4), et le nom de la personne qui reçoit le compte `analyst` | C'est notre case commune « Sécuriser le Lakehouse » (C1.3) | La recette C1.3 |
+| 2.9 | **Tes services dans le `docker-compose.yml` racine**, avec Prometheus et Grafana | Sans réseau commun, la gateway ne joint pas `dashboard-api`, et ton Prometheus ne joint pas mes cibles | 2.3, 2.6 et 2.7 |
+| 2.10 | **Un seul catalogue de référence** | Ton seed (`services/catalog/seed.py`) a ses propres produits (1, 2, 3…) et catégories (« Detection », « Robinetterie », « Irrigation »). Celui d'Ameni (`data/seed/aquasave_catalog.json`) compte 24 produits, de 1001 à 1024, en 6 catégories en minuscules, et c'est celui que connaît Inventory. | Le lien entre catalogue, stock, événements et recommandations par `product_id` (étape 1 du plan d'équipe) |
+
+---
+
+## 3. Écarts avec le sujet, à regarder de ton côté
+
+L'énoncé l'emporte sur nos autres documents. Ces points sont ceux que le jury peut vérifier. Pour chacun, il faut soit corriger, soit justifier le choix dans un ADR ou le dossier.
+
+Ce qui est déjà conforme, pour mémoire : les 5 onglets, un JWT HS256 de 15 minutes, les 401, 403 et 429, l'index texte sur le nom et la description, l'archivage, la sauvegarde testée de MongoDB, Prometheus, Grafana et OpenTelemetry.
+
+| # | Point | Ce que demande l'énoncé | Ce que fait ta branche | Impact |
+|---|---|---|---|---|
+| 3.1 | Champs du JWT | « JWT avec `sub`, `roles`, `exp` » (Authentification) | `role`, une chaîne unique | **Bloquant** pour mon API et pour celles d'Ameni |
+| 3.2 | Rôles | 5 rôles : admin, catalog_manager, analyst, logistics, service_account, avec la matrice des droits | `viewer`, `catalog_manager`, `order_operator`, `logistics_operator`, `payment_operator`, `orders_service` ; pas d'`admin`, d'`analyst` ni de `service_account` | **Fort** : la démo Auth demande « analyst fait `POST /v1/orders` → 403 » et la matrice de l'équipe |
+| 3.3 | Login et renouvellement | `POST /v1/auth/login`, JWT de 15 min **plus un jeton de renouvellement**, mots de passe en bcrypt ou argon2 | `POST /auth/token`, pas de jeton de renouvellement (« se reconnecter »), scrypt, comptes dans une variable d'environnement | Moyen. Le découpage prévoit un service Auth avec le schéma PostgreSQL `auth` (`users`, `roles`, `user_roles`), qu'Ameni a déjà créé. |
+| 3.4 | Gateway | « API gateway (Kong, Traefik ou NGINX) » | Gateway écrite en FastAPI | Moyen : à justifier dans un ADR, ou à faire passer par l'un des trois |
+| 3.5 | Conteneurs et démarrage | « Un Dockerfile par service, un seul docker-compose » ; « tout démarre avec une seule commande » | Pas de Dockerfile pour Catalog, la gateway ni l'interface ; lancement par Uvicorn et Vite ; supervision dans un second compose (`observability/compose.yml`) | **Fort** : c'est dans la checklist de soutenance, et ça bloque 2.9 |
+| 3.6 | Statut du produit | « Champ `status` : active ou inactive » | `active: Boolean` | Faible à corriger, mais visible. Ameni utilise aussi `status`. |
+| 3.7 | CRUD du catalogue | « créer, lire, modifier, archiver, supprimer » ; un produit déjà commandé est archivé, jamais supprimé | Pas de mutation de suppression | Moyen : la suppression d'un produit jamais commandé manque |
+| 3.8 | `product_id` | « attribué par l'application, unique » | Saisi dans le formulaire (`ProductInput.product_id`) | Faible : à justifier ou à générer côté Catalog |
+| 3.9 | Création du stock | « Création du stock liée au produit » | Pas encore, et tu l'as noté avec Ameni | Moyen : à décider avec elle |
+| 3.10 | Lecture du catalogue | « API avec identification » ; dans la matrice, la lecture GraphQL est ouverte aux 5 rôles | Lecture publique sans jeton | Faible : à justifier pour une vitrine. Ça m'arrange pour 2.6, mais c'est à décider ensemble. |
+| 3.11 | Version dans l'URL | « Version dans l'URL (`/v1`) », pour REST et GraphQL | `/graphql` | Faible : `/v1/graphql` suffirait |
+| 3.12 | Journal des refus | « Chaque refus 401/403 est journalisé avec date, utilisateur, action » | `access_denied status=… scope=…`, sans l'utilisateur | Faible : ajouter `sub` quand il est connu |
+| 3.13 | Arborescence | Découpage : `gateway/`, `ui/`, `services/catalog-service/`, `services/auth-service/` | `services/gateway/`, `frontend/`, `services/catalog/`, plus `tests/` et `main.py` à la racine | Faible pour le jury, mais à régler au moment de la fusion. La PR `chore/structure-depot` propose l'arborescence du découpage. |
+| 3.14 | Noms des métriques | « Mêmes noms de métriques pour Prometheus » (découpage) | `aquasave_*` chez toi, `market_*` chez moi | Faible : je propose de m'aligner sur toi (1.3) |
+
+À la fusion, ta branche et la mienne n'entrent en conflit que sur `.env.example` et `.gitignore`.
+
+---
+
+## 4. Ordre proposé et validation finale
+
+Les étapes s'enchaînent sans validation intermédiaire. Une fois les cinq faites, on fait **une seule validation commune** : on rejoue ensemble tous les tests du tableau, d'un seul tenant, sur le `docker-compose.yml` racine, et on note les résultats pour le dossier.
+
+| Étape | Contenu | Test de la validation finale | Résultat attendu |
+|---|---|---|---|
+| 1. JWT et rôles | Champs et rôles de l'énoncé, une seule clé, `iss` et `aud` vérifiés des deux côtés (2.1, 2.2, 3.1, 3.2) | Un jeton émis par ta gateway, envoyé à mon API | analyst : 200 ; service_account : 403 ; sans jeton ou expiré : 401 |
+| 2. Gateway et Overview | Les trois routes dans la gateway, l'onglet Overview branché (2.3, 2.4, 2.9) | Envoyer des commandes avec le producteur de test, puis regarder Overview | Les chiffres changent à l'écran en quelques secondes ; une alerte `pic_commandes` apparaît ; l'âge de la donnée s'affiche |
+| 3. Observabilité | Mes cibles et règles dans ton Prometheus, panneaux Grafana, préfixe commun (2.7) | Arrêter `spark-orders` | La cible passe en panne dans Grafana en moins de 10 s, puis revient après redémarrage |
+| 4. Droits du lake | Validation du tableau, compte `analyst` attribué (2.8) | Rejouer `data/validation/lake-acces/validate.py` ensemble | 396 tentatives conformes, et un refus montré en direct |
+| 5. Recommandations | Client aligné (2.5), catalogue de référence unique (2.10) et catalogue lisible par le batch (2.6), une fois les commandes réelles d'Ameni disponibles | Afficher le bloc sur une fiche, puis archiver un produit recommandé | Le produit archivé disparaît du bloc après la mise à jour du catalogue dans le lake ; un visiteur sans historique voit les produits populaires |
+
+Je fais les changements de mon côté (vérification de `iss` et `aud`, préfixe des métriques) dès ton accord.
