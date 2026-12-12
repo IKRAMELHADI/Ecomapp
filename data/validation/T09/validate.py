@@ -21,7 +21,7 @@ JOB = "market-spark-t09"
 PRODUCER = "market-producer-t09"
 TABLE = f"s3a://consumption/t09/{STAMP}/orders_per_minute"
 CHECKPOINT = f"s3a://checkpoints/t09/{STAMP}"
-ORDERS, RATE, DUPLICATES, SEED = 3000, 25, 0.1, 9
+ORDERS, RATE, DUPLICATES, REPLAYS, SEED = 3000, 25, 0.1, 0.05, 9
 KILL_AFTER, OUTAGE, CATCH_UP_TIMEOUT = 30, 20, 300
 
 ENV = dict(os.environ)
@@ -41,7 +41,7 @@ start, end = json.loads(sys.argv[1]), json.loads(sys.argv[2])
 consumer = Consumer({"bootstrap.servers": "kafka:9092", "group.id": "t09-oracle", "enable.auto.commit": False})
 consumer.assign([TopicPartition("orders.events", int(p), o) for p, o in start.items()])
 todo = sum(end[p] - start[p] for p in start)
-orders, read, invalid = {}, 0, 0
+orders, created, failed, read, invalid = {}, set(), set(), 0, 0
 while read < todo:
     msg = consumer.poll(10)
     if msg is None:
@@ -50,13 +50,19 @@ while read < todo:
         continue
     read += 1
     event = from_bytes(msg.value())
-    if check_event(event) or event["event_type"] != "order_created":
+    if check_event(event):
         invalid += 1
         continue
-    orders[event["event_id"]] = event["payload"]["total_cents"]
+    order_id = event["payload"]["order_id"]
+    if event["event_type"] == "order_created":
+        created.add(order_id)
+    elif event["event_type"] == "order_failed":
+        failed.add(order_id)
+    elif event["event_type"] == "order_confirmed":
+        orders[order_id] = event["payload"]["total_cents"]
 consumer.close()
-print(json.dumps({"messages_attendus": todo, "messages_lus": read, "invalides": invalid,
-                  "commandes": len(orders), "ca_cents": sum(orders.values())}))
+print(json.dumps({"messages_attendus": todo, "messages_lus": read, "invalides": invalid, "creees": len(created),
+                  "refusees": len(failed), "commandes": len(orders), "ca_cents": sum(orders.values())}))
 """
 
 TABLE_CHECK = """
@@ -161,7 +167,7 @@ def main():
 
     run("producteur", compose + ["run", "-d", "--no-deps", "--name", PRODUCER, "spark-orders",
                                  "python", "produce_orders.py", "--count", str(ORDERS), "--rate", str(RATE),
-                                 "--seed", str(SEED), "--duplicates", str(DUPLICATES)])
+                                 "--seed", str(SEED), "--duplicates", str(DUPLICATES), "--replays", str(REPLAYS)])
     t0 = time.monotonic()
     lag_rows = []
 
@@ -208,7 +214,8 @@ def main():
     first_after = after[0] if after else None
     results = {
         "execution_utc": STAMP,
-        "parametres": {"commandes": ORDERS, "debit_par_s": RATE, "doublons": DUPLICATES, "graine": SEED,
+        "parametres": {"commandes": ORDERS, "debit_par_s": RATE, "doublons": DUPLICATES, "republiees": REPLAYS,
+                       "graine": SEED,
                        "arret_apres_s": KILL_AFTER, "duree_panne_s": OUTAGE, "table": TABLE, "checkpoint": CHECKPOINT},
         "reference_kafka": oracle,
         "table_delta": table,
@@ -226,6 +233,7 @@ def main():
     }
     checks = [
         ("Messages relus dans Kafka = messages attendus", oracle["messages_lus"] == oracle["messages_attendus"]),
+        ("Toute commande créée est confirmée ou refusée", oracle["creees"] == oracle["commandes"] + oracle["refusees"]),
         ("Aucune commande perdue", results["pertes"] == 0),
         ("Aucune commande comptée deux fois", results["doublons_dans_la_table"] == 0),
         ("Chiffre d'affaires identique à la référence", results["ca_identique"]),
@@ -250,15 +258,17 @@ def write_report(r):
         "",
         f"Exécution UTC : {r['execution_utc']}. Statut : **{r['statut']}**.",
         "",
-        f"Scénario : {p['commandes']} commandes envoyées à {p['debit_par_s']}/s dans `orders.events` avec "
-        f"{int(p['doublons'] * 100)} % de doublons (graine {p['graine']}). Le job est tué (`docker kill`, sans arrêt propre) "
+        f"Scénario : {p['commandes']} commandes envoyées à {p['debit_par_s']}/s dans `orders.events`, chacune suivie de sa "
+        f"confirmation ou de son refus de paiement (au-dessus de 200 €), avec {int(p['doublons'] * 100)} % de doublons et "
+        f"{int(p['republiees'] * 100)} % de confirmations republiées avec un nouvel `event_id` (graine {p['graine']}). "
+        "Le KPI ne compte que les commandes payées et confirmées. Le job est tué (`docker kill`, sans arrêt propre) "
         f"{p['arret_apres_s']} s après le début de l'envoi, reste arrêté {p['duree_panne_s']} s pendant que l'envoi continue, "
         "puis est relancé sur le même checkpoint.",
         "",
         f"Table : `{p['table']}`. Checkpoint : `{p['checkpoint']}`. Table et checkpoint dédiés à ce run.",
         "",
-        "Référence indépendante : relecture directe de Kafka entre les offsets de départ et de fin, une commande par "
-        "`event_id` distinct.",
+        "Référence indépendante : relecture directe de Kafka entre les offsets de départ et de fin, une commande "
+        "confirmée par `order_id` distinct.",
         "",
         "| Vérification | Statut |",
         "|---|---|",
@@ -267,7 +277,9 @@ def write_report(r):
         "| Mesure | Référence Kafka | Table Delta |",
         "|---|---|---|",
         f"| Messages | {o['messages_lus']} lus sur {o['messages_attendus']} | — |",
-        f"| Commandes distinctes | {o['commandes']} | {t['commandes']} |",
+        f"| Commandes créées | {o['creees']} | — |",
+        f"| Commandes refusées au paiement | {o['refusees']} | — |",
+        f"| Commandes confirmées distinctes | {o['commandes']} | {t['commandes']} |",
         f"| Chiffre d'affaires (centimes) | {o['ca_cents']} | {t['ca_cents']} |",
         f"| Lots écrits dans Delta | — | {t['lots_ecrits']} ({t['lots_distincts']} distincts) |",
         "",

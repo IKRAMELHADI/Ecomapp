@@ -72,10 +72,10 @@ while read < todo:
         continue
     read += 1
     event = from_bytes(msg.value())
-    if check_event(event) or event["event_type"] != "order_created":
+    if check_event(event) or event["event_type"] != "order_confirmed":
         continue
-    times.setdefault(event["event_id"], datetime.fromisoformat(event["event_time"].replace("Z", "+00:00")).timestamp())
-    sent.setdefault(event["event_id"], msg.timestamp()[1] / 1000)
+    times.setdefault(event["payload"]["order_id"], datetime.fromisoformat(event["event_time"].replace("Z", "+00:00")).timestamp())
+    sent.setdefault(event["payload"]["order_id"], msg.timestamp()[1] / 1000)
 consumer.close()
 print(json.dumps({"messages_attendus": todo, "messages_lus": read, "heures": sorted(times.values()),
                   "envois": sorted(sent.values()), "ecart_envoi_s": sorted(sent[e] - times[e] for e in times)}))

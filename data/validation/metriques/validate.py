@@ -23,7 +23,9 @@ PROM_IMAGE = "prom/prometheus:v3.5.0"
 PROM_URL = "http://127.0.0.1:9099"
 API = "http://127.0.0.1:8010"
 API_METRICS = f"{API}/metrics"
-RATE, BEFORE, OUTAGE, AFTER = 50, 30, 60, 30
+# 25 commandes/s, soit 50 messages/s (création, puis confirmation ou refus), comme les mesures du 03/12.
+RATE, BEFORE, OUTAGE, AFTER = 25, 30, 60, 30
+MESSAGES_PER_S = 2 * RATE
 COUNT = RATE * (BEFORE + OUTAGE + AFTER)
 TARGET_ALERT_S, TARGET_LAG, TARGET_AGE_S = 10, 1000, 60
 CATCH_UP_TIMEOUT = 300
@@ -197,7 +199,8 @@ def main():
     checks = [
         ("toutes les métriques attendues sont collectées", not missing),
         ("messages comptés par l'exporteur = offsets de Kafka", exported == in_kafka),
-        (f"débit mesuré à 20 % près du débit envoyé ({RATE}/s)", rate is not None and abs(rate - RATE) <= 0.2 * RATE),
+        (f"débit mesuré à 20 % près du débit envoyé ({MESSAGES_PER_S} messages/s)",
+         rate is not None and abs(rate - MESSAGES_PER_S) <= 0.2 * MESSAGES_PER_S),
         ("5 appels refusés (401) comptés par l'API", api_401 == 5),
         (f"panne du job des KPI détectée par alerte en moins de {TARGET_ALERT_S} s",
          down_delay is not None and down_delay < TARGET_ALERT_S),

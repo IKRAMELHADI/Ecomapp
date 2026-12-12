@@ -22,9 +22,10 @@ RUN = OUT / f"run-{STAMP}"
 JOB, SAMPLER = "market-kpi-lag", "market-lag-sondeur"
 # (nom, partitions, intervalle entre deux lots en secondes)
 CONFIGS = [("p3-10s", 3, 10), ("p3-2s", 3, 2), ("p12-2s", 12, 2)]
-WARMUP = {"count": 300, "rate": 0}
-SUSTAINED = {"count": 12000, "rate": 150, "duplicates": 0.05}
-BURST = {"count": 60000, "rate": 0}
+# Deux messages par commande (création, puis confirmation ou refus) : même charge en messages que les mesures du 04/12.
+WARMUP = {"count": 150, "rate": 0}
+SUSTAINED = {"count": 6000, "rate": 75, "duplicates": 0.05}
+BURST = {"count": 30000, "rate": 0}
 EVERY = 0.5
 TARGET_LAG = 1000
 DRAIN_TIMEOUT = 300
@@ -86,7 +87,7 @@ def produce(key, load, seed, topic):
     out = run(key, ["docker", "compose", "run", "--rm", "--no-deps", "spark-orders", "python", "produce_orders.py",
                     *[f"--{k}={v}" for k, v in load.items()], f"--seed={seed}", f"--topic={topic}"])
     stats = dict(line.split(" : ", 1) for line in out.splitlines() if " : " in line)
-    return int(stats["Commandes uniques"]), int(stats["Messages envoyés"])
+    return int(stats["Commandes confirmées"]), int(stats["Messages envoyés"])
 
 
 def job_batches():
