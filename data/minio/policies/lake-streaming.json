@@ -26,6 +26,8 @@
         "arn:aws:s3:::consumption/orders_per_minute*",
         "arn:aws:s3:::consumption/alerts*",
         "arn:aws:s3:::consumption/warehouse_fill*",
+        "arn:aws:s3:::consumption/payment_failures*",
+        "arn:aws:s3:::consumption/payment_peaks*",
         "arn:aws:s3:::consumption/preuve-*",
         "arn:aws:s3:::consumption/t09*",
         "arn:aws:s3:::checkpoints/*"
