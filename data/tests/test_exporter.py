@@ -78,13 +78,14 @@ def lake_files():
 
 
 def test_every_streaming_checkpoint_is_followed():
-    defaults = [alerts.CHECKPOINT, alerts.STOCK_CHECKPOINT, alerts.WAREHOUSE_CHECKPOINT, ingest_raw.CHECKPOINT,
-                stage_events.CHECKPOINT, stream_orders.CHECKPOINT, stream_payments.FAILURES_CHECKPOINT,
-                stream_payments.PEAKS_CHECKPOINT]
+    defaults = [alerts.CHECKPOINT, alerts.STOCK_CHECKPOINT, alerts.WAREHOUSE_CHECKPOINT, alerts.CART_CHECKPOINT,
+                ingest_raw.CHECKPOINT, stage_events.CHECKPOINT, stream_orders.CHECKPOINT,
+                stream_payments.FAILURES_CHECKPOINT, stream_payments.PEAKS_CHECKPOINT]
 
     assert sorted(CHECKPOINTS.values()) == sorted(p.removeprefix("s3a://checkpoints/") for p in defaults)
     # Le libellé est le nom de la requête, comme dans les métriques des jobs.
     assert CHECKPOINTS["warehouse_fill"] == "warehouse_fill"
+    assert CHECKPOINTS["cart_sessions"] == "cart_sessions"
 
 
 def test_collector_reads_lag_from_the_last_committed_batch():

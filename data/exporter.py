@@ -18,6 +18,7 @@ CHECKPOINTS = {
     "alerts": "alerts",
     "alerts_stock": "alerts_stock",
     "warehouse_fill": "warehouse_fill",
+    "cart_sessions": "cart_sessions",
     "payment_failures": "payment_failures",
     "payment_peaks": "payment_peaks",
     "ingest_raw": "raw_kafka_events",
