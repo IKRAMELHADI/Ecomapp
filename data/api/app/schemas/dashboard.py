@@ -19,6 +19,9 @@ class TableSource(BaseModel):
 
 class StockSource(BaseModel):
     status: str
+    read_at: datetime | None
+    products: int | None
+    out_of_stock: int | None
 
 
 class Sources(BaseModel):

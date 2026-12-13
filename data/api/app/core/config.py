@@ -6,6 +6,8 @@ ALERTS_TABLE = os.environ.get("ALERTS_TABLE", "s3://consumption/alerts")
 RECO_TABLE = os.environ.get("RECO_TABLE", "s3://consumption/reco/aquasave_recommendations")
 FEATURES_TABLE = os.environ.get("FEATURES_TABLE", "s3://consumption/features/aquasave_products")
 CATALOG_TABLE = os.environ.get("CATALOG_TABLE", "s3://consumption/reco/aquasave_catalog")
+# Service Stock d'Ameni, appelé sur le réseau interne pour le taux de rupture (pas via la gateway).
+INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://inventory:8081")
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 # Garanti par le job des KPI, qui ne compte que les événements en euros.
 CURRENCY = "EUR"

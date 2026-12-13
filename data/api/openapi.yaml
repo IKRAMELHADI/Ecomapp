@@ -188,7 +188,12 @@ components:
             $ref: "#/components/schemas/HourPoint"
         stockout_rate_pct:
           type: [number, "null"]
-          description: Lu via le service Stock ; null tant que la source est indisponible.
+          description: >
+            Part des produits connus du service Stock dont la quantité disponible (physique moins réservée),
+            additionnée sur tous les entrepôts, est nulle ; en %, à une décimale. État présent lu à l'appel
+            (GET /v1/inventory) : null pour un autre jour que celui en cours, si Stock ne répond pas en 2 s
+            ou s'il ne connaît aucun produit.
+          example: 12.5
         sources:
           $ref: "#/components/schemas/Sources"
     HourPoint:
@@ -230,11 +235,22 @@ components:
           enum: [ok]
     StockSource:
       type: object
-      required: [status]
+      required: [status, read_at, products, out_of_stock]
       properties:
         status:
           type: string
-          enum: [ok, indisponible]
+          enum: [ok, indisponible, autre_jour]
+          description: "autre_jour : la date demandée n'est pas celle du jour, le stock n'est pas lu."
+        read_at:
+          type: [string, "null"]
+          format: date-time
+          description: Heure de lecture du stock.
+        products:
+          type: [integer, "null"]
+          description: Produits ayant au moins une ligne de stock.
+        out_of_stock:
+          type: [integer, "null"]
+          description: Produits en rupture dans tous les entrepôts.
     Alert:
       type: object
       required: [alert_id, type, severity, window_start, window_end, value, threshold, message, detected_at, updated_at]

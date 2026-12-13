@@ -1,4 +1,8 @@
+import json
+import threading
+import time
 from datetime import date, datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pyarrow as pa
 import pytest
@@ -31,6 +35,39 @@ def table(tmp_path, monkeypatch):
     return path
 
 
+class Inventory(BaseHTTPRequestHandler):
+    status, body, delay, paths = 503, {"detail": "arrêté"}, 0, []
+
+    def do_GET(self):
+        Inventory.paths.append(self.path)
+        time.sleep(Inventory.delay)
+        self.send_response(Inventory.status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(Inventory.body).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+# Un vrai serveur HTTP local plutôt qu'un simulacre : le client, son délai et le décodage sont testés.
+@pytest.fixture(autouse=True)
+def inventory(monkeypatch):
+    Inventory.status, Inventory.body, Inventory.delay, Inventory.paths = 503, {"detail": "arrêté"}, 0, []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Inventory)
+    server.handle_error = lambda *args: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(config, "INVENTORY_URL", f"http://127.0.0.1:{server.server_port}")
+    yield Inventory
+    server.shutdown()
+    server.server_close()
+
+
+def line(product, warehouse, quantity, reserved=0):
+    return {"product_id": product, "warehouse_id": warehouse, "quantity": quantity,
+            "reserved_quantity": reserved, "available_quantity": quantity - reserved}
+
+
 def test_day_figures_and_hours(table):
     write(table, [
         (at(23, 59, day=1), 5, 50_000, at(0, 1)),
@@ -47,7 +84,7 @@ def test_day_figures_and_hours(table):
         {"hour": at(8, 0), "orders": 3, "revenue_cents": 14_970},
         {"hour": at(9, 0), "orders": 3, "revenue_cents": 15_000},
     ]
-    assert (s["currency"], s["stockout_rate_pct"], s["sources"]["stock"]) == ("EUR", None, {"status": "indisponible"})
+    assert s["currency"] == "EUR"
 
 
 def test_freshness_comes_from_the_whole_table(table):
@@ -86,3 +123,59 @@ def test_each_minute_counts_its_latest_value_once(table):
 
     assert (s["orders"], s["revenue_cents"]) == (6, 29_940)
     assert s["orders_by_hour"] == [{"hour": at(8, 0), "orders": 6, "revenue_cents": 29_940}]
+
+
+def test_a_product_is_out_of_stock_only_when_no_warehouse_has_any(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = 200, [
+        line(101, 1, 0), line(101, 2, 3),
+        line(102, 1, 5, reserved=5),
+        line(103, 1, 4),
+    ]
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert s["stockout_rate_pct"] == 33.3
+    assert s["sources"]["stock"] == {"status": "ok", "read_at": NOW, "products": 3, "out_of_stock": 1}
+    assert inventory.paths == ["/v1/inventory"]
+
+
+def test_no_stock_line_gives_no_rate(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = 200, []
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (s["stockout_rate_pct"], s["sources"]["stock"]["products"]) == (None, 0)
+
+
+@pytest.mark.parametrize("status, body", [(503, {"detail": "arrêté"}), (200, {"detail": "pas une liste"}),
+                                          (200, [{"product_id": 101}])])
+def test_stock_out_of_reach_leaves_the_rate_empty(table, inventory, status, body):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = status, body
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (s["orders"], s["stockout_rate_pct"]) == (2, None)
+    assert s["sources"]["stock"] == {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None}
+
+
+def test_a_slow_stock_service_does_not_hold_the_summary(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body, inventory.delay = 200, [line(101, 1, 0)], 5
+
+    started = time.monotonic()
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert time.monotonic() - started < 3
+    assert (s["stockout_rate_pct"], s["sources"]["stock"]["status"]) == (None, "indisponible")
+
+
+def test_stock_is_not_read_for_another_day(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = 200, [line(101, 1, 0)]
+
+    s = summary.build(date(2026, 12, 1), now=NOW)
+
+    assert (s["stockout_rate_pct"], s["sources"]["stock"]["status"], inventory.paths) == (None, "autre_jour", [])
