@@ -13,8 +13,10 @@ PEAKS_TABLE = os.environ.get("PAYMENT_PEAKS_TABLE", "s3a://consumption/payment_p
 PEAKS_CHECKPOINT = os.environ.get("PAYMENT_PEAKS_CHECKPOINT", "s3a://checkpoints/payment_peaks")
 STARTING_OFFSETS = os.environ.get("PAYMENTS_STARTING_OFFSETS", "earliest")
 PEAK_PER_MINUTE = int(os.environ.get("PAYMENT_FAILURE_PEAK_PER_MINUTE", "20"))
-# Énoncé, rôle service_account : « événements un par un ou très petits lots », pour un p99 < 2 s.
-TRIGGER = f"{round(float(os.environ.get('PAYMENTS_TRIGGER_SECONDS', '0.5')) * 1000)} milliseconds"
+# Énoncé, rôle service_account : « événements un par un ou très petits lots », pour un p99 < 2 s. Mesuré le 13/12
+# (data/validation/payment-alerts) : un lot dure 1,4 à 1,6 s même presque vide ; à 0,5 s, les lots s'enchaînent sans
+# pause et le p99 passe de 4,0 à 5,3 s. D'où 2 s.
+TRIGGER = f"{round(float(os.environ.get('PAYMENTS_TRIGGER_SECONDS', '2')) * 1000)} milliseconds"
 # Durée de vie de l'état de déduplication (le « TTL sur l'état » de l'énoncé) : un paiement en retard de plus de
 # 2 min est écarté et compté.
 WATERMARK = "2 minutes"
