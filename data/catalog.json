@@ -1007,6 +1007,21 @@
       "donnees_personnelles": "Aucune (données de test).",
       "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
       "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
+    },
+    {
+      "chemin": "consumption/preuve-paiements/*/alerts",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Table vide au schéma de consumption/alerts, une par phase de la preuve des paiements : l'API Dashboard lit toujours la table des pics de commandes, et la preuve ne doit lui servir que ses propres alertes.",
+      "origine": "Créée vide par data/validation/payment-alerts/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Deux tables vides à chaque run de la preuve.",
+      "produit_par": "data/validation/payment-alerts/validate.py",
+      "transformations": "Aucune : table vide.",
+      "cle": ["alert_id"],
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     }
   ]
 }
