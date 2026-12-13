@@ -1,4 +1,5 @@
 import json
+import socket
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -170,6 +171,23 @@ def test_a_slow_stock_service_does_not_hold_the_summary(table, inventory):
 
     assert time.monotonic() - started < 3
     assert (s["stockout_rate_pct"], s["sources"]["stock"]["status"]) == (None, "indisponible")
+
+
+def test_a_stopped_stock_container_does_not_hold_the_summary(table, monkeypatch):
+    # Inventory arrêté : son nom disparaît du DNS de Docker, et cette résolution échappe au délai de httpx.
+    def slow_dns(*args, **kwargs):
+        time.sleep(3)
+        raise socket.gaierror("nom inconnu")
+
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    monkeypatch.setattr(socket, "getaddrinfo", slow_dns)
+    monkeypatch.setattr(config, "INVENTORY_URL", "http://inventory:8081")
+
+    started = time.monotonic()
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert time.monotonic() - started < 2.5
+    assert (s["orders"], s["stockout_rate_pct"], s["sources"]["stock"]["status"]) == (2, None, "indisponible")
 
 
 def test_stock_is_not_read_for_another_day(table, inventory):

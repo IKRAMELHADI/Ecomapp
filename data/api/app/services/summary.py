@@ -16,7 +16,7 @@ def stockout(day, now):
         available = {}
         for line in inventory.stock_lines():
             available[line["product_id"]] = available.get(line["product_id"], 0) + line["available_quantity"]
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+    except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError):
         # Service arrêté, lent ou réponse hors contrat : le résumé reste servi, sans taux.
         return None, {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None}
     # Un produit est en rupture quand aucun entrepôt n'en a de disponible : le stock déjà réservé ne compte pas.
