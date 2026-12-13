@@ -7,6 +7,7 @@ import alerts
 import ingest_raw
 import stage_events
 import stream_orders
+import stream_payments
 from exporter import CHECKPOINTS, DataCollector, last_batch, lag, processed_offsets
 
 KAFKA_BATCH = """v1
@@ -78,7 +79,8 @@ def lake_files():
 
 def test_every_streaming_checkpoint_is_followed():
     defaults = [alerts.CHECKPOINT, alerts.STOCK_CHECKPOINT, alerts.WAREHOUSE_CHECKPOINT, ingest_raw.CHECKPOINT,
-                stage_events.CHECKPOINT, stream_orders.CHECKPOINT]
+                stage_events.CHECKPOINT, stream_orders.CHECKPOINT, stream_payments.FAILURES_CHECKPOINT,
+                stream_payments.PEAKS_CHECKPOINT]
 
     assert sorted(CHECKPOINTS.values()) == sorted(p.removeprefix("s3a://checkpoints/") for p in defaults)
     # Le libellé est le nom de la requête, comme dans les métriques des jobs.

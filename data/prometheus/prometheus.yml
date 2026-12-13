@@ -20,7 +20,8 @@ scrape_configs:
   - job_name: spark
     scrape_timeout: 1s
     static_configs:
-      - targets: ["spark-orders:9108", "spark-alerts:9108", "ingest-raw:9108", "stage-events:9108"]
+      - targets: ["spark-orders:9108", "spark-alerts:9108", "spark-payments:9108", "ingest-raw:9108",
+                  "stage-events:9108"]
   # /metrics peut prendre 2,1 s quand MinIO ne répond pas : un délai plus court ferait passer l'API pour arrêtée
   # alors qu'elle répond aquasave_service_ready 0.
   - job_name: dashboard-api
