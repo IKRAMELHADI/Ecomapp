@@ -355,6 +355,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       INVENTORY_URL: http://inventory:8081
       LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-5}
+      WAREHOUSE_FILL_THRESHOLD_PCT: ${WAREHOUSE_FILL_THRESHOLD_PCT:-90}
     ports:
       - "127.0.0.1:8010:8000"
     restart: unless-stopped

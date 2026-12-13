@@ -3,6 +3,9 @@ import os
 ORDERS_TABLE = os.environ.get("ORDERS_PER_MINUTE_TABLE", "s3://consumption/orders_per_minute")
 ALERTS_TABLE = os.environ.get("ALERTS_TABLE", "s3://consumption/alerts")
 ALERTS_STOCK_TABLE = os.environ.get("ALERTS_STOCK_TABLE", "s3://consumption/alerts_stock")
+WAREHOUSE_TABLE = os.environ.get("WAREHOUSE_FILL_TABLE", "s3://consumption/warehouse_fill")
+# Même seuil que l'alerte saturation proche de Spark : un entrepôt affiché en saturation proche est aussi en alerte.
+FILL_THRESHOLD_PCT = int(os.environ.get("WAREHOUSE_FILL_THRESHOLD_PCT", "90"))
 # Tables AquaSave du lot 5, écrites par le job de recommandation (étape E6) : la route répond 503 tant qu'elles manquent.
 RECO_TABLE = os.environ.get("RECO_TABLE", "s3://consumption/reco/aquasave_recommendations")
 FEATURES_TABLE = os.environ.get("FEATURES_TABLE", "s3://consumption/features/aquasave_products")

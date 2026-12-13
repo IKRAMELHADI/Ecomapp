@@ -7,6 +7,8 @@ from deltalake import write_deltalake
 from app.core import config
 from app.services import alerts
 from tests.test_routes import client, token
+from tests.test_warehouses import state
+from tests.test_warehouses import write as write_fill
 
 TS = pa.timestamp("us", tz="UTC")
 SCHEMA = pa.schema([("alert_id", pa.string()), ("type", pa.string()), ("severity", pa.string()), ("window_start", TS),
@@ -40,6 +42,13 @@ def low(start, value, written, product=1001, warehouse=1):
 def stock_table(tmp_path, monkeypatch):
     path = str(tmp_path / "alerts_stock")
     monkeypatch.setattr(config, "ALERTS_STOCK_TABLE", path)
+    return path
+
+
+@pytest.fixture(autouse=True)
+def fill_table(tmp_path, monkeypatch):
+    path = str(tmp_path / "warehouse_fill")
+    monkeypatch.setattr(config, "WAREHOUSE_TABLE", path)
     return path
 
 
@@ -149,3 +158,46 @@ def test_route_without_the_stock_table_still_answers(table):
     assert response.status_code == 200
     assert response.json()["sources"]["stock"] == {"table": config.ALERTS_STOCK_TABLE, "version": None,
                                                    "last_update": None, "age_seconds": None, "status": "indisponible"}
+    assert response.json()["sources"]["entrepots"]["status"] == "indisponible"
+
+
+def test_warehouse_alerts_are_merged_with_the_others(table, fill_table):
+    # state() date ses minutes depuis 10 h : -45 = 09:15, après le pic de 09:00 et avant la rupture de 09:30.
+    write_fill(fill_table, [state(2, -45, 930, 10, 12), state(1, -45, 500, 20, 22), state(3, -20, 800, 5, 7, capacity=800)])
+    write_stock(config.ALERTS_STOCK_TABLE, [low(NOW - timedelta(minutes=30), 3, 5)])
+
+    result = alerts.build(limit=4, now=NOW)
+
+    assert [(a["type"], a["warehouse_id"], a["value"], a["threshold"], a["severity"]) for a in result["alerts"]] == [
+        ("saturation_proche", 3, 100, 90, "critique"), ("rupture_proche", 1, 3, 5, "attention"),
+        ("saturation_proche", 2, 93, 90, "attention"), ("pic_commandes", None, 901, 900, "attention")]
+    first = result["alerts"][0]
+    assert (first["alert_id"], first["product_id"], first["message"]) == (
+        "saturation_proche:3:2026-12-03T09:40Z", None, "Entrepôt 3 : rempli à 100 %, seuil 90 %")
+    source = result["sources"]["entrepots"]
+    assert (source["table"], source["version"], source["status"]) == (fill_table, 0, "ok")
+
+
+def test_a_warehouse_alert_shows_its_highest_value(table, fill_table):
+    # Ordre des lignes volontairement mélangé : seule la valeur compte, pas la position dans la table.
+    write_fill(fill_table, [state(1, -10, 1000, 30, 30), state(1, -10, 930, 10, 10)])
+    write_fill(fill_table, [state(1, -10, 960, 20, 20)])
+
+    [alert] = [a for a in alerts.build(now=NOW)["alerts"] if a["type"] == "saturation_proche"]
+
+    start = NOW - timedelta(minutes=10)
+    assert (alert["value"], alert["severity"]) == (100, "critique")
+    assert (alert["detected_at"], alert["updated_at"]) == (start + timedelta(seconds=10), start + timedelta(seconds=30))
+
+
+def test_route_returns_the_warehouse_alerts(table, fill_table):
+    write_fill(fill_table, [state(2, -5, 950, 10, 12)])
+
+    response = client.get(URL, headers={"Authorization": f"Bearer {token(['logistics'])}"},
+                          params={"since": "2026-12-01T00:00:00Z"})
+
+    assert response.status_code == 200
+    first = response.json()["alerts"][0]
+    assert (first["alert_id"], first["type"], first["product_id"], first["warehouse_id"], first["value"]) == (
+        "saturation_proche:2:2026-12-03T09:55Z", "saturation_proche", None, 2, 95)
+    assert response.json()["sources"]["entrepots"]["status"] == "ok"

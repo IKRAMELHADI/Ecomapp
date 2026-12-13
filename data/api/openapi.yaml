@@ -52,7 +52,9 @@ paths:
                 $ref: "#/components/schemas/Error"
   /v1/dashboard/alerts:
     get:
-      summary: Alertes détectées par le streaming (pics de commandes et ruptures proches), des plus récentes aux plus anciennes
+      summary: >
+        Alertes détectées par le streaming (pics de commandes, ruptures proches et saturations d'entrepôt), des plus
+        récentes aux plus anciennes
       operationId: getAlerts
       security:
         - bearerAuth: []
@@ -74,7 +76,7 @@ paths:
             default: 50
       responses:
         "200":
-          description: Alertes et état des deux tables lues.
+          description: Alertes et état des trois tables lues.
           content:
             application/json:
               schema:
@@ -95,6 +97,40 @@ paths:
           description: Paramètre mal formé ou limit hors de 1 à 500.
         "503":
           description: Table des alertes indisponible dans le lake.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/dashboard/warehouses:
+    get:
+      summary: Remplissage de chaque entrepôt (onglet Logistique)
+      description: >
+        Dernier état connu de chaque entrepôt, calculé par le streaming à partir des événements warehouse_stock_updated
+        de logistics.events et lu dans le lake. Même seuil et même calcul que l'alerte saturation_proche de /alerts.
+      operationId: getWarehouses
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Remplissage des entrepôts et état de la table lue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseList"
+        "401":
+          description: Jeton absent, invalide ou expiré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Rôle non autorisé. Rôles autorisés : admin, analyst, logistics (ceux de GET /v1/warehouses dans la matrice de l'énoncé)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Table du remplissage indisponible dans le lake.
           content:
             application/json:
               schema:
@@ -253,7 +289,9 @@ components:
         status:
           type: string
           enum: [ok, indisponible]
-          description: "indisponible : table absente ; seule la table des alertes de stock peut l'être sans erreur 503."
+          description: >
+            indisponible : table absente ; dans /alerts, seules les tables des alertes de stock et du remplissage
+            des entrepôts peuvent l'être sans erreur 503.
     StockSource:
       type: object
       required: [status, read_at, products, out_of_stock, low_stock_lines]
@@ -285,16 +323,17 @@ components:
           example: "pic_commandes:2026-12-03T10:15Z"
         type:
           type: string
-          enum: [pic_commandes, rupture_proche]
+          enum: [pic_commandes, rupture_proche, saturation_proche]
         severity:
           type: string
           enum: [attention, critique]
-          description: "critique : rupture_proche avec un disponible nul."
+          description: "critique : rupture_proche avec un disponible nul, ou saturation_proche avec un entrepôt plein."
         product_id:
           type: [integer, "null"]
-          description: Ligne de stock concernée ; null pour un pic de commandes.
+          description: Ligne de stock concernée ; null pour un pic de commandes ou une saturation d'entrepôt.
         warehouse_id:
           type: [integer, "null"]
+          description: Entrepôt concerné ; null pour un pic de commandes.
         window_start:
           type: string
           format: date-time
@@ -303,9 +342,12 @@ components:
           format: date-time
         value:
           type: integer
-          description: "Commandes de la minute (pic_commandes) ou disponible le plus bas de la minute (rupture_proche)."
+          description: >
+            Commandes de la minute (pic_commandes), disponible le plus bas de la minute (rupture_proche) ou
+            remplissage le plus haut de la minute en %, arrondi au pourcent supérieur (saturation_proche).
         threshold:
           type: integer
+          description: Seuil franchi, dans l'unité de value.
         message:
           type: string
         detected_at:
@@ -330,12 +372,54 @@ components:
           $ref: "#/components/schemas/AlertSources"
     AlertSources:
       type: object
-      required: [pics, stock]
+      required: [pics, stock, entrepots]
       properties:
         pics:
           $ref: "#/components/schemas/TableSource"
         stock:
           $ref: "#/components/schemas/TableSource"
+        entrepots:
+          $ref: "#/components/schemas/TableSource"
+    WarehouseList:
+      type: object
+      required: [threshold_pct, warehouses, source]
+      properties:
+        threshold_pct:
+          type: integer
+          description: Seuil de saturation proche, en % (WAREHOUSE_FILL_THRESHOLD_PCT).
+          example: 90
+        warehouses:
+          type: array
+          description: Un élément par entrepôt ayant publié au moins un état, par warehouse_id croissant.
+          items:
+            $ref: "#/components/schemas/WarehouseFill"
+        source:
+          $ref: "#/components/schemas/TableSource"
+    WarehouseFill:
+      type: object
+      required: [warehouse_id, stock_quantity, capacity_units, fill_rate_pct, status, last_event_at]
+      properties:
+        warehouse_id:
+          type: integer
+        stock_quantity:
+          type: integer
+          description: Stock physique total de l'entrepôt, réservé compris.
+        capacity_units:
+          type: integer
+        fill_rate_pct:
+          type: number
+          description: >
+            stock_quantity ÷ capacity_units en %, arrondi au dixième supérieur : il dépasse threshold_pct exactement
+            quand le taux réel le dépasse.
+          example: 93.4
+        status:
+          type: string
+          enum: [normal, saturation_proche]
+          description: "saturation_proche : fill_rate_pct au-dessus de threshold_pct."
+        last_event_at:
+          type: string
+          format: date-time
+          description: Heure du dernier événement warehouse_stock_updated pris en compte.
     Recommendation:
       type: object
       required: [rank, product_id, reason, category, avg_price_cents, currency, orders_in_window]

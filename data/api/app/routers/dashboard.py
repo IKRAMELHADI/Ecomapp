@@ -3,12 +3,14 @@ from datetime import date, datetime, timezone
 from deltalake.exceptions import TableNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.schemas.dashboard import AlertList, Summary
+from app.schemas.dashboard import AlertList, Summary, WarehouseList
 from app.security.auth import require_role
-from app.services import alerts, summary
+from app.services import alerts, summary, warehouses
 
 router = APIRouter(prefix="/v1/dashboard", tags=["dashboard"])
 READERS = ("admin", "catalog_manager", "analyst", "logistics")
+# Droits de GET /v1/warehouses dans la matrice de l'énoncé : catalog_manager ne lit pas les entrepôts.
+WAREHOUSE_READERS = ("admin", "analyst", "logistics")
 
 
 @router.get("/summary", response_model=Summary)
@@ -29,3 +31,11 @@ def get_alerts(
         return alerts.build(since, limit)
     except TableNotFoundError:
         raise HTTPException(503, detail="table des alertes indisponible")
+
+
+@router.get("/warehouses", response_model=WarehouseList)
+def get_warehouses(user=Depends(require_role(*WAREHOUSE_READERS))):
+    try:
+        return warehouses.build()
+    except TableNotFoundError:
+        raise HTTPException(503, detail="table du remplissage des entrepôts indisponible")

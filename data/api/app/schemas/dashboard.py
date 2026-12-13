@@ -66,9 +66,25 @@ class Alert(BaseModel):
 class AlertSources(BaseModel):
     pics: TableSource
     stock: TableSource
+    entrepots: TableSource
 
 
 class AlertList(BaseModel):
     since: datetime
     alerts: list[Alert]
     sources: AlertSources
+
+
+class WarehouseFill(BaseModel):
+    warehouse_id: int
+    stock_quantity: int
+    capacity_units: int
+    fill_rate_pct: float
+    status: str
+    last_event_at: datetime
+
+
+class WarehouseList(BaseModel):
+    threshold_pct: int
+    warehouses: list[WarehouseFill]
+    source: TableSource

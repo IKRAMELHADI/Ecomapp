@@ -55,25 +55,58 @@ def recent_alerts(uri, since, limit):
         return rows.slice(0, limit).to_pylist(), _last_update(data), dt.version()
 
 
+def _current_alerts(rows, value, worse):
+    # Une ligne par mise à jour d'une alerte : sa valeur courante est la pire enregistrée (la valeur d'une minute ne
+    # fait qu'empirer), détectée à la première écriture.
+    alerts = {}
+    for r in rows:
+        a = alerts.get(r["alert_id"])
+        if a is None:
+            alerts[r["alert_id"]] = {**r, "detected_at": r["updated_at"]}
+            continue
+        first, last = min(a["detected_at"], r["updated_at"]), max(a["updated_at"], r["updated_at"])
+        if worse(r[value], a[value]):
+            a.update(r)
+        a["detected_at"], a["updated_at"] = first, last
+    return sorted(alerts.values(), key=lambda a: (a["window_start"], a["alert_id"]), reverse=True)
+
+
 def stock_alerts(uri, since, limit):
     with _lock:
         dt = _table(uri)
         data = dt.to_pyarrow_dataset()
         rows = data.to_table(filter=_since(data, "window_start", since)).to_pylist()
-        # Une ligne par mise à jour d'une alerte : sa valeur courante est la plus basse (le minimum de sa minute ne
-        # fait que baisser), détectée à la première écriture.
-        alerts = {}
-        for r in rows:
-            a = alerts.get(r["alert_id"])
-            if a is None:
-                alerts[r["alert_id"]] = {**r, "detected_at": r["updated_at"]}
-                continue
-            first, last = min(a["detected_at"], r["updated_at"]), max(a["updated_at"], r["updated_at"])
-            if r["value"] < a["value"]:
-                a.update(r)
-            a["detected_at"], a["updated_at"] = first, last
-        recent = sorted(alerts.values(), key=lambda a: (a["window_start"], a["alert_id"]), reverse=True)
+        # Disponible minimal de la minute.
+        recent = _current_alerts(rows, "value", lambda new, old: new < old)
         return recent[:limit], _last_update(data), dt.version()
+
+
+def warehouse_alerts(uri, since, limit):
+    with _lock:
+        dt = _table(uri)
+        data = dt.to_pyarrow_dataset()
+        rows = data.to_table(filter=_since(data, "window_start", since) & pc.field("alert_id").is_valid()).to_pylist()
+        # Pic du remplissage de la minute.
+        recent = _current_alerts(rows, "peak_fill_pct", lambda new, old: new > old)
+        return recent[:limit], _last_update(data), dt.version()
+
+
+def warehouse_states(uri):
+    with _lock:
+        dt = _table(uri)
+        data = dt.to_pyarrow_dataset()
+        rows = data.to_table(columns=["warehouse_id", "stock_quantity", "capacity_units", "last_event_at", "updated_at"])
+        # Dernier état de chaque entrepôt : la ligne du dernier événement, quelle que soit sa minute. Le regroupement
+        # se fait dans Arrow pour ne convertir en Python qu'une poignée de lignes.
+        latest = rows.group_by("warehouse_id").aggregate([("last_event_at", "max")])
+        latest = latest.select(["warehouse_id", "last_event_at_max"]).rename_columns(["warehouse_id", "last_event_at"])
+        candidates = rows.join(latest, keys=["warehouse_id", "last_event_at"], join_type="inner").to_pylist()
+        states = {}
+        for r in candidates:
+            # Plusieurs versions d'une même minute peuvent porter le même dernier événement : même état.
+            if r["warehouse_id"] not in states or r["updated_at"] > states[r["warehouse_id"]]["updated_at"]:
+                states[r["warehouse_id"]] = r
+        return list(states.values()), _last_update(data), dt.version()
 
 
 def recommendations(reco_uri, features_uri, catalog_uri, product_id):
