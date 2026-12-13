@@ -2,7 +2,7 @@
 
 ## En bref
 
-- **Ce qui est fait.** L'API Dashboard pour Overview (`/v1/dashboard/summary` et `/alerts`), la route des recommandations, les métriques Kafka et Spark pour l'onglet Observabilité, et les droits du lake, déjà en place et prouvés.
+- **Ce qui est fait.** L'API Dashboard pour Overview (`/v1/dashboard/summary` et `/alerts`) et pour l'onglet Logistique (`/v1/dashboard/warehouses`), la route des recommandations, les métriques Kafka et Spark pour l'onglet Observabilité, et les droits du lake, déjà en place et prouvés.
 - **Trois points bloquent le branchement :**
   1. tes jetons ne passent pas mon API : `role` au lieu de `roles`, d'autres noms de rôles, et des `iss` et `aud` que je ne vérifie pas encore ;
   2. la gateway ne route pas encore `/v1/dashboard/*` ni `/v1/recommendations` ;
@@ -14,7 +14,7 @@
 
 ## 1. Ce qui est fait
 
-### 1.1 L'API Dashboard, pour l'onglet Overview
+### 1.1 L'API Dashboard, pour les onglets Overview et Logistique
 
 | | |
 |---|---|
@@ -29,8 +29,9 @@
 | `GET /v1/dashboard/summary?date=AAAA-MM-JJ` | admin, catalog_manager, analyst, logistics (matrice de l'énoncé) | 200, 401, 403, 422, 503 |
 | `GET /v1/dashboard/alerts?since=…&limit=…` | les mêmes (proposition : l'énoncé ne fixe pas cette route) | 200, 401, 403, 422, 503 |
 | `GET /v1/recommendations?product_id=…&limit=…` | les mêmes (proposition) | 200, 401, 403, 422, 503 |
+| `GET /v1/dashboard/warehouses` | admin, analyst, logistics (ceux de `GET /v1/warehouses` dans la matrice) | 200, 401, 403, 503 |
 
-`service_account` reçoit 403 sur les trois routes, comme dans la matrice pour `/summary`.
+`service_account` reçoit 403 sur les quatre routes, comme dans la matrice pour `/summary`. `catalog_manager` reçoit aussi 403 sur `/warehouses`, comme pour `GET /v1/warehouses`.
 
 **Réponse de `/summary`** (forme abrégée) :
 
@@ -60,6 +61,10 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 {
   "since": "2026-12-12T09:41:05Z",
   "alerts": [
+    {"alert_id": "saturation_proche:3:2026-12-13T09:42Z", "type": "saturation_proche", "severity": "attention",
+     "product_id": null, "warehouse_id": 3, "window_start": "2026-12-13T09:42:00Z", "window_end": "2026-12-13T09:43:00Z",
+     "value": 92, "threshold": 90, "message": "Entrepôt 3 : rempli à 92 %, seuil 90 %",
+     "detected_at": "2026-12-13T09:42:05Z", "updated_at": "2026-12-13T09:42:47Z"},
     {"alert_id": "rupture_proche:1004:2:2026-12-13T09:40Z", "type": "rupture_proche", "severity": "critique",
      "product_id": 1004, "warehouse_id": 2, "window_start": "2026-12-13T09:40:00Z", "window_end": "2026-12-13T09:41:00Z",
      "value": 0, "threshold": 5, "message": "Produit 1004, entrepôt 2 : 0 disponibles, seuil 5",
@@ -71,16 +76,39 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
   ],
   "sources": {
     "pics": {"table": "s3://consumption/alerts", "version": 5, "last_update": "2026-12-13T09:16:05Z", "age_seconds": 1500, "status": "ok"},
-    "stock": {"table": "s3://consumption/alerts_stock", "version": 10, "last_update": "2026-12-13T09:40:31Z", "age_seconds": 34, "status": "ok"}
+    "stock": {"table": "s3://consumption/alerts_stock", "version": 10, "last_update": "2026-12-13T09:40:31Z", "age_seconds": 34, "status": "ok"},
+    "entrepots": {"table": "s3://consumption/warehouse_fill", "version": 268, "last_update": "2026-12-13T09:42:47Z", "age_seconds": 2, "status": "ok"}
   }
 }
 ```
 
 **Changements du 13/12, à reprendre dans ton client :**
-- `source` est devenu `sources`, avec une source par table (`pics` et `stock`). Si la table de stock manque, les pics restent servis et `sources.stock.status` vaut `indisponible` (avec `version` à `null`) ;
-- `type` vaut `pic_commandes` ou `rupture_proche`, et `severity` vaut `attention` ou `critique` (disponible à 0) ;
+- `source` est devenu `sources`, avec une source par table (`pics`, `stock` et `entrepots`). Si une table manque, les autres alertes restent servies, et le `status` de sa source vaut `indisponible` (avec `version` à `null`) ;
+- `type` vaut `pic_commandes`, `rupture_proche` ou `saturation_proche`, et `severity` vaut `attention` ou `critique` (disponible à 0, ou entrepôt plein à 100 %) ;
 - pour une rupture proche, `value` est le disponible le plus bas de la minute, et `product_id` et `warehouse_id` désignent la ligne de stock. Ils valent `null` pour un pic ;
+- pour une saturation proche, `value` est le remplissage le plus haut de la minute, en % entier arrondi au-dessus, `warehouse_id` désigne l'entrepôt et `product_id` vaut `null` ;
 - dans `/summary`, `low_stock` liste les lignes produit/entrepôt au seuil ou en dessous (5 par défaut), lignes à 0 comprises, des plus basses aux plus hautes, 20 au plus ; le total est dans `sources.stock.low_stock_lines`. Les deux valent `null` dans les mêmes cas que le taux de rupture.
+
+**Réponse de `/warehouses`**, pour l'onglet Logistique (extrait de la réponse servie pendant la preuve du 13/12, entrepôts 3 et 5 sur 5) :
+
+```json
+{
+  "threshold_pct": 90,
+  "warehouses": [
+    {"warehouse_id": 3, "stock_quantity": 734, "capacity_units": 800, "fill_rate_pct": 91.8,
+     "status": "saturation_proche", "last_event_at": "2026-12-13T18:35:00.927000Z"},
+    {"warehouse_id": 5, "stock_quantity": 1797, "capacity_units": 2000, "fill_rate_pct": 89.9,
+     "status": "normal", "last_event_at": "2026-12-13T18:34:58.260000Z"}
+  ],
+  "source": {"table": "s3://consumption/preuve-entrepots/20261213T182618Z/warehouse_fill", "version": 266,
+             "last_update": "2026-12-13T18:35:02.899881Z", "age_seconds": 9, "status": "ok"}
+}
+```
+
+- une ligne par entrepôt, son dernier état connu ; `fill_rate_pct` = stock ÷ capacité, arrondi au dixième supérieur : « 90,0 % » reste `normal`, et 90,1 % passe en `saturation_proche` ;
+- `status` suit le taux courant. Un entrepôt qui vient d'expédier repasse `normal`, alors que l'alerte de la minute reste dans `/alerts` ;
+- les entrepôts n'ont que leur identifiant : les noms sont dans `GET /v1/warehouses` d'Ameni ;
+- table absente : **503** ; l'âge de la donnée est dans `source.age_seconds`, comme pour `/summary`.
 
 **Réponses aux questions de ton `integration-equipe.md` :**
 
@@ -95,7 +123,7 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 
 **Ce qui est disponible aujourd'hui, et ce qui ne l'est pas encore :**
 
-| Élément d'Overview (énoncé) | État |
+| Élément de l'écran (énoncé) | État |
 |---|---|
 | Commandes, chiffre d'affaires, panier moyen, graphique par heure | Disponible, sur les seules commandes payées et confirmées (ta demande du 12/12). Calculé en streaming depuis les `order_confirmed` de `orders.events`, chaque commande comptée une fois, avec mon producteur de test tant qu'Orders ne publie pas. Vérifié sur la pile : 600 commandes envoyées, dont 285 confirmées, font monter le résumé de 285 commandes, sans compter les refus, les doublons ni les confirmations republiées. |
 | Alerte « pic de commandes » | Disponible, dans `/alerts` (`type: pic_commandes`) |
@@ -103,6 +131,8 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 | Produits bientôt en rupture | Disponible (13/12), dans `/summary` (`low_stock`) : lu dans Stock au même appel que le taux, seuil de 5 réglable par `LOW_STOCK_THRESHOLD`. Vérifié sur le vrai service d'Ameni |
 | Alerte « rupture proche » | Disponible (13/12), dans `/alerts` (`type: rupture_proche`), prouvée sur mon producteur de test : délai p95 de 3,6 s entre l'événement et l'API. Passera sur les événements d'Inventory quand ils suivront le format proposé à Ameni |
 | Alerte d'échec de paiement | Attend les événements de paiement d'Ameni |
+| Logistique : entrepôts, taux de remplissage, statut normal ou saturation proche | Disponible (13/12), dans `/warehouses`, prouvé sur mon producteur de test : état identique à Kafka pour les 5 entrepôts. Passera sur les événements d'Inventory quand ils suivront le format proposé à Ameni |
+| Alerte « saturation proche » (entrepôt au-dessus de 90 %) | Disponible (13/12), dans `/alerts` (`type: saturation_proche`) : délai p95 de 3,43 s entre l'événement et l'API, et les 14 saturations progressives de la preuve annoncées avant le plein |
 
 ### 1.2 Les recommandations
 
@@ -167,7 +197,7 @@ Preuve : `python data/validation/metriques/validate.py`. Sur 11 pannes (job des 
 |---|---|
 | admin | lag Kafka, état de Kafka, cibles en panne, durée des lots |
 | analyst | âge du KPI, temps de réponse de l'API |
-| logistics | âge du KPI et débit du flux aujourd'hui ; plus tard, le remplissage des entrepôts et les alertes de rupture, quand les événements de stock d'Ameni existeront |
+| logistics | lag de `inventory.events` et `logistics.events` (libellés `alerts_stock` et `warehouse_fill`), débit et durée des lots de ces deux requêtes, âge du KPI |
 
 ### 1.4 Les droits du lake
 
@@ -181,7 +211,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 | API et lecture métier | `lake-api`, `analyst` | consumption (plus curated pour `analyst`) | aucune |
 | (en plus) | `lake-exporter`, `lake-maintenance` | checkpoints ; tout | aucune ; tout (compaction, catalogue, purge) |
 
-**Preuve :** `python data/validation/lake-acces/validate.py` essaie 9 comptes sur 13 chemins, soit 396 tentatives, toutes conformes : lectures et écritures autorisées, refus de `raw` pour `lake-api`, refus d'écrire hors de son préfixe. La contre-épreuve, avec une politique volontairement élargie, trouve 5 écarts. Chaque jeu de données a son exposition et sa durée de conservation dans le catalogue de données.
+**Preuve :** `python data/validation/lake-acces/validate.py` essaie 9 comptes sur 14 chemins, soit 423 tentatives, toutes conformes (rejouée le 13/12 avec la table des entrepôts) : lectures et écritures autorisées, refus de `raw` pour `lake-api`, refus d'écrire hors de son préfixe. La contre-épreuve, avec une politique volontairement élargie, trouve 5 écarts. Chaque jeu de données a son exposition et sa durée de conservation dans le catalogue de données.
 
 ---
 
@@ -191,7 +221,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 |---|---|---|---|
 | 2.1 | **Un JWT conforme à l'énoncé** : `sub`, `roles` (liste) et `exp` ; les 5 rôles admin, catalog_manager, analyst, logistics et service_account ; une seule variable pour la clé dans `.env.example` (`JWT_SECRET` ou `AQUASAVE_JWT_SECRET`, à choisir) | Mon API exige `roles` sous forme de liste, comme l'énoncé. Tes jetons portent `role`, donc mon API répond 401. | Tout appel de l'interface vers mon API |
 | 2.2 | **Les valeurs de `iss` et `aud`** si tu les gardes (`aquasave-gateway`, `aquasave-api`) | Un jeton qui contient `aud` est refusé par PyJWT si le service ne la vérifie pas. J'ajouterai cette vérification de mon côté. | Même chose |
-| 2.3 | **Trois routes dans la gateway**, vers `dashboard-api:8000` : `GET /v1/dashboard/summary`, `GET /v1/dashboard/alerts` et `GET /v1/recommendations`, avec les rôles du 1.1 et la transmission des paramètres de requête | Aujourd'hui, `/v1/{route}` répond 404 pour tout ce qui n'est pas dans `ROUTES` | Overview et le bloc de recommandations |
+| 2.3 | **Quatre routes dans la gateway**, vers `dashboard-api:8000` : `GET /v1/dashboard/summary`, `GET /v1/dashboard/alerts`, `GET /v1/dashboard/warehouses` et `GET /v1/recommendations`, avec les rôles du 1.1 et la transmission des paramètres de requête | Aujourd'hui, `/v1/{route}` répond 404 pour tout ce qui n'est pas dans `ROUTES` | Overview, Logistique et le bloc de recommandations |
 | 2.4 | **L'onglet Overview** branché sur `/summary` et `/alerts` : chiffres du jour, graphique par heure, alertes, et l'âge de la donnée | L'énoncé : le jury vérifie que l'écran affiche les vraies données | La démo de l'onglet 1 |
 | 2.5 | **Ton client de recommandations aligné** sur mon contrat (proposition du 1.2), ou un autre format décidé ensemble | Le format actuel ne lit pas ma réponse | Le bloc de recommandations |
 | 2.6 | **Le catalogue lisible par un job batch** : l'URL GraphQL joignable depuis le réseau du compose ; la lecture de `products { product_id category active }`, publique ou avec un jeton `service_account` ; des codes de catégorie stables | Pour ranger le statut des produits dans le lake (`consumption/reco/aquasave_catalog`), afin que mon API ne serve que des produits actifs | Les recommandations AquaSave (mon étape E6) |
@@ -199,6 +229,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 | 2.8 | **La validation du tableau des droits** (1.4), et le nom de la personne qui reçoit le compte `analyst` | C'est notre case commune « Sécuriser le Lakehouse » (C1.3) | La recette C1.3 |
 | 2.9 | **Tes services dans le `docker-compose.yml` racine**, avec Prometheus et Grafana | Sans réseau commun, la gateway ne joint pas `dashboard-api`, et ton Prometheus ne joint pas mes cibles | 2.3, 2.6 et 2.7 |
 | 2.10 | **Un seul catalogue de référence** | Ton seed (`services/catalog/seed.py`) a ses propres produits (1, 2, 3…) et catégories (« Detection », « Robinetterie », « Irrigation »). Celui d'Ameni (`data/seed/aquasave_catalog.json`) compte 24 produits, de 1001 à 1024, en 6 catégories en minuscules, et c'est celui que connaît Inventory. | Le lien entre catalogue, stock, événements et recommandations par `product_id` (étape 1 du plan d'équipe) |
+| 2.11 | **L'onglet Logistique** branché sur `/warehouses` (taux et statut de chaque entrepôt, noms lus dans `GET /v1/warehouses` d'Ameni) et sur les alertes `saturation_proche` de `/alerts` | L'énoncé, onglet 4 : « Entrepôts et taux de remplissage en %. Statut : normal ou saturation proche » | La démo de l'onglet 4 et le test de recette T10 (« entrepôt > 90 % ») |
 
 ---
 
@@ -236,9 +267,9 @@ Les étapes s'enchaînent sans validation intermédiaire. Une fois les cinq fait
 | Étape | Contenu | Test de la validation finale | Résultat attendu |
 |---|---|---|---|
 | 1. JWT et rôles | Champs et rôles de l'énoncé, une seule clé, `iss` et `aud` vérifiés des deux côtés (2.1, 2.2, 3.1, 3.2) | Un jeton émis par ta gateway, envoyé à mon API | analyst : 200 ; service_account : 403 ; sans jeton ou expiré : 401 |
-| 2. Gateway et Overview | Les trois routes dans la gateway, l'onglet Overview branché (2.3, 2.4, 2.9) | Envoyer des commandes avec le producteur de test, puis regarder Overview | Les chiffres changent à l'écran en quelques secondes ; une alerte `pic_commandes` apparaît ; l'âge de la donnée s'affiche |
+| 2. Gateway, Overview et Logistique | Les quatre routes dans la gateway, les onglets Overview et Logistique branchés (2.3, 2.4, 2.9, 2.11) | Envoyer des commandes avec le producteur de test, puis regarder Overview ; envoyer des états d'entrepôts (`produce_stock.py --warehouses`), puis regarder Logistique | Les chiffres changent à l'écran en quelques secondes ; une alerte `pic_commandes` apparaît ; l'âge de la donnée s'affiche ; un entrepôt au-dessus de 90 % passe en « saturation proche » et son alerte apparaît |
 | 3. Observabilité | Mes cibles et règles dans ton Prometheus, panneaux Grafana (2.7) | Arrêter `spark-orders` | La cible passe en panne dans Grafana en moins de 10 s, puis revient après redémarrage |
-| 4. Droits du lake | Validation du tableau, compte `analyst` attribué (2.8) | Rejouer `data/validation/lake-acces/validate.py` ensemble | 396 tentatives conformes, et un refus montré en direct |
+| 4. Droits du lake | Validation du tableau, compte `analyst` attribué (2.8) | Rejouer `data/validation/lake-acces/validate.py` ensemble | 423 tentatives conformes, et un refus montré en direct |
 | 5. Recommandations | Client aligné (2.5), catalogue de référence unique (2.10) et catalogue lisible par le batch (2.6), une fois les commandes réelles d'Ameni disponibles | Afficher le bloc sur une fiche, puis archiver un produit recommandé | Le produit archivé disparaît du bloc après la mise à jour du catalogue dans le lake ; un visiteur sans historique voit les produits populaires |
 
 Le préfixe des métriques est fait. Je fais la vérification de `iss` et `aud` de mon côté dès ton accord sur le jeton.

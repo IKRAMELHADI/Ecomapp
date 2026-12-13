@@ -4,6 +4,22 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Dimanche 13 décembre
 
+### La saturation d'entrepôt
+
+Dernier trou visible de T10 (« entrepôt > 90 % ») et de l'onglet Logistique : taux de remplissage de chaque entrepôt, statut normal ou saturation proche, alerte au-dessus de 90 %, et pour le rôle logistics un entrepôt vu avant d'être plein, en moins de 5 s au p95. Le taux vient de Kafka puis du lake, comme le demande l'énoncé, plutôt que d'un appel à Inventory : l'écran et l'alerte ont ainsi les mêmes chiffres (décision 101).
+
+Inventory ne publie rien d'utilisable : son `warehouse_stock_updated` part par ligne produit, avec des quantités à 0 en dur, sans total ni capacité, et son relais ne le route même pas. Il le marque publié sans l'envoyer. Mes `stock_*` ne donnent que le disponible d'une ligne. J'ai donc proposé un format par entrepôt, avec le total physique après l'opération et la capacité, et un producteur de test qui donne l'oracle (`2ef2d69`). Une contre-épreuve survivait d'abord dans les tests, le seuil « ≥ » au lieu de « > » : aucune minute du scénario ne culminait à 90 % pile. Le test prend maintenant une graine qui en contient une. Le premier scénario était aussi trop brutal, avec 32 saturations brutales sur 35 : avec 5 entrepôts et une grosse livraison sur 200 opérations, la plupart deviennent progressives.
+
+Ensuite Spark (`2518e50`) : une troisième requête dans `spark-alerts`, qui garde par entrepôt et par minute le pic et le dernier état, dans une seule table `consumption/warehouse_fill` écrite par ajout. Le pourcent est arrondi au-dessus en entiers, pour que « > 90 » corresponde exactement à un taux réel au-dessus de 90 %. Les preuves du pic et de la rupture proche lancent le même job : elles isolent maintenant aussi la nouvelle requête vers des tables de preuve. Sur la pile, 300 opérations donnent 5 alertes et 5 états identiques à l'oracle. La preuve des droits du lake a d'abord échoué, pour une raison sans lien : `reco-olist`, ajouté au lot 5, manquait dans sa liste des services (`7df546f`).
+
+Puis le lag de `logistics.events` dans l'exporteur (`ed20760`), avec un test qui vérifie que chaque checkpoint de flux est suivi. Avec la clé `warehouse_id`, les 5 entrepôts ne tombent que sur 2 des 3 partitions : sans effet à ce volume, je le note.
+
+Puis l'API (`b35cec8`) : `GET /v1/dashboard/warehouses`, avec les droits de `GET /v1/warehouses` (admin, analyst, logistics), et l'alerte `saturation_proche` dans `/alerts`. Le statut suit le taux courant, pas le pic de la minute : un entrepôt qui vient d'expédier repasse « normal », l'alerte de la minute reste dans l'historique.
+
+Enfin la preuve (`f477816`). Le premier run a échoué sur la seule contre-épreuve « ≥ 90 % ». La rafale envoie 20 000 messages à la même heure : ils sont tombés dans la seule minute qui culminait à 90 % pile, et l'ont portée à 100 %. Plus rien ne distinguait « > » de « ≥ ». La rafale attend maintenant la minute suivante, et le second run est OK : 34 alertes exactes dont 27 critiques, états identiques à Kafka, p95 de 3,43 s, les 14 saturations progressives annoncées avec 11,7 s d'avance médiane, 1 696 messages/s en rafale. Les preuves du pic et de la rupture proche, rejouées avec la troisième requête, restent OK.
+
+Le format est détaillé pour Ameni dans `docs/data/integration/ameni.md`, avec deux précautions pour un total exact. Il faut verrouiller l'entrepôt aussi à la confirmation d'une vente. Il faut aussi prendre l'heure de l'événement après le verrou : `NOW()` donne le début de la transaction.
+
 ### La panne détectée en moins de 10 s
 
 La preuve des métriques du 12/12 avait détecté la panne du job des KPI en 10,8 s, au-dessus de la cible de l'énoncé (rôle admin). Le calcul l'expliquait : collecte toutes les 5 s, délai de collecte de 4 s, évaluation des règles toutes les 5 s, soit 14 s dans le pire cas. La cible ne tenait que si la panne tombait au bon moment.

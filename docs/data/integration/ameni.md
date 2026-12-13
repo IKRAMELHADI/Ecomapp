@@ -5,7 +5,7 @@
 - **Ce qui est fait.** Le format des événements Kafka et la façon de les publier ; le staging Olist propre, avec son rapport de qualité, pour ton chargement PostgreSQL ; la route des recommandations, déjà écrite côté data.
 - **Ce qui me bloque le plus :**
   1. aucun service ne publie encore d'événements. Sans `orders.events`, pas de KPI sur les vraies commandes, pas de recommandations AquaSave, et pas d'alerte de paiement ni de stock ;
-  2. le service Stock ne permettait pas de lire tout le stock d'un coup. **Réglé le 12/12** : `GET /v1/inventory` sans `product_id`, dont mon API tire le taux de rupture depuis le 13/12. Les produits bientôt en rupture d'Overview sont servis depuis le 13/12, avec un seuil fixé côté data (5) ; reste à passer l'alerte de rupture proche sur tes événements de stock (1.1) ;
+  2. le service Stock ne permettait pas de lire tout le stock d'un coup. **Réglé le 12/12** : `GET /v1/inventory` sans `product_id`, dont mon API tire le taux de rupture depuis le 13/12. Les produits bientôt en rupture d'Overview sont servis depuis le 13/12, avec un seuil fixé côté data (5) ; reste à passer sur tes événements l'alerte de rupture proche et, depuis le 13/12, le remplissage des entrepôts avec son alerte au-dessus de 90 % (1.1) ;
   3. tes règles de qualité Olist ne sont pas validées, alors que le chargement Olist est notre case commune (C2.3).
 - **Des écarts avec l'énoncé** sur le prix, le JWT, les événements, les conteneurs et le contrat d'abord (section 3). Je les signale parce que le jury vérifie ces points, et plusieurs bloquent aussi ma partie.
 - **Un ordre en 5 étapes, avec une seule validation commune à la fin** (section 4).
@@ -57,9 +57,28 @@ Le format est provisoire, à valider ensemble avant de le passer dans `contracts
 | `order_confirmed`, `order_failed` | `order_id`, `status`, `total_cents`, `currency`, et `reason` pour un échec | **Commandes, chiffre d'affaires et panier moyen d'Overview** : seules les `order_confirmed` comptent (décision du 12/12, demande d'Ikram), une fois par `order_id`. `order_failed` n'entre pas dans le KPI. |
 | `payment_succeeded`, `payment_failed` | `payment_id`, `order_id`, `amount_cents`, `currency`, et `reason` pour un refus | Alerte « échec de paiement » d'Overview |
 | `stock_reserved`, `stock_released`, `stock_confirmed` (vente), `stock_adjusted` (`PUT`) | `product_id`, `warehouse_id`, `quantity`, `available_quantity` **après** l'opération (physique moins réservé), plus `reservation_id` et `order_id` pour une réservation. Pour `stock_adjusted`, `quantity` est la nouvelle quantité physique. Clé Kafka `produit-entrepôt` | Alerte de rupture proche (faite le 13/12 sur mon producteur de test) |
-| `warehouse_stock_updated` | `warehouse_id`, `stock_units`, `capacity_units` | Taux de remplissage de l'onglet Logistique, alerte au-dessus de 90 % |
+| `warehouse_stock_updated` | `warehouse_id`, `stock_quantity` (stock physique total de l'entrepôt **après** l'opération, réservé compris), `capacity_units` (entier strictement positif). Un événement par entrepôt, publié à chaque changement du stock physique : création d'une ligne de stock, vente confirmée, `PUT /v1/inventory/{id}`. Une réservation ou une libération ne change rien : la marchandise reste dans l'entrepôt. Clé Kafka `warehouse_id` | Taux de remplissage de l'onglet Logistique (`GET /v1/dashboard/warehouses`) et alerte « saturation proche » au-dessus de 90 % (faits le 13/12 sur mon producteur de test) |
 
-**Ce que publie ton Outbox sur `9fd61fd`, pour le stock.** L'enveloppe et la clé `produit-entrepôt` sont bonnes. Trois écarts empêchent encore l'alerte de rupture proche de tourner sur tes événements : `available_quantity` n'y est pas le disponible après l'opération ; une vente confirmée part en `stock_released`, alors qu'elle baisse le stock physique (je propose `stock_confirmed`) ; le `PUT /v1/inventory/{id}` ne publie rien (je propose `stock_adjusted`). En attendant, `data/produce_stock.py` publie ce format, et c'est sur lui que l'alerte est prouvée. `warehouse_stock_updated` n'est pas publié non plus : sans lui, pas de taux de remplissage ni d'alerte au-dessus de 90 %.
+**Ce que publie ton Outbox sur `9fd61fd`, pour le stock.** L'enveloppe et la clé `produit-entrepôt` sont bonnes. Trois écarts empêchent encore l'alerte de rupture proche de tourner sur tes événements : `available_quantity` n'y est pas le disponible après l'opération ; une vente confirmée part en `stock_released`, alors qu'elle baisse le stock physique (je propose `stock_confirmed`) ; le `PUT /v1/inventory/{id}` ne publie rien (je propose `stock_adjusted`). En attendant, `data/produce_stock.py` publie ce format, et c'est sur lui que l'alerte est prouvée.
+
+**Ce que publie ton Outbox sur `9fd61fd`, pour les entrepôts.** Un `warehouse_stock_updated` est bien écrit, mais il ne peut pas encore servir :
+- il part par ligne produit (clé `produit-entrepôt`), seulement quand une vente est confirmée, avec `available_quantity` et `reserved_quantity` à 0 en dur. Il ne porte ni le total de l'entrepôt, ni sa capacité ;
+- le relais ne le connaît pas : il ne route que les types de stock, écarte celui-ci avec un avertissement, puis le marque publié. Rien n'arrive dans `logistics.events`.
+
+Le total, tu l'as déjà : `updateStock` et `createStock` verrouillent l'entrepôt (`lockWarehouse`) et calculent `warehouseQuantity` pour refuser un dépassement de capacité. Il suffit d'écrire l'événement dans la même transaction, avec le total après l'opération :
+
+```json
+{"event_id": "5c2a7e41-0d3b-4f8e-9a61-2b7c4d8e1f03", "event_type": "warehouse_stock_updated", "schema_version": 1,
+ "event_time": "2026-12-13T09:41:02.123Z", "aggregate_id": "3",
+ "correlation_id": "7d3e2a10-8f4b-4c6d-a1e2-3b4c5d6e7f80",
+ "payload": {"warehouse_id": 3, "stock_quantity": 734, "capacity_units": 800}}
+```
+
+Deux précautions, pour que le dernier événement reçu donne bien le vrai total :
+- verrouiller aussi l'entrepôt à la confirmation d'une vente, avant de recalculer le total. Sinon, deux ventes simultanées dans le même entrepôt publient chacune un total qui ignore l'autre ;
+- prendre l'heure de l'événement après le verrou (`clock_timestamp()`, ou l'heure fixée en Java), et non la valeur par défaut `NOW()`, qui donne le début de la transaction. Je garde l'état le plus récent d'après cette heure.
+
+En attendant, `data/produce_stock.py --warehouses` publie ce format, et c'est sur lui que le remplissage et l'alerte sont prouvés.
 
 Aucune donnée personnelle dans les événements : pas d'email, de nom ni d'adresse. Un `customer_id` technique suffit.
 
@@ -131,6 +150,7 @@ Sur AquaSave, tant qu'une commande ne contient qu'un produit, il n'y aura pas de
 | 2.8 | **Ton accord sur la route des recommandations** dans `data/api` (1.3) | Ikram l'attend aussi pour brancher son bloc | Le bloc de recommandations |
 | 2.9 | **Un seul catalogue de référence** | Ton jeu `data/seed/aquasave_catalog.json` compte 24 produits (1001 à 1024, 6 catégories en minuscules), et Inventory les connaît. Le seed d'Ikram (`services/catalog/seed.py`) compte d'autres produits (1, 2, 3…) avec d'autres catégories (« Detection », « Robinetterie », « Irrigation »). | Le lien entre catalogue, stock, événements et recommandations par `product_id` (étape 1 du plan d'équipe) |
 | 2.10 | **Le bon endroit pour le seed** : `data/` est mon dossier, et le catalogue appartient à Catalog | Éviter que deux personnes modifient le même fichier | Rien d'urgent, à régler à la fusion |
+| 2.11 | **Publier `warehouse_stock_updated` au format du 1.1**, un par entrepôt, dans `logistics.events`, et le router dans ton relais | L'énoncé, onglet Logistique : « Données de stock en continu par Kafka, rangées dans le Data Lake. Taux = stock ÷ capacité, alerte au-dessus de 90 % » | Le remplissage des entrepôts et l'alerte « saturation proche » sur ton vrai service, donc la seconde moitié du test de recette T10 (« entrepôt > 90 % ») |
 
 **2.4 Les règles de qualité Olist à valider.** Pour chaque cas : la règle actuelle, et la question.
 
@@ -197,7 +217,7 @@ Les étapes s'enchaînent sans validation intermédiaire. Une fois les cinq fait
 |---|---|---|---|
 | 1. Format des événements | Relire le 1.1, fixer les contenus (dont `order_confirmed`, 2.6), passer le format dans `contracts/` | Publier depuis Orders une commande payée, avec son `order_created` et son `order_confirmed` | Les événements arrivent en raw, passent le contrôle, et le KPI du jour augmente de 1 dans `/v1/dashboard/summary` |
 | 2. Parcours complet | Tous les événements de la Saga (2.1) | Une commande payée, une commande refusée, puis la même demande rejouée | Seule la commande payée entre dans le KPI ; l'alerte d'échec de paiement apparaît ; le rejeu ne compte pas deux fois |
-| 3. Stock | Lecture de tout le stock et compte technique (2.2, 2.3), plus les événements de stock | Réserver le stock d'un produit jusqu'au seuil | Le taux de rupture s'affiche ; le produit apparaît dans « bientôt en rupture » ; l'alerte de rupture proche se déclenche |
+| 3. Stock | Lecture de tout le stock et compte technique (2.2, 2.3), plus les événements de stock et des entrepôts (2.11) | Réserver le stock d'un produit jusqu'au seuil ; puis un `PUT` qui porte un entrepôt au-delà de 90 % de sa capacité | Le taux de rupture s'affiche ; le produit apparaît dans « bientôt en rupture » ; l'alerte de rupture proche se déclenche ; l'entrepôt passe en « saturation proche » dans `/v1/dashboard/warehouses` et l'alerte apparaît |
 | 4. Olist | Règles validées (2.4) et chargement (2.5) | Lancer l'export, puis ton chargement | Même nombre de commandes, de lignes et de paiements des deux côtés, avec le bilan des rejets |
 | 5. Catalogue et recommandations | Catalogue de référence unique (2.9), accord sur la route (2.8), panier à plusieurs produits si on le garde (2.7) | Quelques commandes réelles, puis l'appel `/v1/recommendations` sur une fiche | Des produits actifs, avec leur raison, sur des identifiants communs au catalogue, au stock et aux événements |
 

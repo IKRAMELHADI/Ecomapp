@@ -12,7 +12,7 @@ Le streaming coûte plus cher que le batch : il ne se justifie que là où l'att
 
 | Rôle | Besoin | Cible | Notre choix |
 |---|---|---|---|
-| logistics | rupture proche, entrepôt plein | événement → écran p95 < 5 s | streaming : rupture proche faite (p95 3,6 s), entrepôt plein à venir |
+| logistics | rupture proche, entrepôt plein | événement → écran p95 < 5 s | streaming : rupture proche (p95 3,6 s) et entrepôt au-dessus de 90 % (p95 3,43 s) faits |
 | admin | service ou Kafka dégradé | panne → alerte < 10 s, lag < 1 000 | streaming (métriques et alertes) |
 | service_account | échec de paiement, fraude | p99 < 2 s, reprise < 30 s | streaming (alertes de paiement à venir) |
 | analyst | ventes du jour, pics | fraîcheur < 60 s | micro-lots du flux pour le jour même, batch pour l'historique Olist |
@@ -55,11 +55,11 @@ Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la secon
 | `ingest-raw` | les six topics | `raw/kafka_events` | 30 s | copie brute, avec la position Kafka |
 | `stage-events` | `raw/kafka_events` | `staging/events`, `staging/quarantine_events` | 30 s | contrôle, déduplication par `event_id` sans limite de temps, quarantaine |
 | `spark-orders` | `orders.events` | `consumption/orders_per_minute` | 2 s | KPI des commandes payées et confirmées (`order_confirmed`), par fenêtre d'une minute |
-| `spark-alerts` | `orders.events`, `inventory.events` | `consumption/alerts`, `consumption/alerts_stock` | 10 s et 2 s | deux requêtes : pic de commandes créées (`order_created`, seuil réglable, `MERGE`) ; rupture proche par ligne produit/entrepôt (disponible le plus bas de la minute, seuil réglable, ajout) |
+| `spark-alerts` | `orders.events`, `inventory.events`, `logistics.events` | `consumption/alerts`, `consumption/alerts_stock`, `consumption/warehouse_fill` | 10 s, 2 s et 2 s | trois requêtes : pic de commandes créées (`order_created`, seuil réglable, `MERGE`) ; rupture proche par ligne produit/entrepôt (disponible le plus bas de la minute, seuil réglable, ajout) ; remplissage par entrepôt (pic du pourcent de la minute et dernier état, alerte au-dessus de 90 %, ajout) |
 
 Le job des KPI lit Kafka directement, sans attendre le staging : passer par les deux étages ajouterait 30 à 60 s. Il applique la même règle de validité que le staging, donc ses rejets égalent la quarantaine de `orders.events` (vérifié par la preuve A1 à A3).
 
-**Temps et retards.** Les fenêtres sont calculées sur l'heure de l'événement, pas sur l'heure d'arrivée. Le watermark est de 10 minutes : un événement plus en retard est écarté et compté (`dropped_late` dans les métriques). Les doublons sont retirés par commande (`order_id`) dans la limite du watermark, ce qui garde l'état borné : un message reçu deux fois, ou une confirmation republiée avec un nouvel `event_id`, ne compte qu'une fois.
+**Temps et retards.** Les fenêtres sont calculées sur l'heure de l'événement, pas sur l'heure d'arrivée. Le watermark est de 10 minutes : un événement plus en retard est écarté et compté (`dropped_late` dans les métriques). Les doublons sont retirés par commande (`order_id`) dans la limite du watermark, ce qui garde l'état borné : un message reçu deux fois, ou une confirmation republiée avec un nouvel `event_id`, ne compte qu'une fois. Les alertes de stock et d'entrepôt ont un watermark court, de 2 minutes, comme le demande l'énoncé pour le rôle logistics, et dédoublonnent par `event_id`. Elles gardent par minute la valeur la pire, le disponible le plus bas ou le remplissage le plus haut : contrairement à la dernière valeur, elle ne dépend pas de l'ordre d'arrivée.
 
 **Ce que compte le KPI.** Le nombre de commandes, le chiffre d'affaires et le panier moyen ne portent que sur les commandes payées et confirmées, à l'heure de la confirmation (décision d'équipe du 12 décembre). Une commande refusée au paiement n'y entre pas. L'alerte de pic, elle, compte les commandes créées : elle mesure la charge, pas les ventes.
 
@@ -89,6 +89,9 @@ Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé
 | Mouvement de stock → alerte de rupture proche dans l'API, p95 | < 5 s | 3,6 s (p50 2,7 s), 102 alertes exactes malgré doublons et arrêt brutal | `data/validation/stock-alerts` |
 | Ruptures annoncées avant d'arriver | mesure demandée, sans cible | 19 sur 20 (95 %) quand la rupture laisse au moins 5 s ; 20 sur 39 en tout, les 16 ruptures brutales ne pouvant pas l'être | `data/validation/stock-alerts` |
 | Rattrapage d'une rafale de stock | ≥ 500 messages/s | 2 863 messages/s (39 867 messages) | `data/validation/stock-alerts` |
+| État d'un entrepôt → alerte de saturation proche dans l'API, p95 | < 5 s | 3,43 s (p50 2,76 s), 34 alertes exactes et 5 états exacts malgré doublons et arrêt brutal | `data/validation/warehouse-fill` |
+| Entrepôts vus au-dessus de 90 % avant d'être pleins | mesure demandée, sans cible | 14 sur 14 (100 %) pour les saturations progressives, avec 11,7 s d'avance médiane ; 14 sur 18 en tout, les 4 brutales ne pouvant pas l'être | `data/validation/warehouse-fill` |
+| Rattrapage d'une rafale d'entrepôts | ≥ 500 messages/s | 1 696 messages/s (20 968 messages) | `data/validation/warehouse-fill` |
 
 L'optimisation principale a été mesurée avant et après : le KPI écrit par ajout au lieu d'un `MERGE` fait passer un lot de 4 à 5 s à environ 1 s, et le p95 depuis l'envoi de 11,8 s (lot toutes les 10 s) à 6,4 s (lot toutes les 2 s). Les leviers restants pour passer sous 5 s : un lot par seconde, une écriture Delta moins coûteuse, et une machine moins chargée. Éviter le double calcul du test « lot vide » ne gagne presque rien : Spark réutilise l'étape la plus coûteuse.
 
@@ -108,6 +111,7 @@ Ce que l'on accepte, à dire à l'oral :
 - Spark en mode local, un conteneur par job : pas de répartition de charge. À 50 événements/s, un lot du KPI prend 3 à 4 s, donc le job enchaîne ses lots sans pause ;
 - deux cibles manquées : 6,4 s de latence pour 5 s, et 40,7 s de reprise après une panne d'une minute à 50/s, pour 30 s. Le bilan des objectifs (`data/validation/objectifs`) les suit ;
 - le seuil du pic de commandes est fixe, et une alerte n'a pas de statut « résolue » ;
+- les alertes de stock et d'entrepôt sont prouvées sur des producteurs de test : Inventory ne publie pas encore les formats proposés ;
 - une JVM par job, gourmande en mémoire (2,5 Go mesurés pour le job de compaction), et une image de 2,5 Go.
 
 ## Compromis CAP et BASE
