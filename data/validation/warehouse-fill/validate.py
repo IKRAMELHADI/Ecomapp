@@ -281,7 +281,7 @@ def main():
     run("build", ["docker", "compose", "build", "spark-alerts", "dashboard-api"])
     start = kafka_offsets()
     started = datetime.now(timezone.utc)
-    # Les trois requêtes du job écrivent dans des tables et des checkpoints de preuve, jamais dans les réels.
+    # Les quatre requêtes du job écrivent dans des tables et des checkpoints de preuve, jamais dans les réels.
     run("job", ["docker", "compose", "run", "-d", "--no-deps", "--name", JOB,
                 "-e", f"ALERTS_TABLE=s3a://{PREFIX}/alerts",
                 "-e", f"ALERTS_CHECKPOINT=s3a://{CHECKPOINTS}/alerts",
@@ -292,9 +292,12 @@ def main():
                 "-e", f"WAREHOUSE_FILL_TABLE=s3a://{TABLE}",
                 "-e", f"WAREHOUSE_FILL_CHECKPOINT=s3a://{CHECKPOINTS}/warehouse_fill",
                 "-e", f"WAREHOUSE_FILL_STARTING_OFFSETS={json.dumps({'logistics.events': start})}",
+                "-e", f"CART_SESSIONS_TABLE=s3a://{PREFIX}/cart_sessions",
+                "-e", f"CART_SESSIONS_CHECKPOINT=s3a://{CHECKPOINTS}/cart_sessions",
+                "-e", "CART_SESSIONS_STARTING_OFFSETS=latest",
                 "-e", f"WAREHOUSE_FILL_THRESHOLD_PCT={THRESHOLD}", "spark-alerts"])
     deadline = time.monotonic() + 180
-    while quiet(["docker", "logs", JOB]).count("query started") < 3:
+    while quiet(["docker", "logs", JOB]).count("query started") < 4:
         if time.monotonic() > deadline or not running(JOB):
             raise SystemExit("le job d'alertes n'a pas démarré")
         time.sleep(2)

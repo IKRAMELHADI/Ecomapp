@@ -19,7 +19,7 @@ RUN = OUT / f"run-{STAMP}"
 ZONES = ["raw", "staging", "curated", "consumption", "checkpoints"]
 PATHS = ["raw/kafka_events", "raw/olist", "staging/events", "staging/olist", "curated/olist", "curated/events",
          "consumption/orders_per_minute", "consumption/alerts", "consumption/warehouse_fill",
-         "consumption/payment_failures", "consumption/payment_peaks",
+         "consumption/payment_failures", "consumption/payment_peaks", "consumption/cart_sessions",
          "consumption/olist_quality", "consumption/olist_sales_daily", "consumption/sales_daily",
          "consumption/data_catalog", "consumption/features/olist_products", "consumption/reco/olist_evaluation",
          "checkpoints/orders_per_minute"]
@@ -31,7 +31,7 @@ RIGHTS = {
                      "consumption/sales_daily": "LES"},
     "lake-streaming": {"consumption/orders_per_minute": "LES", "consumption/alerts": "LES",
                        "consumption/warehouse_fill": "LES", "consumption/payment_failures": "LES",
-                       "consumption/payment_peaks": "LES", "checkpoints": "LES"},
+                       "consumption/payment_peaks": "LES", "consumption/cart_sessions": "LES", "checkpoints": "LES"},
     "lake-api": {"consumption": "L"},
     "lake-exporter": {"checkpoints": "L"},
     "lake-maintenance": {z: "LES" for z in ZONES},

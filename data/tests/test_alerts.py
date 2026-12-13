@@ -1,15 +1,17 @@
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 from delta.tables import DeltaTable
 from prometheus_client import REGISTRY
 
-from alerts import (STOCK_APP_ID, WAREHOUSE_APP_ID, create_stock_table, create_table, create_warehouse_table,
-                    low_stock, merge_alerts, order_peaks, parse_stock, parse_warehouse, warehouse_fill)
+from alerts import (CART_APP_ID, CART_GAP_MINUTES, STOCK_APP_ID, WAREHOUSE_APP_ID, cart_sessions, create_cart_table,
+                    create_stock_table, create_table, create_warehouse_table, low_stock, merge_alerts, order_peaks,
+                    parse_cart, parse_stock, parse_warehouse, warehouse_fill)
 from events import make_event, to_bytes
 from produce_stock import stock_events, warehouse_events
+from produce_web import web_events
 from spark import ProgressLog, spark_session
 from stream_orders import append_batch, orders_per_minute, parse_orders
 
@@ -394,3 +396,150 @@ def test_stream_gives_exactly_the_producer_fill(spark, tmp_path):
     as_text = lambda moment: moment.isoformat(timespec="milliseconds") + "Z"
     assert {w: {**s, "at": as_text(s["at"])} for w, s in final.items()} == stats["fills"]
     assert counts == {"lus": len(events), "rejetes": 0}
+
+
+NOON = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+
+
+def cart(session, minute, items=1, total=990, kind="cart_updated", customer=None):
+    return make_event(kind, session, {"session_id": session, "customer_id": customer, "items_count": items,
+                                      "cart_total_cents": total}, event_time=NOON + timedelta(minutes=minute))
+
+
+def click(session, minute):
+    return make_event("product_clicked", session, {"session_id": session, "product_id": 1001},
+                      event_time=NOON + timedelta(minutes=minute))
+
+
+def run_carts(spark, tmp_path, batches, gap=CART_GAP_MINUTES):
+    source, path = tmp_path / "web", str(tmp_path / "cart_sessions")
+    source.mkdir(parents=True)
+    # Deux lots de clics à la fin : sans panier, ils ne bougent pas le watermark, mais donnent à Spark les deux lots
+    # dont il a besoin pour écarter les retards et clore les sessions.
+    for n, events in enumerate(batches + [[click("fin", 0)], [click("fin", 1)]]):
+        f = source / f"{n}.json"
+        f.write_bytes(b"\n".join(e if isinstance(e, bytes) else to_bytes(e) for e in events))
+        os.utime(f, (1_800_000_000 + n, 1_800_000_000 + n))
+    create_cart_table(spark, path)
+
+    query = (
+        cart_sessions(parse_cart(spark.readStream.option("maxFilesPerTrigger", 1).text(str(source))), gap)
+        .writeStream.outputMode("append")
+        .foreachBatch(lambda df, batch_id: append_batch(path, df, batch_id, CART_APP_ID))
+        .option("checkpointLocation", str(tmp_path / "checkpoint-carts"))
+        .trigger(availableNow=True)
+        .start()
+    )
+    query.awaitTermination()
+
+    rows = [r.asDict() for r in spark.read.format("delta").load(path).orderBy("window_start", "session_id").collect()]
+    quality = [p.get("observedMetrics", {}).get("qualite", {}) for p in query.recentProgress]
+    counts = {key: sum(q.get(key, 0) for q in quality) for key in ("lus", "rejetes")}
+    counts["retards"] = sum(op.get("numRowsDroppedByWatermark", 0) for p in query.recentProgress
+                            for op in p.get("stateOperators", []))
+    return rows, counts
+
+
+def as_text(moment):
+    return moment.isoformat(timespec="milliseconds") + "Z"
+
+
+def test_a_pause_over_30_minutes_opens_a_new_session(spark, tmp_path):
+    batches = [[cart("a", 0), cart("a", 29, 2, 1980), cart("a", 60, 3, 2970)], [cart("z", 200)]]
+
+    rows, _ = run_carts(spark, tmp_path, batches)
+
+    assert [(r["session_id"], as_text(r["window_start"]), as_text(r["window_end"]), r["updates"]) for r in rows] == [
+        ("a", "2026-11-30T12:00:00.000Z", "2026-11-30T12:59:00.000Z", 2),
+        ("a", "2026-11-30T13:00:00.000Z", "2026-11-30T13:30:00.000Z", 1),
+    ]
+    assert [r["alert_id"] for r in rows] == ["panier_abandonne:a:2026-11-30T12:00Z", "panier_abandonne:a:2026-11-30T13:00Z"]
+
+
+def test_checkout_closes_the_session_without_alert(spark, tmp_path):
+    batches = [[cart("p", 0, customer=42), cart("p", 3, 1, 990, "checkout_started", 42), cart("q", 1, 2, 1980)],
+               [cart("z", 200)]]
+
+    rows, _ = run_carts(spark, tmp_path, batches)
+
+    assert [(r["session_id"], r["checked_out"], r["alert_id"], r["severity"], r["customer_id"]) for r in rows] == [
+        ("p", True, None, None, 42),
+        ("q", False, "panier_abandonne:q:2026-11-30T12:01Z", "attention", None),
+    ]
+    assert rows[1]["message"] == "Panier abandonné, session q : 2 articles, 1980 centimes"
+
+
+def test_resent_cart_event_is_counted_once(spark, tmp_path):
+    first = cart("a", 0)
+
+    rows, _ = run_carts(spark, tmp_path, [[first, cart("a", 2, 2, 1980)], [first, cart("z", 200)]])
+
+    assert [(r["session_id"], r["updates"]) for r in rows] == [("a", 2)]
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_last_cart_follows_event_time_not_arrival(spark, tmp_path, order):
+    updates = [cart("a", 1, 1, 990), cart("a", 5, 3, 2970)]
+
+    rows, _ = run_carts(spark, tmp_path, [[updates[i]] for i in order] + [[cart("z", 200)]])
+
+    assert [(r["items_count"], r["cart_total_cents"], as_text(r["last_event_at"])) for r in rows] == [
+        (3, 2970, "2026-11-30T12:05:00.000Z")]
+
+
+def test_late_invalid_and_incomplete_cart_events_are_not_counted(spark, tmp_path):
+    negative = cart("n", 2)
+    negative["payload"]["items_count"] = -1
+    anonymous = cart("x", 3)
+    del anonymous["payload"]["session_id"]
+    # Gardés, ces deux-là feraient des sessions closes. Le watermark du lot 0 (12:40) n'écarte le retard de 12:08
+    # qu'au lot 2.
+    batches = [
+        [cart("a", 0), cart("a", 5, 2, 1980), cart("b", 50), negative, anonymous],
+        [cart("b", 52)],
+        [cart("a", 8, 3, 2970), b"pas du json", click("c", 53)],
+    ]
+
+    rows, counts = run_carts(spark, tmp_path, batches)
+
+    assert [(r["session_id"], r["updates"], r["cart_total_cents"], as_text(r["window_end"])) for r in rows] == [
+        ("a", 2, 1980, "2026-11-30T12:35:00.000Z")]
+    assert counts == {"lus": 11, "rejetes": 2, "retards": 1}
+
+
+def test_replayed_cart_batch_is_ignored(spark, tmp_path):
+    path = str(tmp_path / "cart_sessions")
+    create_cart_table(spark, path)
+    session = lambda updates: spark.createDataFrame(
+        [("a", datetime(2026, 11, 30, 12, 0), datetime(2026, 11, 30, 12, 30), updates, False, 1, 990, None,
+          datetime(2026, 11, 30, 12, 0), "panier_abandonne:a:2026-11-30T12:00Z", "attention", "message")],
+        "session_id string, window_start timestamp, window_end timestamp, updates long, checked_out boolean, "
+        "items_count long, cart_total_cents long, customer_id long, last_event_at timestamp, alert_id string, "
+        "severity string, message string",
+    )
+
+    append_batch(path, session(1), 0, CART_APP_ID)
+    append_batch(path, session(2), 0, CART_APP_ID)
+
+    assert [r.updates for r in spark.read.format("delta").load(path).collect()] == [1]
+
+
+def test_stream_gives_exactly_the_producer_sessions(spark, tmp_path):
+    events, _, closed, stats = web_events(150, rate=2, seed=11, abandon=0.3, duplicates=0.05, late=5, now=NOON)
+    closing = next(n for n, e in enumerate(events) if e["event_id"] == stats["closing_event"])
+    # Le retard part deux lots après celui qui porte le watermark au plus haut des sessions, comme dans Kafka.
+    batches = [events[i:min(i + 150, closing)] for i in range(0, closing, 150)] + [events[closing:-5], events[-5:]]
+
+    rows, counts = run_carts(spark, tmp_path, batches)
+
+    found = {(r["session_id"], as_text(r["window_start"])): (as_text(r["window_end"]), r["updates"], r["checked_out"],
+                                                             r["items_count"], r["cart_total_cents"], r["customer_id"],
+                                                             r["alert_id"]) for r in rows}
+    expected = {(s["session_id"], s["start"]): (s["end"], s["updates"], s["checked_out"], s["items_count"],
+                                                s["cart_total_cents"], s["customer_id"],
+                                                s["alert_id"] if s["abandoned"] else None) for s in closed}
+    assert len(rows) == len(found) == len(closed)
+    assert found == expected
+    assert {r["alert_id"]: r["cart_total_cents"] for r in rows if r["alert_id"]} == stats["alerts"]
+    assert stats["abandoned"] >= 20 and stats["resumed"] > 0
+    assert counts == {"lus": len(events) + 2, "rejetes": 0, "retards": 5}

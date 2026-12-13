@@ -2,7 +2,7 @@ import os
 
 from delta.tables import DeltaTable
 from pyspark.sql import functions as F
-from pyspark.sql.types import IntegerType, LongType, StringType, StructField, StructType, TimestampType
+from pyspark.sql.types import BooleanType, IntegerType, LongType, StringType, StructField, StructType, TimestampType
 
 from spark import ProgressLog, auto_compact, serve_metrics, spark_session
 from stream_orders import append_batch, errors_udf, orders_per_minute, parse_orders
@@ -29,6 +29,16 @@ WAREHOUSE_CHECKPOINT = os.environ.get("WAREHOUSE_FILL_CHECKPOINT", "s3a://checkp
 WAREHOUSE_STARTING_OFFSETS = os.environ.get("WAREHOUSE_FILL_STARTING_OFFSETS", "earliest")
 FILL_THRESHOLD_PCT = int(os.environ.get("WAREHOUSE_FILL_THRESHOLD_PCT", "90"))
 WAREHOUSE_APP_ID = "warehouse_fill"
+
+CART_TABLE = os.environ.get("CART_SESSIONS_TABLE", "s3a://consumption/cart_sessions")
+CART_CHECKPOINT = os.environ.get("CART_SESSIONS_CHECKPOINT", "s3a://checkpoints/cart_sessions")
+CART_STARTING_OFFSETS = os.environ.get("CART_SESSIONS_STARTING_OFFSETS", "earliest")
+# Énoncé, panier abandonné : fenêtre de session de 30 min. Rôle analyst : micro-lots de 30 s à 1 min.
+CART_GAP_MINUTES = int(os.environ.get("CART_SESSION_GAP_MINUTES", "30"))
+CART_WATERMARK = f"{int(os.environ.get('CART_WATERMARK_MINUTES', '10'))} minutes"
+CART_TRIGGER = f"{int(os.environ.get('CART_TRIGGER_SECONDS', '30'))} seconds"
+CART_APP_ID = "cart_sessions"
+CART_TYPES = ("cart_updated", "checkout_started")
 
 TABLE_SCHEMA = StructType(
     [
@@ -99,6 +109,43 @@ WAREHOUSE_SCHEMA = StructType(
                 ]
             ),
         ),
+    ]
+)
+
+CART_SCHEMA = StructType(
+    [
+        StructField("event_id", StringType()),
+        StructField("event_type", StringType()),
+        StructField("event_time", StringType()),
+        StructField(
+            "payload",
+            StructType(
+                [
+                    StructField("session_id", StringType()),
+                    StructField("customer_id", LongType()),
+                    StructField("items_count", LongType()),
+                    StructField("cart_total_cents", LongType()),
+                ]
+            ),
+        ),
+    ]
+)
+
+CART_TABLE_SCHEMA = StructType(
+    [
+        StructField("session_id", StringType()),
+        StructField("window_start", TimestampType()),
+        StructField("window_end", TimestampType()),
+        StructField("updates", LongType()),
+        StructField("checked_out", BooleanType()),
+        StructField("items_count", LongType()),
+        StructField("cart_total_cents", LongType()),
+        StructField("customer_id", LongType()),
+        StructField("last_event_at", TimestampType()),
+        StructField("alert_id", StringType()),
+        StructField("severity", StringType()),
+        StructField("message", StringType()),
+        StructField("updated_at", TimestampType()),
     ]
 )
 
@@ -244,6 +291,68 @@ def warehouse_fill(warehouse_df, threshold_pct):
     )
 
 
+def parse_cart(raw_df):
+    # Un clic n'a pas de panier : seuls les deux types de panier font une session.
+    counted = (
+        (F.size("errors") == 0)
+        & F.col("event_type").isin(*CART_TYPES)
+        & F.col("payload.session_id").isNotNull()
+        & F.col("payload.items_count").isNotNull()
+        & F.col("payload.cart_total_cents").isNotNull()
+    )
+    events = (
+        raw_df.withColumn("errors", errors_udf("value"))
+        .select(F.from_json(F.col("value").cast("string"), CART_SCHEMA).alias("e"), "errors")
+        .select("e.*", "errors")
+        .observe("qualite", F.count(F.lit(1)).alias("lus"), F.count(F.when(F.size("errors") > 0, True)).alias("rejetes"))
+    )
+    return events.where(counted).select(
+        "event_id",
+        "event_type",
+        F.to_timestamp("event_time").alias("event_ts"),
+        F.col("payload.session_id").alias("session_id"),
+        F.col("payload.customer_id").alias("customer_id"),
+        F.col("payload.items_count").alias("items_count"),
+        F.col("payload.cart_total_cents").alias("cart_total_cents"),
+    )
+
+
+def cart_sessions(cart_df, gap_minutes):
+    abandoned = (F.col("updates") > 0) & ~F.col("checked_out")
+    return (
+        cart_df.withWatermark("event_ts", CART_WATERMARK)
+        .dropDuplicatesWithinWatermark(["event_id"])
+        # Une session se clôt 30 min après son dernier événement, quand le watermark a dépassé cette fin : mode ajout,
+        # une ligne par session close, paiements compris pour le taux d'abandon.
+        .groupBy(F.session_window("event_ts", f"{gap_minutes} minutes"), "session_id")
+        .agg(
+            F.count(F.when(F.col("event_type") == "cart_updated", True)).alias("updates"),
+            (F.max(F.when(F.col("event_type") == "checkout_started", 1).otherwise(0)) == 1).alias("checked_out"),
+            # Dernier panier : le plus récent par event_ts, event_id départage deux événements au même instant.
+            F.max(F.struct("event_ts", "event_id", "items_count", "cart_total_cents", "customer_id")).alias("last"),
+        )
+        .select(
+            "session_id",
+            F.col("session_window.start").alias("window_start"),
+            F.col("session_window.end").alias("window_end"),
+            "updates",
+            "checked_out",
+            F.col("last.items_count").alias("items_count"),
+            F.col("last.cart_total_cents").alias("cart_total_cents"),
+            F.col("last.customer_id").alias("customer_id"),
+            F.col("last.event_ts").alias("last_event_at"),
+        )
+        .select(
+            "*",
+            F.when(abandoned, F.concat_ws(":", F.lit("panier_abandonne"), "session_id",
+                                          F.date_format("window_start", "yyyy-MM-dd'T'HH:mm'Z'"))).alias("alert_id"),
+            F.when(abandoned, "attention").alias("severity"),
+            F.when(abandoned, F.format_string("Panier abandonné, session %s : %d articles, %d centimes", "session_id",
+                                              "items_count", "cart_total_cents")).alias("message"),
+        )
+    )
+
+
 def create_table(spark, path):
     DeltaTable.createIfNotExists(spark).location(path).addColumns(TABLE_SCHEMA).execute()
 
@@ -254,6 +363,10 @@ def create_stock_table(spark, path):
 
 def create_warehouse_table(spark, path):
     DeltaTable.createIfNotExists(spark).location(path).addColumns(WAREHOUSE_TABLE_SCHEMA).execute()
+
+
+def create_cart_table(spark, path):
+    DeltaTable.createIfNotExists(spark).location(path).addColumns(CART_TABLE_SCHEMA).execute()
 
 
 def merge_alerts(spark, path, batch_df, batch_id):
@@ -287,6 +400,8 @@ def main():
     auto_compact(spark, STOCK_TABLE)
     create_warehouse_table(spark, WAREHOUSE_TABLE)
     auto_compact(spark, WAREHOUSE_TABLE)
+    create_cart_table(spark, CART_TABLE)
+    auto_compact(spark, CART_TABLE)
 
     def kafka(topic, starting_offsets):
         return (
@@ -327,9 +442,19 @@ def main():
         .trigger(processingTime=STOCK_TRIGGER)
         .start()
     )
+    (
+        cart_sessions(parse_cart(kafka("web.events", CART_STARTING_OFFSETS)), CART_GAP_MINUTES)
+        .writeStream.queryName("cart_sessions")
+        .outputMode("append")
+        .foreachBatch(lambda df, batch_id: append_batch(CART_TABLE, df, batch_id, CART_APP_ID))
+        .option("checkpointLocation", CART_CHECKPOINT)
+        .trigger(processingTime=CART_TRIGGER)
+        .start()
+    )
     print(f"alertes seuil={PEAK_PER_MINUTE} commandes par minute table={TABLE}", flush=True)
     print(f"alertes stock seuil={LOW_STOCK_THRESHOLD} disponibles table={STOCK_TABLE}", flush=True)
     print(f"remplissage seuil={FILL_THRESHOLD_PCT} % table={WAREHOUSE_TABLE}", flush=True)
+    print(f"paniers session={CART_GAP_MINUTES} min lot={CART_TRIGGER} table={CART_TABLE}", flush=True)
     spark.streams.awaitAnyTermination()
 
 

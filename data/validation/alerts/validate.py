@@ -179,14 +179,17 @@ def main():
                           "-e", f"ALERTS_TABLE=s3a://{TABLE}", "-e", f"ALERTS_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}",
                           "-e", f"ALERTS_STARTING_OFFSETS={json.dumps({'orders.events': start})}",
                           "-e", f"ORDER_PEAK_PER_MINUTE={THRESHOLD}",
-                          # Les requêtes du stock et du remplissage tournent aussi : on les isole des tables et
-                          # checkpoints réels.
+                          # Les requêtes du stock, du remplissage et des paniers tournent aussi : on les isole des
+                          # tables et checkpoints réels.
                           "-e", f"ALERTS_STOCK_TABLE=s3a://{STOCK_TABLE}",
                           "-e", f"ALERTS_STOCK_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}-stock",
                           "-e", "ALERTS_STOCK_STARTING_OFFSETS=latest",
                           "-e", f"WAREHOUSE_FILL_TABLE=s3a://{WAREHOUSE_TABLE}",
                           "-e", f"WAREHOUSE_FILL_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}-warehouse",
-                          "-e", "WAREHOUSE_FILL_STARTING_OFFSETS=latest", "spark-alerts"])
+                          "-e", "WAREHOUSE_FILL_STARTING_OFFSETS=latest",
+                          "-e", f"CART_SESSIONS_TABLE=s3a://consumption/preuve-alertes/{STAMP}/cart_sessions",
+                          "-e", f"CART_SESSIONS_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}-carts",
+                          "-e", "CART_SESSIONS_STARTING_OFFSETS=latest", "spark-alerts"])
     deadline = time.monotonic() + 180
     while "query started" not in quiet(["docker", "logs", JOB]):
         if time.monotonic() > deadline or not running(JOB):

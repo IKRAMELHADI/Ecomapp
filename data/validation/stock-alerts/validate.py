@@ -263,10 +263,14 @@ def main():
                 "-e", f"ALERTS_STOCK_TABLE=s3a://{TABLE}",
                 "-e", f"ALERTS_STOCK_CHECKPOINT=s3a://checkpoints/preuve-stock-alertes/{STAMP}/alerts_stock",
                 "-e", f"ALERTS_STOCK_STARTING_OFFSETS={json.dumps({'inventory.events': start})}",
-                # La requête du remplissage tourne aussi : on l'isole de la table et du checkpoint réels.
+                # Les requêtes du remplissage et des paniers tournent aussi : on les isole des tables et checkpoints
+                # réels.
                 "-e", f"WAREHOUSE_FILL_TABLE=s3a://{PREFIX}/warehouse_fill",
                 "-e", f"WAREHOUSE_FILL_CHECKPOINT=s3a://checkpoints/preuve-stock-alertes/{STAMP}/warehouse_fill",
                 "-e", "WAREHOUSE_FILL_STARTING_OFFSETS=latest",
+                "-e", f"CART_SESSIONS_TABLE=s3a://{PREFIX}/cart_sessions",
+                "-e", f"CART_SESSIONS_CHECKPOINT=s3a://checkpoints/preuve-stock-alertes/{STAMP}/cart_sessions",
+                "-e", "CART_SESSIONS_STARTING_OFFSETS=latest",
                 "-e", f"LOW_STOCK_THRESHOLD={THRESHOLD}", "spark-alerts"])
     deadline = time.monotonic() + 180
     while quiet(["docker", "logs", JOB]).count("query started") < 2:
