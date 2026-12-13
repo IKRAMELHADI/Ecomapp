@@ -2,6 +2,20 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Dimanche 13 décembre
+
+### Le KPI ne compte que les euros
+
+L'audit d'Ameni (constat F15) relève que l'API affiche « EUR » par une constante, sans que le job des KPI regarde la devise. Une commande en BRL serait additionnée aux euros, toujours marquée « EUR ». Ça n'arrive pas aujourd'hui, mais rien ne l'empêchait.
+
+Le job lit maintenant `currency` et ne garde que `EUR`. Une autre devise, ou une devise absente, est écartée et comptée à part : `autre_devise` dans la ligne de chaque lot, et la métrique `aquasave_stream_other_currency_events_total`. Si un service oublie la devise, le KPI tombe et le compteur le montre, au lieu d'un chiffre faux qu'on ne repère pas. L'alerte de pic suit la même règle, ainsi que les oracles de T09 et de la preuve du délai.
+
+Tests : 138 côté data (1 nouveau : une confirmation en BRL et une sans devise écartées et comptées, une création en BRL ignorée), 56 côté API. Quatre mutations détectées : filtre retiré, devise absente acceptée, compteur qui compte tout, métrique non alimentée.
+
+Sur la vraie pile, `spark-orders` est reparti sur son checkpoint sans rien effacer : le filtre agit avant la déduplication, l'état ne change pas. 300 commandes envoyées, 140 confirmées pour 1 433 960 centimes : l'API donne exactement ces chiffres, `autre_devise=0` à chaque lot.
+
+En regardant le dépôt, Ameni a poussé dans la nuit les Outbox de Commandes, Paiement et Stock. Ses événements de commande ont la même enveloppe que les miens et portent tous `currency`.
+
 ## Samedi 12 décembre
 
 ### Le KPI ne compte plus que les commandes payées et confirmées
@@ -22,6 +36,22 @@ Tests : 137 côté data (6 nouveaux), 54 côté API. Trois mutations essayées s
 T09 rejouée : 3 000 commandes créées, 1 517 refusées, 1 483 confirmées, autant dans la table que dans Kafka, malgré 649 doublons, 75 confirmations republiées et un arrêt brutal du job. Chiffre d'affaires identique au centime, reprise en 16,8 s.
 
 Sur la vraie pile, j'ai supprimé la table `consumption/orders_per_minute` et les checkpoints de `spark-orders` et `spark-alerts`, dont l'état n'était plus compatible. La table des alertes est gardée. Le topic ne contenait plus que les messages du jour, déjà au nouveau format. Après relance, 600 commandes envoyées font monter le résumé de l'API de 285 commandes et 2 878 560 centimes, exactement les commandes confirmées du producteur, malgré 315 refus, 115 doublons et 12 confirmations republiées. La preuve de l'API passe : refus et accès attendus, chiffres égaux au recalcul depuis la table, p95 de 45,5 ms.
+
+### Les métriques passent à `aquasave_*`
+
+Décision d'équipe : les métriques de tous les services commencent par `aquasave_`, le préfixe qu'Ikram utilisait déjà. J'ai renommé mes douze métriques (5 dans les jobs Spark, 4 dans l'exporteur, 3 dans l'API) sans toucher au reste du nom, aux unités ni au libellé `stream`.
+
+Changer le préfixe ne suffisait pas pour l'API Dashboard. L'onglet Observabilité d'Ikram interroge `aquasave_http_requests_total` par `status_class` et la jauge `aquasave_service_ready`. Avec mes anciens libellés, l'API n'y serait pas apparue. L'API compte donc maintenant les appels par classe de code (`2xx`, `4xx`, `5xx`), prend les paliers d'histogramme d'Ikram, et publie `aquasave_service_ready` : 1 si elle lit la table des KPI, 0 si la table manque ou si MinIO ne répond pas.
+
+En essayant sur la vraie pile, MinIO arrêté, `/metrics` ne répondait plus : delta-rs réessayait pendant 45 s. Prometheus abandonne une collecte au bout de 4 s : il aurait vu l'API en panne au lieu de lire la jauge à 0. Les lectures du lake par l'API sont maintenant bornées (connexion 1 s, requête 2 s, une seule nouvelle tentative) : `/metrics` répond en 2,1 s avec la jauge à 0, puis repasse à 1 au redémarrage de MinIO. Un test le vérifie avec un MinIO injoignable.
+
+Tests : 137 côté data, 56 côté API (2 nouveaux). Cinq mutations sont détectées : code exact au lieu de la classe, autres paliers, jauge toujours à 1, MinIO injoignable non traité, nouvelles tentatives non bornées.
+
+Preuve des métriques, relancée deux fois sur la vraie pile, à 50 messages/s. Le premier passage (`run-20261212T204933Z`, avant la borne des lectures) est OK sur les 9 contrôles : panne du job des KPI détectée en 7,5 s, 125 814 messages comptés par l'exporteur comme dans Kafka, 5 appels sans jeton comptés en 4xx, API prête. Le second (`run-20261212T205859Z`, code final) passe 8 contrôles sur 9 : la panne est détectée en 10,8 s, au-dessus de la cible de 10 s. La chronologie l'explique : Prometheus voit la cible absente au scrape suivant, 6,5 s après l'arrêt, puis l'alerte attend l'évaluation suivante des règles. Avec une collecte et une évaluation toutes les 5 s, le pire cas dépasse 10 s : la cible n'est pas garantie par ces réglages. Le passer à 2 ou 3 s pour les cibles data reste à décider.
+
+### La preuve du lag rejouée
+
+Adaptée le matin aux deux messages par commande, elle n'avait pas été relancée. Même charge en messages qu'au 04/12 : 75 commandes/s, soit 150 messages/s, puis une rafale. Résultat OK (`run-20261212T211452Z`) et même conclusion : un lot toutes les 2 s au lieu de 10 fait passer le lag maximal de 1 849 à 538 messages, et le temps au-dessus de 1 000 de 41 % à 0 %. 12 partitions au lieu de 3 ne font pas mieux (585 au maximum) et allongent les lots de 890 à 1 203 ms. Dans chaque configuration, les 17 340 commandes confirmées sont dans la table une fois chacune.
 
 ## Mardi 8 décembre
 

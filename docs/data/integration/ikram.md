@@ -119,13 +119,13 @@ L'énoncé demande la santé du « pipeline Kafka » dans cet onglet, et au moin
 
 | Cible (réseau du compose) | Job | Ce qu'elle expose |
 |---|---|---|
-| `data-exporter:9108` | `data-exporter` | `market_kafka_up`, `market_kafka_lag_messages` (lag lu dans les checkpoints Spark), `market_kafka_messages` |
-| `spark-orders:9108`, `spark-alerts:9108`, `ingest-raw:9108`, `stage-events:9108` | `spark` | `market_stream_input_rows`, `market_stream_rejected_events`, `market_stream_late_events`, `market_stream_batch_duration_seconds`, `market_stream_last_batch_timestamp_seconds`, `market_stream_checkpoint_timestamp_seconds` (libellé `stream`) |
-| `dashboard-api:8000` | `dashboard-api` | `market_http_requests_total`, `market_http_request_duration_seconds`, `market_kpi_age_seconds` |
+| `data-exporter:9108` | `data-exporter` | `aquasave_kafka_up`, `aquasave_kafka_lag_messages` (lag lu dans les checkpoints Spark), `aquasave_kafka_messages_total`, `aquasave_stream_checkpoint_timestamp_seconds` |
+| `spark-orders:9108`, `spark-alerts:9108`, `ingest-raw:9108`, `stage-events:9108` | `spark` | `aquasave_stream_input_rows_total`, `aquasave_stream_rejected_events_total`, `aquasave_stream_late_events_total`, `aquasave_stream_batch_duration_seconds`, `aquasave_stream_last_batch_timestamp_seconds` (libellé `stream`) |
+| `dashboard-api:8000` | `dashboard-api` | `aquasave_http_requests_total` (par `method`, `route`, `status_class`), `aquasave_http_request_duration_seconds` (tes paliers), `aquasave_service_ready`, `aquasave_kpi_age_seconds` |
 
 Preuve : `python data/validation/metriques/validate.py`, où une panne est détectée en 8,9 s.
 
-**Les noms.** Les tiens commencent par `aquasave_`, les miens par `market_`, alors que le découpage demande les mêmes noms partout. Je propose de passer les miens à `aquasave_`, et de reprendre tes familles HTTP (`aquasave_http_requests_total` par `status_class`, `aquasave_http_request_duration_seconds`, `aquasave_service_ready`) pour mon API. Je fais le changement dès que tu es d'accord.
+**Les noms.** Passés à `aquasave_*` comme convenu en équipe. Mon API reprend tes familles HTTP : `aquasave_http_requests_total` avec `status_class`, `aquasave_http_request_duration_seconds` avec tes paliers, et `aquasave_service_ready` (1 si l'API lit la table des KPI dans le lake). Tes requêtes de l'onglet Observabilité la voient donc sans changement : il suffit d'ajouter la cible `dashboard-api:8000` à ton job.
 
 **Les indicateurs par rôle** que je peux alimenter :
 
@@ -161,7 +161,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 | 2.4 | **L'onglet Overview** branché sur `/summary` et `/alerts` : chiffres du jour, graphique par heure, alertes, et l'âge de la donnée | L'énoncé : le jury vérifie que l'écran affiche les vraies données | La démo de l'onglet 1 |
 | 2.5 | **Ton client de recommandations aligné** sur mon contrat (proposition du 1.2), ou un autre format décidé ensemble | Le format actuel ne lit pas ma réponse | Le bloc de recommandations |
 | 2.6 | **Le catalogue lisible par un job batch** : l'URL GraphQL joignable depuis le réseau du compose ; la lecture de `products { product_id category active }`, publique ou avec un jeton `service_account` ; des codes de catégorie stables | Pour ranger le statut des produits dans le lake (`consumption/reco/aquasave_catalog`), afin que mon API ne serve que des produits actifs | Les recommandations AquaSave (mon étape E6) |
-| 2.7 | **Mes cibles et mes règles** dans ton Prometheus, et des panneaux Grafana : lag, débit, durée des lots, âge du KPI. Plus ton accord sur le préfixe `aquasave_`. | La santé du pipeline Kafka dans l'onglet 5, et deux indicateurs par rôle | La démo de l'onglet 5 et la mesure du lag devant le jury |
+| 2.7 | **Mes cibles et mes règles** dans ton Prometheus, et des panneaux Grafana : lag, débit, durée des lots, âge du KPI. | La santé du pipeline Kafka dans l'onglet 5, et deux indicateurs par rôle | La démo de l'onglet 5 et la mesure du lag devant le jury |
 | 2.8 | **La validation du tableau des droits** (1.4), et le nom de la personne qui reçoit le compte `analyst` | C'est notre case commune « Sécuriser le Lakehouse » (C1.3) | La recette C1.3 |
 | 2.9 | **Tes services dans le `docker-compose.yml` racine**, avec Prometheus et Grafana | Sans réseau commun, la gateway ne joint pas `dashboard-api`, et ton Prometheus ne joint pas mes cibles | 2.3, 2.6 et 2.7 |
 | 2.10 | **Un seul catalogue de référence** | Ton seed (`services/catalog/seed.py`) a ses propres produits (1, 2, 3…) et catégories (« Detection », « Robinetterie », « Irrigation »). Celui d'Ameni (`data/seed/aquasave_catalog.json`) compte 24 produits, de 1001 à 1024, en 6 catégories en minuscules, et c'est celui que connaît Inventory. | Le lien entre catalogue, stock, événements et recommandations par `product_id` (étape 1 du plan d'équipe) |
@@ -189,7 +189,7 @@ Ce qui est déjà conforme, pour mémoire : les 5 onglets, un JWT HS256 de 15 mi
 | 3.11 | Version dans l'URL | « Version dans l'URL (`/v1`) », pour REST et GraphQL | `/graphql` | Faible : `/v1/graphql` suffirait |
 | 3.12 | Journal des refus | « Chaque refus 401/403 est journalisé avec date, utilisateur, action » | `access_denied status=… scope=…`, sans l'utilisateur | Faible : ajouter `sub` quand il est connu |
 | 3.13 | Arborescence | Découpage : `gateway/`, `ui/`, `services/catalog-service/`, `services/auth-service/` | `services/gateway/`, `frontend/`, `services/catalog/`, plus `tests/` et `main.py` à la racine | Faible pour le jury, mais à régler au moment de la fusion. La PR `chore/structure-depot` propose l'arborescence du découpage. |
-| 3.14 | Noms des métriques | « Mêmes noms de métriques pour Prometheus » (découpage) | `aquasave_*` chez toi, `market_*` chez moi | Faible : je propose de m'aligner sur toi (1.3) |
+| 3.14 | Noms des métriques | « Mêmes noms de métriques pour Prometheus » (découpage) | réglé : `aquasave_*` partout depuis le 12/12 | Aucun |
 
 À la fusion, ta branche et la mienne n'entrent en conflit que sur `.env.example` et `.gitignore`.
 
@@ -203,8 +203,8 @@ Les étapes s'enchaînent sans validation intermédiaire. Une fois les cinq fait
 |---|---|---|---|
 | 1. JWT et rôles | Champs et rôles de l'énoncé, une seule clé, `iss` et `aud` vérifiés des deux côtés (2.1, 2.2, 3.1, 3.2) | Un jeton émis par ta gateway, envoyé à mon API | analyst : 200 ; service_account : 403 ; sans jeton ou expiré : 401 |
 | 2. Gateway et Overview | Les trois routes dans la gateway, l'onglet Overview branché (2.3, 2.4, 2.9) | Envoyer des commandes avec le producteur de test, puis regarder Overview | Les chiffres changent à l'écran en quelques secondes ; une alerte `pic_commandes` apparaît ; l'âge de la donnée s'affiche |
-| 3. Observabilité | Mes cibles et règles dans ton Prometheus, panneaux Grafana, préfixe commun (2.7) | Arrêter `spark-orders` | La cible passe en panne dans Grafana en moins de 10 s, puis revient après redémarrage |
+| 3. Observabilité | Mes cibles et règles dans ton Prometheus, panneaux Grafana (2.7) | Arrêter `spark-orders` | La cible passe en panne dans Grafana en moins de 10 s, puis revient après redémarrage |
 | 4. Droits du lake | Validation du tableau, compte `analyst` attribué (2.8) | Rejouer `data/validation/lake-acces/validate.py` ensemble | 396 tentatives conformes, et un refus montré en direct |
 | 5. Recommandations | Client aligné (2.5), catalogue de référence unique (2.10) et catalogue lisible par le batch (2.6), une fois les commandes réelles d'Ameni disponibles | Afficher le bloc sur une fiche, puis archiver un produit recommandé | Le produit archivé disparaît du bloc après la mise à jour du catalogue dans le lake ; un visiteur sans historique voit les produits populaires |
 
-Je fais les changements de mon côté (vérification de `iss` et `aud`, préfixe des métriques) dès ton accord.
+Le préfixe des métriques est fait. Je fais la vérification de `iss` et `aud` de mon côté dès ton accord sur le jeton.
