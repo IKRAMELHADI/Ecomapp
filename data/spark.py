@@ -87,23 +87,25 @@ class ProgressLog(StreamingQueryListener):
 
     def onQueryProgress(self, event):
         p = event.progress
+        # Une application peut lancer plusieurs requêtes : chacune nommée a ses propres métriques.
+        stream = getattr(p, "name", None) or self.stream
         dropped = sum(s.numRowsDroppedByWatermark for s in p.stateOperators)
         source = p.sources[0]
         offsets = offset_total(source.endOffset)
         # Sans maxOffsetsPerTrigger ce lag reste nul : le vrai lag est calculé par exporter.py.
         lag = max(offset_total(source.latestOffset) - offsets, 0)
         observed = {key: value for row in p.observedMetrics.values() for key, value in row.asDict().items()}
-        INPUT_ROWS.labels(self.stream).inc(p.numInputRows)
-        REJECTED.labels(self.stream).inc(observed.get("rejetes", 0))
-        OTHER_CURRENCY.labels(self.stream).inc(observed.get("autre_devise", 0))
-        LATE.labels(self.stream).inc(dropped)
-        BATCH_SECONDS.labels(self.stream).observe(p.durationMs.get("triggerExecution", 0) / 1000)
-        LAST_BATCH.labels(self.stream).set_to_current_time()
+        INPUT_ROWS.labels(stream).inc(p.numInputRows)
+        REJECTED.labels(stream).inc(observed.get("rejetes", 0))
+        OTHER_CURRENCY.labels(stream).inc(observed.get("autre_devise", 0))
+        LATE.labels(stream).inc(dropped)
+        BATCH_SECONDS.labels(stream).observe(p.durationMs.get("triggerExecution", 0) / 1000)
+        LAST_BATCH.labels(stream).set_to_current_time()
         print(
             f"batch={p.batchId} input_rows={p.numInputRows} "
             f"input_rate={p.inputRowsPerSecond:.1f}/s processed_rate={p.processedRowsPerSecond:.1f}/s "
             f"duration_ms={p.durationMs.get('triggerExecution', 0)} dropped_late={dropped} "
-            f"offsets={offsets} lag={lag}{''.join(f' {k}={v}' for k, v in observed.items())} detail={steps(p)}",
+            f"offsets={offsets} lag={lag}{''.join(f' {k}={v}' for k, v in observed.items())} detail={steps(p)} stream={stream}",
             flush=True,
         )
 

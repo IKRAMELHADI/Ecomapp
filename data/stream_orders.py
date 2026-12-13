@@ -99,7 +99,7 @@ def create_table(spark, path):
     DeltaTable.createIfNotExists(spark).location(path).addColumns(TABLE_SCHEMA).execute()
 
 
-def append_batch(path, batch_df, batch_id):
+def append_batch(path, batch_df, batch_id, app_id=APP_ID):
     if batch_df.isEmpty():
         return
     # Ajout plutôt que MERGE : 0,3 s par lot au lieu de 2 à 3 s mesurées, le MERGE relisant et réécrivant la table.
@@ -109,7 +109,7 @@ def append_batch(path, batch_df, batch_id):
         batch_df.withColumn("updated_at", F.current_timestamp())
         .write.format("delta")
         .mode("append")
-        .option("txnAppId", APP_ID)
+        .option("txnAppId", app_id)
         .option("txnVersion", batch_id)
         .save(path)
     )

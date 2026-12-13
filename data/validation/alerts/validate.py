@@ -24,6 +24,7 @@ PRODUCER = "market-producer-preuve"
 API = "market-api-preuve"
 API_URL = "http://127.0.0.1:8011/v1/dashboard/alerts"
 TABLE = f"consumption/preuve-alertes/{STAMP}/alerts"
+STOCK_TABLE = f"consumption/preuve-alertes/{STAMP}/alerts_stock"
 THRESHOLD = 900
 NORMAL = {"count": 900, "rate": 5, "seed": 41}
 PEAK = {"count": 2250, "rate": 25, "seed": 42}
@@ -122,7 +123,9 @@ def kafka_offsets():
 
 
 def job_position():
-    lines = [line for line in quiet(["docker", "logs", JOB]).splitlines() if line.startswith("batch=")]
+    # Le job fait aussi tourner la requête des alertes de stock : seules les lignes du pic comptent ici.
+    lines = [line for line in quiet(["docker", "logs", JOB]).splitlines()
+             if line.startswith("batch=") and line.endswith(" stream=alerts")]
     return int(dict(p.split("=", 1) for p in lines[-1].split())["offsets"]) if lines else 0
 
 
@@ -172,7 +175,11 @@ def main():
     run("job", compose + ["run", "-d", "--no-deps", "--name", JOB,
                           "-e", f"ALERTS_TABLE=s3a://{TABLE}", "-e", f"ALERTS_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}",
                           "-e", f"ALERTS_STARTING_OFFSETS={json.dumps({'orders.events': start})}",
-                          "-e", f"ORDER_PEAK_PER_MINUTE={THRESHOLD}", "spark-alerts"])
+                          "-e", f"ORDER_PEAK_PER_MINUTE={THRESHOLD}",
+                          # La requête des alertes de stock tourne aussi : on l'isole des tables et checkpoints réels.
+                          "-e", f"ALERTS_STOCK_TABLE=s3a://{STOCK_TABLE}",
+                          "-e", f"ALERTS_STOCK_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}-stock",
+                          "-e", "ALERTS_STOCK_STARTING_OFFSETS=latest", "spark-alerts"])
     deadline = time.monotonic() + 180
     while "query started" not in quiet(["docker", "logs", JOB]):
         if time.monotonic() > deadline or not running(JOB):

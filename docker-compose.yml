@@ -175,6 +175,7 @@ services:
       MINIO_ACCESS_KEY: lake-streaming
       MINIO_SECRET_KEY: ${LAKE_STREAMING_SECRET}
       ORDER_PEAK_PER_MINUTE: ${ORDER_PEAK_PER_MINUTE:-900}
+      LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-5}
     restart: unless-stopped
 
   ingest-raw:

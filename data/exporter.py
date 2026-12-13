@@ -15,6 +15,7 @@ BUCKET = "checkpoints"
 CHECKPOINTS = {
     "stream_orders": "orders_per_minute",
     "alerts": "alerts",
+    "alerts_stock": "alerts_stock",
     "ingest_raw": "raw_kafka_events",
     "stage_events": "staging_events",
 }
