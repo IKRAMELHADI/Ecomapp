@@ -58,7 +58,7 @@ while read < todo:
         created.add(order_id)
     elif event["event_type"] == "order_failed":
         failed.add(order_id)
-    elif event["event_type"] == "order_confirmed":
+    elif event["event_type"] == "order_confirmed" and event["payload"].get("currency") == "EUR":
         orders[order_id] = event["payload"]["total_cents"]
 consumer.close()
 print(json.dumps({"messages_attendus": todo, "messages_lus": read, "invalides": invalid, "creees": len(created),

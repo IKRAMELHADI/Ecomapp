@@ -7,7 +7,7 @@ RECO_TABLE = os.environ.get("RECO_TABLE", "s3://consumption/reco/aquasave_recomm
 FEATURES_TABLE = os.environ.get("FEATURES_TABLE", "s3://consumption/features/aquasave_products")
 CATALOG_TABLE = os.environ.get("CATALOG_TABLE", "s3://consumption/reco/aquasave_catalog")
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
-# Les événements de commande n'ont pas de champ devise : hypothèse à confirmer en équipe.
+# Garanti par le job des KPI, qui ne compte que les événements en euros.
 CURRENCY = "EUR"
 
 

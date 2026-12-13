@@ -21,9 +21,12 @@ def spark():
     session.stop()
 
 
-def order(order_id, total_cents, hour, minute, second=0, event_type="order_confirmed"):
+def order(order_id, total_cents, hour, minute, second=0, event_type="order_confirmed", currency="EUR"):
     moment = datetime(2026, 11, 30, hour, minute, second, tzinfo=timezone.utc)
-    return make_event(event_type, order_id, {"order_id": order_id, "total_cents": total_cents}, event_time=moment)
+    payload = {"order_id": order_id, "total_cents": total_cents, "currency": currency}
+    if currency is None:
+        del payload["currency"]
+    return make_event(event_type, order_id, payload, event_time=moment)
 
 
 def raw(spark, events):
@@ -44,7 +47,7 @@ def test_progress_feeds_the_stream_metrics(capsys):
         durationMs={"triggerExecution": 1500, "addBatch": 1200},
         stateOperators=[SimpleNamespace(numRowsDroppedByWatermark=3, commitTimeMs=40)],
         sources=[SimpleNamespace(endOffset='{"orders.events":{"0":10}}', latestOffset='{"orders.events":{"0":10}}')],
-        observedMetrics={"qualite": Row(lus=10, rejetes=2)},
+        observedMetrics={"qualite": Row(lus=10, rejetes=2, autre_devise=1)},
     )
     listener = ProgressLog("test_metriques")
 
@@ -53,10 +56,11 @@ def test_progress_feeds_the_stream_metrics(capsys):
 
     value = lambda name: REGISTRY.get_sample_value(name, {"stream": "test_metriques"})
     assert (value("aquasave_stream_input_rows_total"), value("aquasave_stream_rejected_events_total"),
-            value("aquasave_stream_late_events_total")) == (20, 4, 6)
+            value("aquasave_stream_late_events_total"),
+            value("aquasave_stream_other_currency_events_total")) == (20, 4, 6, 2)
     assert (value("aquasave_stream_batch_duration_seconds_count"), value("aquasave_stream_batch_duration_seconds_sum")) == (2, 3.0)
     assert value("aquasave_stream_last_batch_timestamp_seconds") > 0
-    assert "lus=10 rejetes=2 detail=addBatch:1200,etat:40" in capsys.readouterr().out
+    assert "lus=10 rejetes=2 autre_devise=1 detail=addBatch:1200,etat:40" in capsys.readouterr().out
 
 
 def test_parse_keeps_valid_orders_only(spark):
@@ -94,7 +98,7 @@ def run_stream(spark, tmp_path, batches):
     rows = current_windows(spark.read.format("delta").load(table)).orderBy("window_start").collect()
     dropped = sum(s["numRowsDroppedByWatermark"] for p in query.recentProgress for s in p["stateOperators"])
     quality = [p.get("observedMetrics", {}).get("qualite", {}) for p in query.recentProgress]
-    counts = {key: sum(q.get(key, 0) for q in quality) for key in ("lus", "rejetes")}
+    counts = {key: sum(q.get(key, 0) for q in quality) for key in ("lus", "rejetes", "autre_devise")}
     return [(r.window_start.minute, r.orders, r.revenue_cents) for r in rows], dropped, counts
 
 
@@ -106,7 +110,7 @@ def test_orders_per_minute_dedups_and_windows(spark, tmp_path):
 
     assert rows == [(0, 2, 3500), (1, 1, 990)]
     assert dropped == 0
-    assert counts == {"lus": 4, "rejetes": 0}
+    assert counts == {"lus": 4, "rejetes": 0, "autre_devise": 0}
 
 
 def test_rejected_events_are_counted_not_aggregated(spark, tmp_path):
@@ -120,7 +124,7 @@ def test_rejected_events_are_counted_not_aggregated(spark, tmp_path):
 
     # Le paiement est valide mais n'est pas une commande : ni compté dans le KPI, ni rejeté.
     assert rows == [(0, 1, 1000)]
-    assert counts == {"lus": 5, "rejetes": 3}
+    assert counts == {"lus": 5, "rejetes": 3, "autre_devise": 0}
 
 
 def test_only_confirmed_orders_count_once_each(spark, tmp_path):
@@ -150,7 +154,22 @@ def test_order_without_id_is_not_counted(spark, tmp_path):
     rows, _, counts = run_stream(spark, tmp_path, [[order(1, 1000, 12, 0, 10), anonymous]])
 
     assert rows == [(0, 1, 1000)]
-    assert counts == {"lus": 2, "rejetes": 0}
+    assert counts == {"lus": 2, "rejetes": 0, "autre_devise": 0}
+
+
+def test_only_orders_in_euros_are_counted(spark, tmp_path):
+    batch = [
+        order(1, 1000, 12, 0, 10),
+        order(2, 5000, 12, 0, 20, currency="BRL"),
+        order(3, 700, 12, 0, 30, currency=None),
+        order(4, 900, 12, 0, 40, "order_created", currency="BRL"),
+    ]
+
+    rows, _, counts = run_stream(spark, tmp_path, [batch])
+
+    # Une création en BRL n'est pas une confirmation : ni comptée, ni dans autre_devise.
+    assert rows == [(0, 1, 1000)]
+    assert counts == {"lus": 4, "rejetes": 0, "autre_devise": 2}
 
 
 def window_row(spark, minute, orders, revenue):

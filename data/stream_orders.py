@@ -17,6 +17,8 @@ APP_ID = "orders_per_minute"
 # Un autre topic sert aux preuves qui comparent des nombres de partitions.
 TOPIC = os.environ.get("ORDERS_TOPIC", "orders.events")
 WATERMARK = "10 minutes"
+# Le KPI est en euros : une autre devise, ou une devise absente, est écartée et comptée (autre_devise).
+CURRENCY = "EUR"
 
 ORDER_SCHEMA = StructType(
     [
@@ -33,6 +35,7 @@ ORDER_SCHEMA = StructType(
                     StructField("order_id", LongType()),
                     StructField("customer_id", LongType()),
                     StructField("total_cents", LongType()),
+                    StructField("currency", StringType()),
                 ]
             ),
         ),
@@ -54,6 +57,8 @@ TABLE_SCHEMA = StructType(
 
 def parse_orders(raw_df, event_type="order_confirmed"):
     # KPI : seules les commandes payées et confirmées (décision d'équipe du 12/12). Alerte de pic : order_created.
+    counted = (F.size("errors") == 0) & (F.col("event_type") == event_type) & F.col("payload.order_id").isNotNull()
+    in_euros = F.coalesce(F.col("payload.currency") == CURRENCY, F.lit(False))
     events = (
         raw_df.withColumn("errors", errors_udf("value"))
         .select(F.from_json(F.col("value").cast("string"), ORDER_SCHEMA).alias("e"), "errors")
@@ -63,11 +68,10 @@ def parse_orders(raw_df, event_type="order_confirmed"):
             "qualite",
             F.count(F.lit(1)).alias("lus"),
             F.count(F.when(F.size("errors") > 0, True)).alias("rejetes"),
+            F.count(F.when(counted & ~in_euros, True)).alias("autre_devise"),
         )
     )
-    return events.where(
-        (F.size("errors") == 0) & (F.col("event_type") == event_type) & F.col("payload.order_id").isNotNull()
-    ).select(
+    return events.where(counted & in_euros).select(
         "event_id",
         F.col("payload.order_id").alias("order_id"),
         F.to_timestamp("event_time").alias("event_ts"),

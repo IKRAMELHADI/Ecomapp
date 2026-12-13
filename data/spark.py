@@ -18,6 +18,8 @@ PACKAGES = [
 # Label « stream » et non « job » : Prometheus ajoute déjà son propre label job à chaque cible.
 INPUT_ROWS = Counter("aquasave_stream_input_rows", "Lignes lues par le flux", ["stream"])
 REJECTED = Counter("aquasave_stream_rejected_events", "Événements rejetés par le contrôle", ["stream"])
+OTHER_CURRENCY = Counter("aquasave_stream_other_currency_events", "Événements écartés du KPI car pas en euros",
+                         ["stream"])
 LATE = Counter("aquasave_stream_late_events", "Événements écartés par le watermark", ["stream"])
 BATCH_SECONDS = Histogram("aquasave_stream_batch_duration_seconds", "Durée d'un lot", ["stream"],
                           buckets=(0.5, 1, 2, 3, 5, 10, 30, 60))
@@ -93,6 +95,7 @@ class ProgressLog(StreamingQueryListener):
         observed = {key: value for row in p.observedMetrics.values() for key, value in row.asDict().items()}
         INPUT_ROWS.labels(self.stream).inc(p.numInputRows)
         REJECTED.labels(self.stream).inc(observed.get("rejetes", 0))
+        OTHER_CURRENCY.labels(self.stream).inc(observed.get("autre_devise", 0))
         LATE.labels(self.stream).inc(dropped)
         BATCH_SECONDS.labels(self.stream).observe(p.durationMs.get("triggerExecution", 0) / 1000)
         LAST_BATCH.labels(self.stream).set_to_current_time()

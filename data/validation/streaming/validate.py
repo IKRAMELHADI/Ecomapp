@@ -72,7 +72,7 @@ while read < todo:
         continue
     read += 1
     event = from_bytes(msg.value())
-    if check_event(event) or event["event_type"] != "order_confirmed":
+    if check_event(event) or event["event_type"] != "order_confirmed" or event["payload"].get("currency") != "EUR":
         continue
     times.setdefault(event["payload"]["order_id"], datetime.fromisoformat(event["event_time"].replace("Z", "+00:00")).timestamp())
     sent.setdefault(event["payload"]["order_id"], msg.timestamp()[1] / 1000)

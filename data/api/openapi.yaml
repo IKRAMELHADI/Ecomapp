@@ -180,6 +180,7 @@ components:
           description: Chiffre d'affaires divisé par le nombre de commandes ; null sans commande.
         currency:
           type: string
+          description: Toujours EUR. Le job des KPI ne compte que les événements en euros ; les autres sont écartés et comptés à part.
           example: EUR
         orders_by_hour:
           type: array

@@ -20,7 +20,8 @@ def spark():
 
 def order(order_id, minute, second=0):
     moment = datetime(2026, 11, 30, 12, minute, second, tzinfo=timezone.utc)
-    return make_event("order_created", order_id, {"order_id": order_id, "total_cents": 1000}, event_time=moment)
+    return make_event("order_created", order_id, {"order_id": order_id, "total_cents": 1000, "currency": "EUR"},
+                      event_time=moment)
 
 
 def windows(spark, rows):
