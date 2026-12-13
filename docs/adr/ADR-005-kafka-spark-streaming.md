@@ -12,7 +12,7 @@ Le streaming coûte plus cher que le batch : il ne se justifie que là où l'att
 
 | Rôle | Besoin | Cible | Notre choix |
 |---|---|---|---|
-| logistics | rupture proche, entrepôt plein | événement → écran p95 < 5 s | streaming |
+| logistics | rupture proche, entrepôt plein | événement → écran p95 < 5 s | streaming : rupture proche faite (p95 3,6 s), entrepôt plein à venir |
 | admin | service ou Kafka dégradé | panne → alerte < 10 s, lag < 1 000 | streaming (métriques et alertes) |
 | service_account | échec de paiement, fraude | p99 < 2 s, reprise < 30 s | streaming (alertes de paiement à venir) |
 | analyst | ventes du jour, pics | fraîcheur < 60 s | micro-lots du flux pour le jour même, batch pour l'historique Olist |
@@ -55,7 +55,7 @@ Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la secon
 | `ingest-raw` | les six topics | `raw/kafka_events` | 30 s | copie brute, avec la position Kafka |
 | `stage-events` | `raw/kafka_events` | `staging/events`, `staging/quarantine_events` | 30 s | contrôle, déduplication par `event_id` sans limite de temps, quarantaine |
 | `spark-orders` | `orders.events` | `consumption/orders_per_minute` | 2 s | KPI des commandes payées et confirmées (`order_confirmed`), par fenêtre d'une minute |
-| `spark-alerts` | `orders.events` | `consumption/alerts` | 10 s | pic de commandes créées (`order_created`, seuil réglable) |
+| `spark-alerts` | `orders.events`, `inventory.events` | `consumption/alerts`, `consumption/alerts_stock` | 10 s et 2 s | deux requêtes : pic de commandes créées (`order_created`, seuil réglable, `MERGE`) ; rupture proche par ligne produit/entrepôt (disponible le plus bas de la minute, seuil réglable, ajout) |
 
 Le job des KPI lit Kafka directement, sans attendre le staging : passer par les deux étages ajouterait 30 à 60 s. Il applique la même règle de validité que le staging, donc ses rejets égalent la quarantaine de `orders.events` (vérifié par la preuve A1 à A3).
 
@@ -86,6 +86,9 @@ Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé
 | Débit soutenu | 50 événements/s | 50,1/s, lag revenu à 0 | `data/validation/metriques` |
 | Rattrapage d'un retard (raw, staging et KPI ensemble) | ≥ 500 messages/s | 1 057 à 1 516 messages/s selon les runs | `data/validation/raw-staging` |
 | Pertes et doublons en raw et staging | 0 | 0 sur 111 705 messages, malgré l'arrêt des trois jobs | `data/validation/raw-staging` |
+| Mouvement de stock → alerte de rupture proche dans l'API, p95 | < 5 s | 3,6 s (p50 2,7 s), 102 alertes exactes malgré doublons et arrêt brutal | `data/validation/stock-alerts` |
+| Ruptures annoncées avant d'arriver | mesure demandée, sans cible | 19 sur 20 (95 %) quand la rupture laisse au moins 5 s ; 20 sur 39 en tout, les 16 ruptures brutales ne pouvant pas l'être | `data/validation/stock-alerts` |
+| Rattrapage d'une rafale de stock | ≥ 500 messages/s | 2 863 messages/s (39 867 messages) | `data/validation/stock-alerts` |
 
 L'optimisation principale a été mesurée avant et après : le KPI écrit par ajout au lieu d'un `MERGE` fait passer un lot de 4 à 5 s à environ 1 s, et le p95 depuis l'envoi de 11,8 s (lot toutes les 10 s) à 6,4 s (lot toutes les 2 s). Les leviers restants pour passer sous 5 s : un lot par seconde, une écriture Delta moins coûteuse, et une machine moins chargée. Éviter le double calcul du test « lot vide » ne gagne presque rien : Spark réutilise l'étape la plus coûteuse.
 

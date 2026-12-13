@@ -4,6 +4,18 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Dimanche 13 décembre
 
+### L'alerte de rupture proche
+
+L'énoncé demande au moins un cas temps réel parmi la rupture de stock proche, le pic de fraude et le panier abandonné. Le pic de commandes n'en fait pas partie : j'ai fait la rupture proche, pour le rôle logistique, en plusieurs étapes, chacune présentée avant d'être codée.
+
+D'abord le format des événements de stock et un producteur de test (`2f847a1`). `stock_confirmed` et `stock_adjusted` rejoignent `inventory.events`, `available_quantity` est le disponible après l'opération, et une quantité négative ou décimale part en quarantaine. Le producteur `data/produce_stock.py` simule ventes, annulations, réapprovisionnements et ventes en gros sur 20 lignes produit/entrepôt.
+
+Ensuite la détection dans Spark (`595d383`) : une seconde requête de `spark-alerts`, le disponible le plus bas par minute et par ligne, et une table à part écrite par ajout. Deux surprises. Un événement en retard n'est écarté qu'au 3e lot : avec deux opérations à état, le watermark d'un lot ne s'applique qu'au suivant, comme pour le KPI. Et la preuve du pic lance `alerts.py` : avec la nouvelle requête, elle aurait écrit dans la vraie table de stock et passé à `inventory.events` des offsets de départ propres à `orders.events`, que Spark refuse. Elle a maintenant sa table, son checkpoint et ses offsets pour le stock, et ne lit plus que les logs du pic. Sur la pile, 200 mouvements donnent 15 alertes, les mêmes qu'un recalcul direct depuis Kafka.
+
+Puis l'API (`1ef067a`) : `/alerts` fusionne les deux tables, `/summary` donne `low_stock`. En l'écrivant, j'ai vu qu'une ligne vide dans un entrepôt n'apparaissait nulle part quand un autre entrepôt avait du stock : le taux de rupture ne la compte pas, et la liste prévue commençait à 1. La liste prend donc aussi les lignes à 0.
+
+Enfin les preuves (`576ee01`). Le premier run de `data/validation/stock-alerts` était OK, mais comptait 29 ruptures annoncées alors que seules 23 pouvaient l'être : une alerte restée affichée d'un épisode précédent, dans la même minute, suffisait à « annoncer » une rupture brutale. La règle demande maintenant une alerte nouvelle ou plus basse entre le passage sous le seuil et la rupture, et le run a été rejoué : 102 alertes exactes, délai p95 de 3,6 s, 19 ruptures annoncées sur 20 quand elles laissaient au moins 5 s, et 2 863 messages/s en rafale. La preuve du stock, rejouée sur le vrai Inventory d'Ameni, vérifie aussi `low_stock` : 7 contrôles sur 7.
+
 ### Le taux de rupture vérifié sur le vrai service Stock
 
 J'ai construit Inventory depuis la branche d'Ameni (`9fd61fd`) et je l'ai lancé avec son compose d'intégration, Postgres et Inventory seulement. Première surprise, sans lien avec mon code : la construction échoue sous Windows. Git extrait `mvnw` avec des fins de ligne CRLF, et le shell de l'image ne trouve plus `/bin/sh` (code 127). Sa branche n'a pas de `.gitattributes`. J'ai extrait ma copie en LF, sans rien changer à son code, et je le lui signale.

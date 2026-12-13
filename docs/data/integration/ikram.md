@@ -43,14 +43,44 @@
   "currency": "EUR",
   "orders_by_hour": [{"hour": "2026-12-12T09:00:00Z", "orders": 7, "revenue_cents": 30100}],
   "stockout_rate_pct": 12.5,
+  "low_stock": [{"product_id": 1004, "warehouse_id": 2, "available_quantity": 0},
+                {"product_id": 1001, "warehouse_id": 1, "available_quantity": 3}],
   "sources": {
     "orders": {"table": "s3://consumption/orders_per_minute", "version": 812, "last_update": "2026-12-12T09:41:02Z", "age_seconds": 3, "status": "ok"},
-    "stock": {"status": "ok", "read_at": "2026-12-12T09:41:05Z", "products": 24, "out_of_stock": 3}
+    "stock": {"status": "ok", "read_at": "2026-12-12T09:41:05Z", "products": 24, "out_of_stock": 3, "low_stock_lines": 2}
   }
 }
 ```
 
 Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, calculées par Spark à partir de Kafka.
+
+**Réponse de `/alerts`** (forme abrégée), des minutes les plus récentes aux plus anciennes :
+
+```json
+{
+  "since": "2026-12-12T09:41:05Z",
+  "alerts": [
+    {"alert_id": "rupture_proche:1004:2:2026-12-13T09:40Z", "type": "rupture_proche", "severity": "critique",
+     "product_id": 1004, "warehouse_id": 2, "window_start": "2026-12-13T09:40:00Z", "window_end": "2026-12-13T09:41:00Z",
+     "value": 0, "threshold": 5, "message": "Produit 1004, entrepôt 2 : 0 disponibles, seuil 5",
+     "detected_at": "2026-12-13T09:40:12Z", "updated_at": "2026-12-13T09:40:31Z"},
+    {"alert_id": "pic_commandes:2026-12-13T09:15Z", "type": "pic_commandes", "severity": "attention",
+     "product_id": null, "warehouse_id": null, "window_start": "2026-12-13T09:15:00Z", "window_end": "2026-12-13T09:16:00Z",
+     "value": 1469, "threshold": 900, "message": "1469 commandes en une minute, seuil 900",
+     "detected_at": "2026-12-13T09:15:44Z", "updated_at": "2026-12-13T09:16:05Z"}
+  ],
+  "sources": {
+    "pics": {"table": "s3://consumption/alerts", "version": 5, "last_update": "2026-12-13T09:16:05Z", "age_seconds": 1500, "status": "ok"},
+    "stock": {"table": "s3://consumption/alerts_stock", "version": 10, "last_update": "2026-12-13T09:40:31Z", "age_seconds": 34, "status": "ok"}
+  }
+}
+```
+
+**Changements du 13/12, à reprendre dans ton client :**
+- `source` est devenu `sources`, avec une source par table (`pics` et `stock`). Si la table de stock manque, les pics restent servis et `sources.stock.status` vaut `indisponible` (avec `version` à `null`) ;
+- `type` vaut `pic_commandes` ou `rupture_proche`, et `severity` vaut `attention` ou `critique` (disponible à 0) ;
+- pour une rupture proche, `value` est le disponible le plus bas de la minute, et `product_id` et `warehouse_id` désignent la ligne de stock. Ils valent `null` pour un pic ;
+- dans `/summary`, `low_stock` liste les lignes produit/entrepôt au seuil ou en dessous (5 par défaut), lignes à 0 comprises, des plus basses aux plus hautes, 20 au plus ; le total est dans `sources.stock.low_stock_lines`. Les deux valent `null` dans les mêmes cas que le taux de rupture.
 
 **Réponses aux questions de ton `integration-equipe.md` :**
 
@@ -70,7 +100,8 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 | Commandes, chiffre d'affaires, panier moyen, graphique par heure | Disponible, sur les seules commandes payées et confirmées (ta demande du 12/12). Calculé en streaming depuis les `order_confirmed` de `orders.events`, chaque commande comptée une fois, avec mon producteur de test tant qu'Orders ne publie pas. Vérifié sur la pile : 600 commandes envoyées, dont 285 confirmées, font monter le résumé de 285 commandes, sans compter les refus, les doublons ni les confirmations republiées. |
 | Alerte « pic de commandes » | Disponible, dans `/alerts` (`type: pic_commandes`) |
 | Taux de rupture | Prêt côté API (13/12) : lu dans `GET /v1/inventory` d'Ameni, part des produits sans stock disponible dans aucun entrepôt. Vérifié le 13/12 sur le vrai service d'Ameni (taux exact à chaque mouvement de stock, `null` en 2 s si Inventory est arrêté) ; s'affichera dès qu'Inventory tournera dans le même compose |
-| Produits bientôt en rupture, alerte de rupture proche | Attendent les événements de stock d'Ameni et un seuil de stock bas |
+| Produits bientôt en rupture | Disponible (13/12), dans `/summary` (`low_stock`) : lu dans Stock au même appel que le taux, seuil de 5 réglable par `LOW_STOCK_THRESHOLD`. Vérifié sur le vrai service d'Ameni |
+| Alerte « rupture proche » | Disponible (13/12), dans `/alerts` (`type: rupture_proche`), prouvée sur mon producteur de test : délai p95 de 3,6 s entre l'événement et l'API. Passera sur les événements d'Inventory quand ils suivront le format proposé à Ameni |
 | Alerte d'échec de paiement | Attend les événements de paiement d'Ameni |
 
 ### 1.2 Les recommandations
