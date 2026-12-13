@@ -14,7 +14,7 @@ Le streaming coûte plus cher que le batch : il ne se justifie que là où l'att
 |---|---|---|---|
 | logistics | rupture proche, entrepôt plein | événement → écran p95 < 5 s | streaming : rupture proche (p95 3,6 s) et entrepôt au-dessus de 90 % (p95 3,43 s) faits |
 | admin | service ou Kafka dégradé | panne → alerte < 10 s, lag < 1 000 | streaming (métriques et alertes) |
-| service_account | échec de paiement, fraude | p99 < 2 s, reprise < 30 s | streaming (alertes de paiement à venir) |
+| service_account | échec de paiement, fraude | p99 < 2 s, reprise < 30 s | streaming : une alerte par refus et un pic de refus par minute faits ; reprise 16,6 s, mais p99 4,0 s |
 | analyst | ventes du jour, pics | fraîcheur < 60 s | micro-lots du flux pour le jour même, batch pour l'historique Olist |
 | catalog_manager | prise en compte d'un prix | < 1 min | pas de streaming : l'API du catalogue suffit |
 
@@ -42,13 +42,13 @@ La relecture est décisive : la zone raw, la reprise après panne et nos preuves
 | Kafka Streams | léger, exactly-once natif dans Kafka | Java seulement ; n'écrit pas dans le lake |
 | Consommateur Python simple | aucune dépendance | état, fenêtres, retards et reprise à réécrire, sans garantie |
 
-Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la seconde (p99 < 2 s du paiement) demanderait Flink ou un traitement par événement : à revoir si ce cas est retenu pour la démo.
+Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la seconde (p99 < 2 s du paiement) demanderait Flink ou un traitement par événement. La mesure le confirme : avec des micro-lots, le p99 du paiement reste à 4,0 s.
 
 ## Décision
 
 **Kafka 3.9 en mode KRaft**, un broker, six topics de trois partitions (réglable), création automatique de topics désactivée. La clé d'un message est l'identifiant de l'agrégat, ce qui garde l'ordre par commande. Le producteur de test est idempotent (`enable.idempotence`, `acks=all`). Les messages sont gardés 7 jours (réglage par défaut de Kafka).
 
-**Quatre jobs Spark Structured Streaming**, chacun seul écrivain de ses tables :
+**Cinq jobs Spark Structured Streaming**, chacun seul écrivain de ses tables :
 
 | Job | Lit | Écrit | Lot | Rôle |
 |---|---|---|---|---|
@@ -56,6 +56,7 @@ Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la secon
 | `stage-events` | `raw/kafka_events` | `staging/events`, `staging/quarantine_events` | 30 s | contrôle, déduplication par `event_id` sans limite de temps, quarantaine |
 | `spark-orders` | `orders.events` | `consumption/orders_per_minute` | 2 s | KPI des commandes payées et confirmées (`order_confirmed`), par fenêtre d'une minute |
 | `spark-alerts` | `orders.events`, `inventory.events`, `logistics.events` | `consumption/alerts`, `consumption/alerts_stock`, `consumption/warehouse_fill` | 10 s, 2 s et 2 s | trois requêtes : pic de commandes créées (`order_created`, seuil réglable, `MERGE`) ; rupture proche par ligne produit/entrepôt (disponible le plus bas de la minute, seuil réglable, ajout) ; remplissage par entrepôt (pic du pourcent de la minute et dernier état, alerte au-dessus de 90 %, ajout) |
+| `spark-payments` | `payments.events` | `consumption/payment_failures`, `consumption/payment_peaks` | 2 s | deux requêtes, dédoublonnées par `payment_id` avec un watermark de 2 min : une alerte par paiement refusé (ajout) ; paiements et refus par minute, alerte critique au-dessus du seuil (ajout) |
 
 Le job des KPI lit Kafka directement, sans attendre le staging : passer par les deux étages ajouterait 30 à 60 s. Il applique la même règle de validité que le staging, donc ses rejets égalent la quarantaine de `orders.events` (vérifié par la preuve A1 à A3).
 
@@ -92,6 +93,10 @@ Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé
 | État d'un entrepôt → alerte de saturation proche dans l'API, p95 | < 5 s | 3,43 s (p50 2,76 s), 34 alertes exactes et 5 états exacts malgré doublons et arrêt brutal | `data/validation/warehouse-fill` |
 | Entrepôts vus au-dessus de 90 % avant d'être pleins | mesure demandée, sans cible | 14 sur 14 (100 %) pour les saturations progressives, avec 11,7 s d'avance médiane ; 14 sur 18 en tout, les 4 brutales ne pouvant pas l'être | `data/validation/warehouse-fill` |
 | Rattrapage d'une rafale d'entrepôts | ≥ 500 messages/s | 1 696 messages/s (20 968 messages) | `data/validation/warehouse-fill` |
+| Paiement refusé → alerte dans l'API, p99 | < 2 s | **4,04 s** avec des lots de 2 s (p50 2,63 s), **5,25 s** avec des lots de 0,5 s : non atteint | `data/validation/payment-alerts` |
+| Écart de comptage des refus | 0 | 0 : 359 et 5 739 alertes exactes, malgré doublons, paiements republiés et arrêt brutal ; 6 pics sur 6 | `data/validation/payment-alerts` |
+| Reprise du job de paiement après arrêt brutal | < 30 s | 16,6 s après la relance (26,9 s depuis l'arrêt), 0 perte, 0 doublon | `data/validation/payment-alerts` |
+| Rafale de paiements | ≥ 500 messages/s | 1 062 paiements/s de bout en bout (10 956 paiements) | `data/validation/payment-alerts` |
 
 L'optimisation principale a été mesurée avant et après : le KPI écrit par ajout au lieu d'un `MERGE` fait passer un lot de 4 à 5 s à environ 1 s, et le p95 depuis l'envoi de 11,8 s (lot toutes les 10 s) à 6,4 s (lot toutes les 2 s). Les leviers restants pour passer sous 5 s : un lot par seconde, une écriture Delta moins coûteuse, et une machine moins chargée. Éviter le double calcul du test « lot vide » ne gagne presque rien : Spark réutilise l'étape la plus coûteuse.
 
@@ -109,7 +114,7 @@ Ce que l'on accepte, à dire à l'oral :
 
 - un seul broker avec une réplication à 1 : si le broker tombe, le flux s'arrête. Les producteurs n'écrivent plus, mais rien de ce qui est déjà dans Kafka n'est perdu tant que le disque survit ;
 - Spark en mode local, un conteneur par job : pas de répartition de charge. À 50 événements/s, un lot du KPI prend 3 à 4 s, donc le job enchaîne ses lots sans pause ;
-- deux cibles manquées : 6,4 s de latence pour 5 s, et 40,7 s de reprise après une panne d'une minute à 50/s, pour 30 s. Le bilan des objectifs (`data/validation/objectifs`) les suit ;
+- trois cibles manquées : 6,4 s de latence pour 5 s, 40,7 s de reprise après une panne d'une minute à 50/s, pour 30 s, et un p99 de 4,0 s pour 2 s sur le paiement. Des lots de 0,5 s font pire (5,3 s), car un lot dure 1,4 à 1,6 s même presque vide. Le bilan des objectifs (`data/validation/objectifs`) les suit ;
 - le seuil du pic de commandes est fixe, et une alerte n'a pas de statut « résolue » ;
 - les alertes de stock et d'entrepôt sont prouvées sur des producteurs de test : Inventory ne publie pas encore les formats proposés ;
 - une JVM par job, gourmande en mémoire (2,5 Go mesurés pour le job de compaction), et une image de 2,5 Go.

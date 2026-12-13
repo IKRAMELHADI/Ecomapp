@@ -61,6 +61,14 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 {
   "since": "2026-12-12T09:41:05Z",
   "alerts": [
+    {"alert_id": "pic_echecs_paiement:2026-12-13T09:44Z", "type": "pic_echecs_paiement", "severity": "critique",
+     "product_id": null, "warehouse_id": null, "window_start": "2026-12-13T09:44:00Z", "window_end": "2026-12-13T09:45:00Z",
+     "value": 27, "threshold": 20, "message": "27 paiements refusés en une minute sur 61, seuil 20",
+     "detected_at": "2026-12-13T09:44:21Z", "updated_at": "2026-12-13T09:45:02Z"},
+    {"alert_id": "echec_paiement:1004211", "type": "echec_paiement", "severity": "attention",
+     "product_id": null, "warehouse_id": null, "window_start": "2026-12-13T09:44:00Z", "window_end": "2026-12-13T09:45:00Z",
+     "value": 31800, "threshold": null, "message": "Paiement 1004211 refusé pour la commande 100421 : 31800 centimes (amount_exceeds_limit)",
+     "detected_at": "2026-12-13T09:44:03Z", "updated_at": "2026-12-13T09:44:03Z"},
     {"alert_id": "saturation_proche:3:2026-12-13T09:42Z", "type": "saturation_proche", "severity": "attention",
      "product_id": null, "warehouse_id": 3, "window_start": "2026-12-13T09:42:00Z", "window_end": "2026-12-13T09:43:00Z",
      "value": 92, "threshold": 90, "message": "Entrepôt 3 : rempli à 92 %, seuil 90 %",
@@ -77,7 +85,9 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
   "sources": {
     "pics": {"table": "s3://consumption/alerts", "version": 5, "last_update": "2026-12-13T09:16:05Z", "age_seconds": 1500, "status": "ok"},
     "stock": {"table": "s3://consumption/alerts_stock", "version": 10, "last_update": "2026-12-13T09:40:31Z", "age_seconds": 34, "status": "ok"},
-    "entrepots": {"table": "s3://consumption/warehouse_fill", "version": 268, "last_update": "2026-12-13T09:42:47Z", "age_seconds": 2, "status": "ok"}
+    "entrepots": {"table": "s3://consumption/warehouse_fill", "version": 268, "last_update": "2026-12-13T09:42:47Z", "age_seconds": 2, "status": "ok"},
+    "paiements": {"table": "s3://consumption/payment_failures", "version": 41, "last_update": "2026-12-13T09:44:03Z", "age_seconds": 1, "status": "ok"},
+    "pics_paiement": {"table": "s3://consumption/payment_peaks", "version": 87, "last_update": "2026-12-13T09:45:02Z", "age_seconds": 1, "status": "ok"}
   }
 }
 ```
@@ -87,6 +97,8 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 - `type` vaut `pic_commandes`, `rupture_proche` ou `saturation_proche`, et `severity` vaut `attention` ou `critique` (disponible à 0, ou entrepôt plein à 100 %) ;
 - pour une rupture proche, `value` est le disponible le plus bas de la minute, et `product_id` et `warehouse_id` désignent la ligne de stock. Ils valent `null` pour un pic ;
 - pour une saturation proche, `value` est le remplissage le plus haut de la minute, en % entier arrondi au-dessus, `warehouse_id` désigne l'entrepôt et `product_id` vaut `null` ;
+- depuis le soir du 13/12, deux types de plus, avec les sources `paiements` et `pics_paiement` : `echec_paiement` (`attention`), une alerte par paiement refusé, avec le montant en centimes dans `value` ; `pic_echecs_paiement` (`critique`), quand les refus d'une minute dépassent le seuil (20 par défaut), avec le nombre de refus dans `value`. `product_id` et `warehouse_id` valent `null` pour les deux, et le numéro de commande est dans `message` ;
+- `threshold` peut valoir `null` : un refus de paiement n'a pas de seuil ;
 - dans `/summary`, `low_stock` liste les lignes produit/entrepôt au seuil ou en dessous (5 par défaut), lignes à 0 comprises, des plus basses aux plus hautes, 20 au plus ; le total est dans `sources.stock.low_stock_lines`. Les deux valent `null` dans les mêmes cas que le taux de rupture.
 
 **Réponse de `/warehouses`**, pour l'onglet Logistique (extrait de la réponse servie pendant la preuve du 13/12, entrepôts 3 et 5 sur 5) :
@@ -130,7 +142,7 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 | Taux de rupture | Prêt côté API (13/12) : lu dans `GET /v1/inventory` d'Ameni, part des produits sans stock disponible dans aucun entrepôt. Vérifié le 13/12 sur le vrai service d'Ameni (taux exact à chaque mouvement de stock, `null` en 2 s si Inventory est arrêté) ; s'affichera dès qu'Inventory tournera dans le même compose |
 | Produits bientôt en rupture | Disponible (13/12), dans `/summary` (`low_stock`) : lu dans Stock au même appel que le taux, seuil de 5 réglable par `LOW_STOCK_THRESHOLD`. Vérifié sur le vrai service d'Ameni |
 | Alerte « rupture proche » | Disponible (13/12), dans `/alerts` (`type: rupture_proche`), prouvée sur mon producteur de test : délai p95 de 3,6 s entre l'événement et l'API. Passera sur les événements d'Inventory quand ils suivront le format proposé à Ameni |
-| Alerte d'échec de paiement | Attend les événements de paiement d'Ameni |
+| Alerte d'échec de paiement | Disponible (13/12), dans `/alerts` (`type: echec_paiement`, et `pic_echecs_paiement` pour un pic de refus), au format de paiement du service d'Ameni, prouvée sur mon producteur de test : chaque refus compté une fois, servi 2,6 s après l'événement en médiane (p99 4,0 s) |
 | Logistique : entrepôts, taux de remplissage, statut normal ou saturation proche | Disponible (13/12), dans `/warehouses`, prouvé sur mon producteur de test : état identique à Kafka pour les 5 entrepôts. Passera sur les événements d'Inventory quand ils suivront le format proposé à Ameni |
 | Alerte « saturation proche » (entrepôt au-dessus de 90 %) | Disponible (13/12), dans `/alerts` (`type: saturation_proche`) : délai p95 de 3,43 s entre l'événement et l'API, et les 14 saturations progressives de la preuve annoncées avant le plein |
 
@@ -211,7 +223,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 | API et lecture métier | `lake-api`, `analyst` | consumption (plus curated pour `analyst`) | aucune |
 | (en plus) | `lake-exporter`, `lake-maintenance` | checkpoints ; tout | aucune ; tout (compaction, catalogue, purge) |
 
-**Preuve :** `python data/validation/lake-acces/validate.py` essaie 9 comptes sur 14 chemins, soit 423 tentatives, toutes conformes (rejouée le 13/12 avec la table des entrepôts) : lectures et écritures autorisées, refus de `raw` pour `lake-api`, refus d'écrire hors de son préfixe. La contre-épreuve, avec une politique volontairement élargie, trouve 5 écarts. Chaque jeu de données a son exposition et sa durée de conservation dans le catalogue de données.
+**Preuve :** `python data/validation/lake-acces/validate.py` essaie 9 comptes sur 18 chemins, soit 531 tentatives, toutes conformes (rejouée le 13/12 avec les tables des entrepôts, de la zone curated et des paiements) : lectures et écritures autorisées, refus de `raw` pour `lake-api`, refus d'écrire hors de son préfixe. La contre-épreuve, avec une politique volontairement élargie, trouve 5 écarts. Chaque jeu de données a son exposition et sa durée de conservation dans le catalogue de données.
 
 ---
 

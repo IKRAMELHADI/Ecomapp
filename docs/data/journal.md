@@ -4,6 +4,18 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Dimanche 13 décembre
 
+### Les alertes de paiement
+
+Overview doit afficher l'alerte « échec de paiement », et le rôle service_account demande de détecter un échec ou un pic avant la fin de la commande : p99 < 2 s, écart de comptage nul, reprise en moins de 30 s (décision 103).
+
+D'abord le producteur (`2fab22e`) : `--failure-burst` envoie une série de commandes au-dessus de 200 €, donc refusées par la règle d'Ameni, pour faire un pic. `--payment-replays` republie un paiement avec un nouvel `event_id`, comme le ferait un relais qui renvoie après une erreur.
+
+Puis un job à part, `spark-payments` (`370b355`), pour ne pas partager le driver de `spark-alerts`. Il a deux requêtes : une alerte par refus, et les paiements et refus par minute, avec une alerte critique au-dessus du seuil. Les deux dédoublonnent par `payment_id` et non par `event_id`, sinon un paiement republié serait compté deux fois. Un test a d'abord échoué : je croyais qu'un événement en retard était écarté au lot qui suit l'avancée du watermark. Spark ne l'écarte qu'au lot d'après. Sur la pile, 1 145 refus et 3 pics identiques à une relecture de Kafka, et une relance sans doublon. Ensuite le lag des deux requêtes dans l'exporteur (`dd43221`), et les deux types dans `/alerts` (`61dd475`), avec un `threshold` qui peut valoir `null`, car un refus n'a pas de seuil.
+
+La preuve (`a6ce834`) compare des lots de 2 s et de 0,5 s, et tue le job pendant la seconde phase. Tout est exact : 359 et 5 739 alertes de refus, 6 pics sur 6, la minute à 100 refus pile sans alerte, et une reprise en 16,6 s. Mais la cible de 2 s n'est pas atteinte : p99 de 4,04 s avec des lots de 2 s, et pire avec des lots de 0,5 s (5,25 s). Un lot dure 1,4 à 1,6 s même presque vide : avec des lots de 0,5 s, ils s'enchaînent sans pause, et un événement qui arrive juste après le début d'un lot attend sa fin. J'ai donc mis 2 s par défaut (`d7caa55`), et je note l'écart tel quel. Pour passer sous 2 s, il faudrait sortir des micro-lots.
+
+J'ai aussi rejoué la preuve des droits du lake, avec les nouvelles tables : 531 tentatives conformes.
+
 ### La zone curated des événements Kafka
 
 Les événements Kafka s'arrêtaient en staging, alors que l'énoncé demande quatre zones et, pour la logistique, « raw puis curated ». L'architecture dit de curated : règles métier validées, erreurs en quarantaine (décision 102).
