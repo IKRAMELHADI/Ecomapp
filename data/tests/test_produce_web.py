@@ -1,7 +1,10 @@
+import json
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 
 import produce_orders
+import produce_web
 from events import TOPICS, check_event, make_event
 from produce_web import WATERMARK_MINUTES, rate_pct, web_events
 
@@ -109,6 +112,13 @@ def test_accelerated_time_paces_the_sends():
     assert web_events(40, rate=0, seed=6, now=NOW)[1] is None
 
 
+def test_real_time_by_default():
+    # Le job réel garde un seul watermark : un temps accéléré le pousserait dans le futur.
+    events, at, _, _ = web_events(20, rate=2, seed=6, now=NOW)
+
+    assert all(abs(a - (ts(e) - NOW).total_seconds()) < 1e-6 for e, a in zip(events, at))
+
+
 def test_duplicates_follow_their_original():
     events, _, _, stats = web_events(60, rate=2, seed=7, duplicates=0.3, now=NOW)
 
@@ -176,3 +186,15 @@ def test_same_seed_gives_same_sessions():
     assert strip(first[0]) == strip(second[0])
     assert [{k: v for k, v in s.items() if k != "closed_by"} for s in first[2]] == \
            [{k: v for k, v in s.items() if k != "closed_by"} for s in second[2]]
+
+
+def test_oracle_file_keeps_the_closed_sessions(monkeypatch, tmp_path):
+    oracle = tmp_path / "oracle.json"
+    monkeypatch.setattr(produce_web, "send", lambda events, bootstrap, rate, topic, paced, at: (0, 1.0))
+    monkeypatch.setattr(sys, "argv", ["produce_web.py", "--count", "20", "--seed", "3", "--oracle", str(oracle)])
+
+    assert produce_web.main() == 0
+
+    written = json.loads(oracle.read_text(encoding="utf-8"))
+    assert len(written["closed"]) == written["sessions"] > 0
+    assert len(written["alerts"]) == written["abandoned"]

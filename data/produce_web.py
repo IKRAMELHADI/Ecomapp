@@ -34,7 +34,7 @@ def rate_pct(part, whole):
     return (2 * part * 1000 + whole) // (2 * whole) / 10 if whole else None
 
 
-def web_events(count, rate=0, seed=0, abandon=0.3, duplicates=0.0, late=0, speed=60.0, now=None):
+def web_events(count, rate=0, seed=0, abandon=0.3, duplicates=0.0, late=0, speed=1.0, now=None):
     rng = random.Random(seed)
     now = now or datetime.now(timezone.utc)
     gap = timedelta(minutes=GAP_MINUTES)
@@ -44,7 +44,9 @@ def web_events(count, rate=0, seed=0, abandon=0.3, duplicates=0.0, late=0, speed
 
     for n in range(count):
         # Temps accéléré : la session n démarre n / rate secondes réelles après le début, soit speed fois plus en
-        # temps simulé. L'écart de 30 min reste celui de l'énoncé, en temps simulé.
+        # temps simulé. L'écart de 30 min reste celui de l'énoncé, en temps simulé. Au-delà de 1, seulement vers des
+        # checkpoints isolés (preuves) : le temps simulé part dans le futur, le watermark du job réel avec lui, et les
+        # vrais événements seraient ensuite écartés comme retards.
         t = now + timedelta(seconds=(n + rng.random()) / rate * speed if rate else n * 60)
         sid = session_uuid(rng)
         customer = rng.randint(1, 500) if rng.random() < 0.5 else None
@@ -146,7 +148,8 @@ def main():
     parser.add_argument("--rate", type=float, default=1, help="sessions par seconde réelle, 0 = sans limite")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--abandon", type=float, default=0.3, help="part des paniers abandonnés")
-    parser.add_argument("--speed", type=float, default=60, help="secondes simulées par seconde réelle")
+    parser.add_argument("--speed", type=float, default=1,
+                        help="secondes simulées par seconde réelle ; plus de 1 seulement vers un checkpoint isolé")
     parser.add_argument("--duplicates", type=float, default=0.0, help="part des événements renvoyés")
     parser.add_argument("--late", type=int, default=0, help="mises à jour de sessions closes, envoyées après coup")
     parser.add_argument("--topic", help="topic imposé à tous les messages, pour les preuves")
@@ -165,7 +168,7 @@ def main():
     print(f"Durée : {elapsed:.2f} s, débit : {len(events) / elapsed:.0f} msg/s")
     if args.oracle:
         with open(args.oracle, "w", encoding="utf-8") as f:
-            json.dump({"sessions": closed, **stats}, f, ensure_ascii=False)
+            json.dump({**stats, "closed": closed}, f, ensure_ascii=False)
     return 1 if errors else 0
 
 
