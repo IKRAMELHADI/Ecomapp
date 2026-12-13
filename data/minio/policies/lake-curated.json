@@ -34,7 +34,9 @@
       ],
       "Resource": [
         "arn:aws:s3:::curated/*",
-        "arn:aws:s3:::consumption/olist_sales_daily*"
+        "arn:aws:s3:::consumption/olist_sales_daily*",
+        "arn:aws:s3:::consumption/sales_daily*",
+        "arn:aws:s3:::consumption/preuve-curated-events*"
       ]
     }
   ]

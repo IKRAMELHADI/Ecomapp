@@ -17,15 +17,17 @@ STAMP = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 RUN = OUT / f"run-{STAMP}"
 
 ZONES = ["raw", "staging", "curated", "consumption", "checkpoints"]
-PATHS = ["raw/kafka_events", "raw/olist", "staging/events", "staging/olist", "curated/olist",
+PATHS = ["raw/kafka_events", "raw/olist", "staging/events", "staging/olist", "curated/olist", "curated/events",
          "consumption/orders_per_minute", "consumption/alerts", "consumption/warehouse_fill",
-         "consumption/olist_quality", "consumption/olist_sales_daily", "consumption/data_catalog",
-         "consumption/features/olist_products", "consumption/reco/olist_evaluation", "checkpoints/orders_per_minute"]
+         "consumption/olist_quality", "consumption/olist_sales_daily", "consumption/sales_daily",
+         "consumption/data_catalog", "consumption/features/olist_products", "consumption/reco/olist_evaluation",
+         "checkpoints/orders_per_minute"]
 # L = lire, E = écrire, S = supprimer. Le préfixe le plus long l'emporte ; rien = aucun accès.
 RIGHTS = {
     "lake-ingest": {"raw": "LES", "checkpoints": "LES"},
     "lake-staging": {"raw": "L", "staging": "LES", "consumption/olist_quality": "LES", "checkpoints": "LES"},
-    "lake-curated": {"staging": "L", "curated": "LES", "consumption/olist_sales_daily": "LES"},
+    "lake-curated": {"staging": "L", "curated": "LES", "consumption/olist_sales_daily": "LES",
+                     "consumption/sales_daily": "LES"},
     "lake-streaming": {"consumption/orders_per_minute": "LES", "consumption/alerts": "LES",
                        "consumption/warehouse_fill": "LES", "checkpoints": "LES"},
     "lake-api": {"consumption": "L"},
@@ -38,6 +40,7 @@ SECRETS = {name: f"LAKE_{name.removeprefix('lake-').upper()}_SECRET" for name in
 SERVICES = {
     "ingest-raw": "lake-ingest", "load-olist": "lake-ingest", "stage-events": "lake-staging",
     "stage-olist": "lake-staging", "quality-olist": "lake-staging", "curate-olist": "lake-curated",
+    "curate-events": "lake-curated",
     "spark-orders": "lake-streaming", "spark-alerts": "lake-streaming", "dashboard-api": "lake-api",
     "data-exporter": "lake-exporter", "compact-lake": "lake-maintenance", "build-catalog": "lake-maintenance",
     "purge-lake": "lake-maintenance", "features-olist": "lake-features", "reco-olist": "lake-features",

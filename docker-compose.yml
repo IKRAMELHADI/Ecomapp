@@ -312,6 +312,20 @@ services:
       MINIO_ACCESS_KEY: lake-curated
       MINIO_SECRET_KEY: ${LAKE_CURATED_SECRET}
 
+  # Zone curated des événements Kafka et ventes par jour, après stage-events : docker compose run --rm curate-events
+  curate-events:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "curate_events.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-curated
+      MINIO_SECRET_KEY: ${LAKE_CURATED_SECRET}
+
   # Feature store Olist, un instantané par mois, après curate-olist : docker compose run --rm features-olist
   features-olist:
     build: ./data
