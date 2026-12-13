@@ -7,6 +7,8 @@ from spark import ProgressLog, auto_compact, serve_metrics, spark_session
 
 TABLE = os.environ.get("RAW_EVENTS_TABLE", "s3a://raw/kafka_events")
 CHECKPOINT = os.environ.get("RAW_EVENTS_CHECKPOINT", "s3a://checkpoints/raw_kafka_events")
+# earliest par défaut : la zone raw garde tout l'historique ; une preuve isolée part de latest.
+STARTING_OFFSETS = os.environ.get("RAW_EVENTS_STARTING_OFFSETS", "earliest")
 
 
 def to_raw(kafka_df):
@@ -35,7 +37,7 @@ def main():
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092"))
         .option("subscribe", ",".join(sorted(set(TOPICS.values()))))
-        .option("startingOffsets", "earliest")
+        .option("startingOffsets", STARTING_OFFSETS)
         .load()
     )
     query = (

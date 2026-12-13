@@ -6,7 +6,7 @@ from confluent_kafka import Consumer, KafkaException, TopicPartition
 from confluent_kafka.admin import AdminClient
 
 from events import check_event, iso_utc
-from produce_orders import PAYMENT_LIMIT_CENTS, broken_event, order_events, send
+from produce_orders import PAYMENT_LIMIT_CENTS, broken_event, order_events, payment_id, send
 
 NOW = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
 
@@ -136,6 +136,105 @@ def test_replays_resend_a_confirmation_with_a_new_event_id():
     assert len(confirmations) == 2 * stats["confirmed"]
     assert len({e["event_id"] for e in confirmations}) == len(confirmations)
     assert len({e["payload"]["order_id"] for e in confirmations}) == stats["confirmed"]
+
+
+
+def of_type(events, *types):
+    return [e for e in events if e["event_type"] in types]
+
+
+def test_no_payment_by_default():
+    events, stats = order_events(50, seed=9, now=NOW)
+
+    assert not of_type(events, "payment_succeeded", "payment_failed")
+    assert stats["payments_failed"] == 0
+
+
+def test_each_order_has_one_payment_matching_its_outcome():
+    events, stats = order_events(300, seed=10, payments=True, now=NOW)
+
+    orders = {e["payload"]["order_id"]: e for e in created(events)}
+    outcomes = {e["payload"]["order_id"]: e for e in of_type(events, "order_confirmed", "order_failed")}
+    payments = of_type(events, "payment_succeeded", "payment_failed")
+    assert sorted(p["payload"]["order_id"] for p in payments) == sorted(orders)
+    for p in payments:
+        order_id = p["payload"]["order_id"]
+        assert p["payload"]["amount_cents"] == orders[order_id]["payload"]["total_cents"]
+        assert (p["event_type"] == "payment_succeeded") == (outcomes[order_id]["event_type"] == "order_confirmed")
+        assert p["correlation_id"] == orders[order_id]["correlation_id"]
+        assert p["event_time"] == orders[order_id]["event_time"]
+        assert p["aggregate_id"] == str(p["payload"]["payment_id"]) == str(payment_id(order_id))
+    assert stats["payments_failed"] == len(of_type(events, "payment_failed")) == stats["failed"] > 0
+    assert all(check_event(e) == [] for e in events)
+
+
+def test_payment_follows_the_creation_and_precedes_the_outcome():
+    events, _ = order_events(20, seed=11, payments=True, now=NOW)
+
+    assert [e["event_type"].split("_")[0] for e in events] == ["order", "payment", "order"] * 20
+
+
+def test_failed_payment_carries_the_payments_service_reason():
+    events, _ = order_events(300, seed=12, payments=True, now=NOW)
+
+    failed = of_type(events, "payment_failed")
+    assert failed and all(p["payload"]["status"] == "failed" for p in failed)
+    assert {p["payload"]["reason"] for p in failed} == {"amount_exceeds_limit"}
+    assert all(p["payload"]["reason"] is None for p in of_type(events, "payment_succeeded"))
+
+
+def test_incoherent_events_stay_valid_and_are_listed_by_kind():
+    events, stats = order_events(400, seed=14, payments=True, incoherent=0.2, now=NOW)
+
+    assert all(check_event(e) == [] for e in events)
+    assert set(stats["incoherent"]) == {"issue_sans_creation", "issues_contradictoires", "montant_issue",
+                                        "lignes_total", "montant_paiement", "paiement_sans_commande"}
+    assert all(ids for ids in stats["incoherent"].values())
+    flagged = [i for ids in stats["incoherent"].values() for i in ids]
+    assert len(flagged) == len(set(flagged)) < 400
+
+
+def test_each_incoherence_breaks_its_rule():
+    events, stats = order_events(400, seed=15, payments=True, incoherent=0.3, now=NOW)
+    bad = stats["incoherent"]
+    orders = {e["payload"]["order_id"]: e["payload"] for e in created(events)}
+    outcomes = {}
+    for e in of_type(events, "order_confirmed", "order_failed"):
+        outcomes.setdefault(e["payload"]["order_id"], []).append(e)
+    payments = {e["payload"]["order_id"]: e["payload"] for e in of_type(events, "payment_succeeded", "payment_failed")}
+    lines = lambda order: sum(i["quantity"] * i["unit_price_cents"] for i in order["items"])
+
+    broken = {order_id for order_id, order in orders.items() if lines(order) != order["total_cents"]}
+    assert broken == set(bad["lignes_total"])
+    contradictory = {order_id for order_id, found in outcomes.items()
+                     if len({e["event_type"] for e in found}) == 2}
+    assert contradictory == set(bad["issues_contradictoires"])
+    mismatched = {order_id for order_id, found in outcomes.items() if order_id in orders
+                  and found[0]["payload"]["total_cents"] != orders[order_id]["total_cents"]}
+    assert mismatched == set(bad["montant_issue"])
+    wrong_amount = {order_id for order_id, p in payments.items() if order_id in orders
+                    and p["amount_cents"] != orders[order_id]["total_cents"]}
+    assert wrong_amount == set(bad["montant_paiement"])
+    # Les orphelins portent un autre identifiant que la commande tirée : on en compte autant.
+    assert len(set(outcomes) - set(orders)) == len(bad["issue_sans_creation"])
+    assert len(set(payments) - set(orders)) == len(bad["paiement_sans_commande"])
+
+
+def test_kpi_counts_first_confirmation_of_each_order_even_incoherent():
+    events, stats = order_events(400, seed=16, payments=True, incoherent=0.3, replays=0.2, duplicates=0.1, now=NOW)
+
+    first = {}
+    for e in of_type(events, "order_confirmed"):
+        first.setdefault(e["payload"]["order_id"], e["payload"]["total_cents"])
+    assert (stats["confirmed"], stats["revenue_cents"]) == (len(first), sum(first.values()))
+
+
+def test_same_seed_gives_same_incoherences():
+    first, first_stats = order_events(100, seed=17, payments=True, incoherent=0.3, now=NOW)
+    second, second_stats = order_events(100, seed=17, payments=True, incoherent=0.3, now=NOW)
+
+    assert first_stats == second_stats
+    assert [(e["event_type"], e["payload"]) for e in first] == [(e["event_type"], e["payload"]) for e in second]
 
 
 def kafka_or_skip(bootstrap):

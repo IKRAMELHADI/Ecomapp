@@ -3,6 +3,7 @@ from datetime import date, datetime
 import pytest
 
 from events import make_event, to_bytes
+import ingest_raw
 from ingest_raw import to_raw
 from spark import spark_session
 
@@ -63,3 +64,7 @@ def test_raw_columns(spark):
         "ingested_at",
         "kafka_date",
     ]
+
+
+def test_raw_starts_from_the_oldest_kept_message_by_default():
+    assert ingest_raw.STARTING_OFFSETS == "earliest"
