@@ -26,6 +26,8 @@ TOPICS = {
     "delivery_updated": "logistics.events",
     "product_created": "catalog.events",
     "product_updated": "catalog.events",
+    # session_id partout, clé session_id ; customer_id (null pour un visiteur), items_count et cart_total_cents du
+    # panier après l'opération pour cart_updated et checkout_started.
     "product_clicked": "web.events",
     "cart_updated": "web.events",
     "checkout_started": "web.events",
@@ -94,7 +96,7 @@ def check_event(event):
         # type() plutôt qu'isinstance : True passerait pour un entier.
         if key.endswith("_cents") and (type(value) is not int or value < 0):
             errors.append(f"{key} doit être un entier positif en centimes")
-        if (key == "quantity" or key.endswith("_quantity")) and (type(value) is not int or value < 0):
+        if (key in ("quantity", "items_count") or key.endswith("_quantity")) and (type(value) is not int or value < 0):
             errors.append(f"{key} doit être un entier positif ou nul")
         # Diviseur du taux de remplissage.
         if key == "capacity_units" and (type(value) is not int or value <= 0):

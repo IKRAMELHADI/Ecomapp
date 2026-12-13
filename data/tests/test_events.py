@@ -87,6 +87,20 @@ def test_warehouse_event_has_its_topic():
     assert (TOPICS["warehouse_stock_updated"], check_event(event)) == ("logistics.events", [])
 
 
+@pytest.mark.parametrize("items", [-1, 2.5, True, "3", None])
+def test_cart_items_count_must_be_positive_int(items):
+    event = make_event("cart_updated", "s-1", {"session_id": "s-1", "customer_id": None, "items_count": items,
+                                               "cart_total_cents": 0})
+
+    assert check_event(event) == ["items_count doit être un entier positif ou nul"]
+
+
+def test_web_events_have_their_topic():
+    for kind in ("cart_updated", "checkout_started"):
+        event = make_event(kind, "s-1", {"session_id": "s-1", "customer_id": 7, "items_count": 0, "cart_total_cents": 0})
+        assert (TOPICS[kind], check_event(event)) == ("web.events", [])
+
+
 @pytest.mark.parametrize("capacity", [0, -1, 2.5, True, "100", None])
 def test_capacity_must_be_strictly_positive_int(capacity):
     event = make_event("warehouse_stock_updated", "1", {"warehouse_id": 1, "stock_quantity": 10,

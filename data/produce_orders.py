@@ -173,7 +173,7 @@ def operation_id(event, paced):
     return None
 
 
-def send(events, bootstrap, rate=0, topic=None, paced=("order_created",)):
+def send(events, bootstrap, rate=0, topic=None, paced=("order_created",), at=None):
     producer = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": True, "acks": "all"})
     failed = []
 
@@ -183,9 +183,14 @@ def send(events, bootstrap, rate=0, topic=None, paced=("order_created",)):
 
     start = time.monotonic()
     seen, slot = set(), -1
-    for event in events:
+    for n, event in enumerate(events):
         operation = operation_id(event, paced)
-        if operation and operation not in seen:
+        if at:
+            # Heure d'envoi imposée, en secondes depuis le début : le temps accéléré du producteur web.
+            delay = start + at[n] - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+        elif operation and operation not in seen:
             seen.add(operation)
             slot += 1
             delay = start + slot / rate - time.monotonic() if rate else 0
