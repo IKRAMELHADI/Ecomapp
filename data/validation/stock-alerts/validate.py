@@ -275,7 +275,8 @@ def main():
         time.sleep(2)
     run("api", ["docker", "run", "-d", "--name", API, *NETWORK, "-e", "MINIO_ENDPOINT=http://minio:9000", *API_ACCOUNT,
                 "-e", "JWT_SECRET", "-e", f"ALERTS_TABLE=s3://{PREFIX}/alerts", "-e", f"ALERTS_STOCK_TABLE=s3://{TABLE}",
-                "market-dashboard-api"])
+                "-e", f"PAYMENT_FAILURES_TABLE=s3://{PREFIX}/payment_failures",
+                "-e", f"PAYMENT_PEAKS_TABLE=s3://{PREFIX}/payment_peaks", "market-dashboard-api"])
     polls = RUN / "sondes.jsonl"
     polls.touch()
     since = (started - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:00Z")

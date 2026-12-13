@@ -26,6 +26,8 @@ API_URL = "http://127.0.0.1:8011/v1/dashboard/alerts"
 TABLE = f"consumption/preuve-alertes/{STAMP}/alerts"
 STOCK_TABLE = f"consumption/preuve-alertes/{STAMP}/alerts_stock"
 WAREHOUSE_TABLE = f"consumption/preuve-alertes/{STAMP}/warehouse_fill"
+# Jamais créées : l'API sert les alertes de paiement de ce run seulement, c'est-à-dire aucune.
+PAYMENTS = f"consumption/preuve-alertes/{STAMP}"
 THRESHOLD = 900
 NORMAL = {"count": 900, "rate": 5, "seed": 41}
 PEAK = {"count": 2250, "rate": 25, "seed": 42}
@@ -192,7 +194,8 @@ def main():
         time.sleep(2)
     run("api", ["docker", "run", "-d", "--name", API, "--network", "ecomapp_default", "-p", "127.0.0.1:8011:8000",
                 "-e", "MINIO_ENDPOINT=http://minio:9000", *API_ACCOUNT, "-e", "JWT_SECRET",
-                "-e", f"ALERTS_TABLE=s3://{TABLE}", "market-dashboard-api"])
+                "-e", f"ALERTS_TABLE=s3://{TABLE}", "-e", f"PAYMENT_FAILURES_TABLE=s3://{PAYMENTS}/payment_failures",
+                "-e", f"PAYMENT_PEAKS_TABLE=s3://{PAYMENTS}/payment_peaks", "market-dashboard-api"])
 
     produce("normal", NORMAL)
     after_normal = api_alerts(started) or []

@@ -18,6 +18,13 @@ STOCK_SCHEMA = pa.schema([("alert_id", pa.string()), ("type", pa.string()), ("se
                           ("product_id", pa.int64()), ("warehouse_id", pa.int64()), ("window_start", TS),
                           ("window_end", TS), ("value", pa.int64()), ("threshold", pa.int64()), ("message", pa.string()),
                           ("updated_at", TS)])
+FAILURES_SCHEMA = pa.schema([("alert_id", pa.string()), ("type", pa.string()), ("severity", pa.string()),
+                             ("payment_id", pa.string()), ("order_id", pa.string()), ("window_start", TS),
+                             ("window_end", TS), ("value", pa.int64()), ("threshold", pa.int64()),
+                             ("reason", pa.string()), ("message", pa.string()), ("event_at", TS), ("updated_at", TS)])
+PEAKS_SCHEMA = pa.schema([("window_start", TS), ("window_end", TS), ("payments", pa.int64()), ("failures", pa.int64()),
+                          ("threshold", pa.int64()), ("alert_id", pa.string()), ("severity", pa.string()),
+                          ("message", pa.string()), ("updated_at", TS)])
 NOW = datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc)
 URL = "/v1/dashboard/alerts"
 
@@ -50,6 +57,46 @@ def fill_table(tmp_path, monkeypatch):
     path = str(tmp_path / "warehouse_fill")
     monkeypatch.setattr(config, "WAREHOUSE_TABLE", path)
     return path
+
+
+@pytest.fixture(autouse=True)
+def failures_table(tmp_path, monkeypatch):
+    path = str(tmp_path / "payment_failures")
+    monkeypatch.setattr(config, "PAYMENT_FAILURES_TABLE", path)
+    return path
+
+
+@pytest.fixture(autouse=True)
+def peaks_table(tmp_path, monkeypatch):
+    path = str(tmp_path / "payment_peaks")
+    monkeypatch.setattr(config, "PAYMENT_PEAKS_TABLE", path)
+    return path
+
+
+def refusal(minutes_ago, payment_id, amount, written=2):
+    start = NOW - timedelta(minutes=minutes_ago)
+    return {"alert_id": f"echec_paiement:{payment_id}", "type": "echec_paiement", "severity": "attention",
+            "payment_id": str(payment_id), "order_id": str(payment_id // 10), "window_start": start,
+            "window_end": start + timedelta(minutes=1), "value": amount, "threshold": None,
+            "reason": "amount_exceeds_limit",
+            "message": f"Paiement {payment_id} refusé pour la commande {payment_id // 10} : {amount} centimes "
+                       "(amount_exceeds_limit)",
+            "event_at": start + timedelta(seconds=1), "updated_at": start + timedelta(seconds=written)}
+
+
+def minute(minutes_ago, failures, written, payments=30, threshold=20):
+    start = NOW - timedelta(minutes=minutes_ago)
+    above = failures > threshold
+    return {"window_start": start, "window_end": start + timedelta(minutes=1), "payments": payments,
+            "failures": failures, "threshold": threshold,
+            "alert_id": f"pic_echecs_paiement:{start:%Y-%m-%dT%H:%MZ}" if above else None,
+            "severity": "critique" if above else None,
+            "message": f"{failures} paiements refusés en une minute sur {payments}, seuil {threshold}" if above else None,
+            "updated_at": start + timedelta(seconds=written)}
+
+
+def write_rows(path, rows, schema):
+    write_deltalake(path, pa.Table.from_pylist(rows, schema=schema), mode="append")
 
 
 def write_stock(path, rows):
@@ -159,6 +206,8 @@ def test_route_without_the_stock_table_still_answers(table):
     assert response.json()["sources"]["stock"] == {"table": config.ALERTS_STOCK_TABLE, "version": None,
                                                    "last_update": None, "age_seconds": None, "status": "indisponible"}
     assert response.json()["sources"]["entrepots"]["status"] == "indisponible"
+    assert response.json()["sources"]["paiements"]["status"] == "indisponible"
+    assert response.json()["sources"]["pics_paiement"]["status"] == "indisponible"
 
 
 def test_warehouse_alerts_are_merged_with_the_others(table, fill_table):
@@ -201,3 +250,64 @@ def test_route_returns_the_warehouse_alerts(table, fill_table):
     assert (first["alert_id"], first["type"], first["product_id"], first["warehouse_id"], first["value"]) == (
         "saturation_proche:2:2026-12-03T09:55Z", "saturation_proche", None, 2, 95)
     assert response.json()["sources"]["entrepots"]["status"] == "ok"
+
+
+def test_payment_alerts_are_merged_with_the_others(table, failures_table, peaks_table):
+    write_rows(failures_table, [refusal(20, 51, 31800), refusal(90, 41, 25000), refusal(60 * 30, 31, 22000)],
+               FAILURES_SCHEMA)
+    write_rows(peaks_table, [minute(40, 24, 30), minute(50, 12, 30)], PEAKS_SCHEMA)
+
+    result = alerts.build(limit=4, now=NOW)
+
+    assert [(a["type"], a["value"], a["threshold"], a["severity"]) for a in result["alerts"]] == [
+        ("echec_paiement", 31800, None, "attention"), ("pic_echecs_paiement", 24, 20, "critique"),
+        ("pic_commandes", 901, 900, "attention"), ("echec_paiement", 25000, None, "attention")]
+    first, peak = result["alerts"][:2]
+    assert (first["alert_id"], first["product_id"], first["warehouse_id"], first["message"]) == (
+        "echec_paiement:51", None, None, "Paiement 51 refusé pour la commande 5 : 31800 centimes (amount_exceeds_limit)")
+    assert (peak["alert_id"], peak["message"]) == (
+        "pic_echecs_paiement:2026-12-03T09:20Z", "24 paiements refusés en une minute sur 30, seuil 20")
+    for name, path in (("paiements", failures_table), ("pics_paiement", peaks_table)):
+        source = result["sources"][name]
+        assert (source["table"], source["version"], source["status"]) == (path, 0, "ok")
+
+
+def test_a_payment_peak_shows_its_highest_count(table, peaks_table):
+    # La minute passe le seuil à la deuxième écriture ; lignes volontairement mélangées.
+    write_rows(peaks_table, [minute(10, 26, 30), minute(10, 15, 5)], PEAKS_SCHEMA)
+    write_rows(peaks_table, [minute(10, 22, 20)], PEAKS_SCHEMA)
+
+    [alert] = [a for a in alerts.build(now=NOW)["alerts"] if a["type"] == "pic_echecs_paiement"]
+
+    start = NOW - timedelta(minutes=10)
+    assert (alert["value"], alert["message"]) == (26, "26 paiements refusés en une minute sur 30, seuil 20")
+    assert (alert["detected_at"], alert["updated_at"]) == (start + timedelta(seconds=20), start + timedelta(seconds=30))
+
+
+def test_a_minute_at_the_threshold_is_not_an_alert(table, peaks_table):
+    write_rows(peaks_table, [minute(10, 20, 30)], PEAKS_SCHEMA)
+
+    assert [a["type"] for a in alerts.build(now=NOW)["alerts"]] == ["pic_commandes", "pic_commandes"]
+
+
+def test_a_refusal_written_twice_gives_one_alert(table, failures_table):
+    write_rows(failures_table, [refusal(10, 51, 31800, written=2)], FAILURES_SCHEMA)
+    write_rows(failures_table, [refusal(10, 51, 31800, written=9)], FAILURES_SCHEMA)
+
+    [alert] = [a for a in alerts.build(now=NOW)["alerts"] if a["type"] == "echec_paiement"]
+
+    start = NOW - timedelta(minutes=10)
+    assert (alert["detected_at"], alert["updated_at"]) == (start + timedelta(seconds=2), start + timedelta(seconds=9))
+
+
+def test_route_returns_the_payment_alerts(table, failures_table):
+    write_rows(failures_table, [refusal(5, 51, 31800)], FAILURES_SCHEMA)
+
+    response = client.get(URL, headers={"Authorization": f"Bearer {token(['analyst'])}"},
+                          params={"since": "2026-12-01T00:00:00Z"})
+
+    assert response.status_code == 200
+    first = response.json()["alerts"][0]
+    assert (first["alert_id"], first["type"], first["value"], first["threshold"], first["window_start"]) == (
+        "echec_paiement:51", "echec_paiement", 31800, None, "2026-12-03T09:55:00Z")
+    assert response.json()["sources"]["paiements"]["status"] == "ok"

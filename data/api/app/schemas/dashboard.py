@@ -57,7 +57,7 @@ class Alert(BaseModel):
     window_start: datetime
     window_end: datetime
     value: int
-    threshold: int
+    threshold: int | None
     message: str
     detected_at: datetime
     updated_at: datetime
@@ -67,6 +67,8 @@ class AlertSources(BaseModel):
     pics: TableSource
     stock: TableSource
     entrepots: TableSource
+    paiements: TableSource
+    pics_paiement: TableSource
 
 
 class AlertList(BaseModel):

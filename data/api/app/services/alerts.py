@@ -7,6 +7,7 @@ from app.repositories import lake
 from app.services.freshness import table_source, utc
 
 TIMES = ("window_start", "window_end", "detected_at", "updated_at")
+COMMON = ("alert_id", "severity", "window_start", "window_end", "threshold", "message", "detected_at", "updated_at")
 
 
 def optional(table, read, since, limit, now):
@@ -18,6 +19,11 @@ def optional(table, read, since, limit, now):
         return [], {"table": table, "version": None, "last_update": None, "age_seconds": None, "status": "indisponible"}
 
 
+def as_alert(row, kind, value, warehouse_id=None):
+    return {**{c: row[c] for c in COMMON}, "type": kind, "value": row[value], "product_id": None,
+            "warehouse_id": warehouse_id}
+
+
 def build(since=None, limit=50, now=None):
     now = now or datetime.now(timezone.utc)
     since = utc(since) if since else now - timedelta(hours=24)
@@ -25,14 +31,15 @@ def build(since=None, limit=50, now=None):
     peaks = [{**r, "product_id": None, "warehouse_id": None} for r in rows]
     stock, stock_source = optional(config.ALERTS_STOCK_TABLE, lake.stock_alerts, since, limit, now)
     full, full_source = optional(config.WAREHOUSE_TABLE, lake.warehouse_alerts, since, limit, now)
-    fills = [{"alert_id": r["alert_id"], "type": "saturation_proche", "severity": r["severity"], "product_id": None,
-              "warehouse_id": r["warehouse_id"], "window_start": r["window_start"], "window_end": r["window_end"],
-              "value": r["peak_fill_pct"], "threshold": r["threshold"], "message": r["message"],
-              "detected_at": r["detected_at"], "updated_at": r["updated_at"]} for r in full]
-    alerts = [{**r, **{c: utc(r[c]) for c in TIMES}} for r in peaks + stock + fills]
+    fills = [as_alert(r, "saturation_proche", "peak_fill_pct", r["warehouse_id"]) for r in full]
+    failed, failed_source = optional(config.PAYMENT_FAILURES_TABLE, lake.payment_failures, since, limit, now)
+    refusals = [as_alert(r, "echec_paiement", "value") for r in failed]
+    bursts, bursts_source = optional(config.PAYMENT_PEAKS_TABLE, lake.payment_peaks, since, limit, now)
+    refusal_peaks = [as_alert(r, "pic_echecs_paiement", "failures") for r in bursts]
+    alerts = [{**r, **{c: utc(r[c]) for c in TIMES}} for r in peaks + stock + fills + refusals + refusal_peaks]
     return {
         "since": since,
         "alerts": sorted(alerts, key=lambda a: (a["window_start"], a["alert_id"]), reverse=True)[:limit],
         "sources": {"pics": table_source(config.ALERTS_TABLE, version, last, now), "stock": stock_source,
-                    "entrepots": full_source},
+                    "entrepots": full_source, "paiements": failed_source, "pics_paiement": bursts_source},
     }

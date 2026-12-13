@@ -91,6 +91,26 @@ def warehouse_alerts(uri, since, limit):
         return recent[:limit], _last_update(data), dt.version()
 
 
+def payment_failures(uri, since, limit):
+    with _lock:
+        dt = _table(uri)
+        data = dt.to_pyarrow_dataset()
+        rows = data.to_table(filter=_since(data, "window_start", since)).to_pylist()
+        # Une ligne par refus, jamais mise à jour : un même refus écrit deux fois garde une seule alerte.
+        recent = _current_alerts(rows, "value", lambda new, old: False)
+        return recent[:limit], _last_update(data), dt.version()
+
+
+def payment_peaks(uri, since, limit):
+    with _lock:
+        dt = _table(uri)
+        data = dt.to_pyarrow_dataset()
+        rows = data.to_table(filter=_since(data, "window_start", since) & pc.field("alert_id").is_valid()).to_pylist()
+        # Refus de la minute : ils ne font que croître.
+        recent = _current_alerts(rows, "failures", lambda new, old: new > old)
+        return recent[:limit], _last_update(data), dt.version()
+
+
 def warehouse_states(uri):
     with _lock:
         dt = _table(uri)

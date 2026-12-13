@@ -53,8 +53,8 @@ paths:
   /v1/dashboard/alerts:
     get:
       summary: >
-        Alertes détectées par le streaming (pics de commandes, ruptures proches et saturations d'entrepôt), des plus
-        récentes aux plus anciennes
+        Alertes détectées par le streaming (pics de commandes, ruptures proches, saturations d'entrepôt, paiements
+        refusés et pics de refus), des plus récentes aux plus anciennes
       operationId: getAlerts
       security:
         - bearerAuth: []
@@ -76,7 +76,7 @@ paths:
             default: 50
       responses:
         "200":
-          description: Alertes et état des trois tables lues.
+          description: Alertes et état des cinq tables lues.
           content:
             application/json:
               schema:
@@ -323,17 +323,19 @@ components:
           example: "pic_commandes:2026-12-03T10:15Z"
         type:
           type: string
-          enum: [pic_commandes, rupture_proche, saturation_proche]
+          enum: [pic_commandes, rupture_proche, saturation_proche, echec_paiement, pic_echecs_paiement]
         severity:
           type: string
           enum: [attention, critique]
-          description: "critique : rupture_proche avec un disponible nul, ou saturation_proche avec un entrepôt plein."
+          description: >
+            critique : rupture_proche avec un disponible nul, saturation_proche avec un entrepôt plein, et toujours
+            pic_echecs_paiement. echec_paiement est toujours attention.
         product_id:
           type: [integer, "null"]
-          description: Ligne de stock concernée ; null pour un pic de commandes ou une saturation d'entrepôt.
+          description: Ligne de stock concernée ; null pour les autres types.
         warehouse_id:
           type: [integer, "null"]
-          description: Entrepôt concerné ; null pour un pic de commandes.
+          description: Entrepôt concerné ; null pour un pic de commandes et les alertes de paiement.
         window_start:
           type: string
           format: date-time
@@ -343,11 +345,13 @@ components:
         value:
           type: integer
           description: >
-            Commandes de la minute (pic_commandes), disponible le plus bas de la minute (rupture_proche) ou
-            remplissage le plus haut de la minute en %, arrondi au pourcent supérieur (saturation_proche).
+            Commandes de la minute (pic_commandes), disponible le plus bas de la minute (rupture_proche),
+            remplissage le plus haut de la minute en %, arrondi au pourcent supérieur (saturation_proche), montant
+            refusé en centimes (echec_paiement, la fenêtre est la minute du refus) ou paiements refusés de la minute
+            (pic_echecs_paiement).
         threshold:
-          type: integer
-          description: Seuil franchi, dans l'unité de value.
+          type: [integer, "null"]
+          description: Seuil franchi, dans l'unité de value ; null pour echec_paiement, qui n'a pas de seuil.
         message:
           type: string
         detected_at:
@@ -372,13 +376,17 @@ components:
           $ref: "#/components/schemas/AlertSources"
     AlertSources:
       type: object
-      required: [pics, stock, entrepots]
+      required: [pics, stock, entrepots, paiements, pics_paiement]
       properties:
         pics:
           $ref: "#/components/schemas/TableSource"
         stock:
           $ref: "#/components/schemas/TableSource"
         entrepots:
+          $ref: "#/components/schemas/TableSource"
+        paiements:
+          $ref: "#/components/schemas/TableSource"
+        pics_paiement:
           $ref: "#/components/schemas/TableSource"
     WarehouseList:
       type: object

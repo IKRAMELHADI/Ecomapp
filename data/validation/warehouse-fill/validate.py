@@ -301,6 +301,8 @@ def main():
     run("api", ["docker", "run", "-d", "--name", API, *NETWORK, "-e", "MINIO_ENDPOINT=http://minio:9000", *API_ACCOUNT,
                 "-e", "JWT_SECRET", "-e", f"ALERTS_TABLE=s3://{PREFIX}/alerts",
                 "-e", f"ALERTS_STOCK_TABLE=s3://{PREFIX}/alerts_stock", "-e", f"WAREHOUSE_FILL_TABLE=s3://{TABLE}",
+                "-e", f"PAYMENT_FAILURES_TABLE=s3://{PREFIX}/payment_failures",
+                "-e", f"PAYMENT_PEAKS_TABLE=s3://{PREFIX}/payment_peaks",
                 "-e", f"WAREHOUSE_FILL_THRESHOLD_PCT={THRESHOLD}", "market-dashboard-api"])
     polls = RUN / "sondes.jsonl"
     polls.touch()
