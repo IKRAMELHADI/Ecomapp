@@ -66,6 +66,21 @@ def test_cents_must_be_positive_int(amount):
     assert check_event(event) == ["total_cents doit être un entier positif en centimes"]
 
 
+
+@pytest.mark.parametrize("quantity", [2.5, -1, True, "3", None])
+def test_stock_quantities_must_be_positive_int(quantity):
+    event = make_event("stock_reserved", "1001-1", {"product_id": 1001, "warehouse_id": 1, "quantity": 2,
+                                                    "available_quantity": quantity})
+
+    assert check_event(event) == ["available_quantity doit être un entier positif ou nul"]
+
+
+def test_stock_events_have_their_topic():
+    for kind in ("stock_reserved", "stock_released", "stock_confirmed", "stock_adjusted"):
+        event = make_event(kind, "1001-1", {"product_id": 1001, "warehouse_id": 1, "quantity": 0, "available_quantity": 0})
+        assert (TOPICS[kind], check_event(event)) == ("inventory.events", [])
+
+
 def test_errors_are_all_reported():
     event = order_event(event_id="abc", event_type="order_deleted", payload={"total_cents": -5})
 

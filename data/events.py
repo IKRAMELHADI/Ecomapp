@@ -11,8 +11,12 @@ TOPICS = {
     "order_failed": "orders.events",
     "payment_succeeded": "payments.events",
     "payment_failed": "payments.events",
+    # available_quantity : disponible de la ligne produit/entrepôt après l'opération (physique moins réservé).
     "stock_reserved": "inventory.events",
     "stock_released": "inventory.events",
+    "stock_confirmed": "inventory.events",
+    "stock_adjusted": "inventory.events",
+    # Calculé par Spark (alerte rupture proche), publié par aucun service.
     "stock_low": "inventory.events",
     "warehouse_stock_updated": "logistics.events",
     "delivery_updated": "logistics.events",
@@ -86,6 +90,8 @@ def check_event(event):
         # type() plutôt qu'isinstance : True passerait pour un entier.
         if key.endswith("_cents") and (type(value) is not int or value < 0):
             errors.append(f"{key} doit être un entier positif en centimes")
+        if (key == "quantity" or key.endswith("_quantity")) and (type(value) is not int or value < 0):
+            errors.append(f"{key} doit être un entier positif ou nul")
 
     return errors
 
