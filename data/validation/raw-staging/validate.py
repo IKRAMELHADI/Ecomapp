@@ -102,8 +102,10 @@ def quiet(cmd):
     return subprocess.run(cmd, cwd=ROOT, env=ENV, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
 
 
-def end_offsets():
-    out = quiet(["docker", "exec", "market-kafka", "/opt/kafka/bin/kafka-get-offsets.sh", "--bootstrap-server", "localhost:9092"])
+def end_offsets(time="-1"):
+    # -1 : offsets de fin ; -2 : premiers offsets encore gardés, la rétention de Kafka effaçant les plus anciens.
+    out = quiet(["docker", "exec", "market-kafka", "/opt/kafka/bin/kafka-get-offsets.sh", "--bootstrap-server", "localhost:9092",
+                 "--time", time])
     offsets = {}
     for line in out.split():
         topic, partition, offset = line.rsplit(":", 2)
@@ -126,13 +128,13 @@ def logs(job):
     return quiet(["docker", "logs", JOBS[job][0]])
 
 
-def caught_up(offsets):
+def caught_up(offsets, first):
     raw, kpi = batches(logs("raw")), batches(logs("kpi"))
     staged = sum(int(b["lus"]) for b in batches(logs("staging"), "staging batch=").values())
     # >= pour le staging : si raw contient des doublons, la preuve doit échouer au contrôle, pas attendre sans fin.
     return (max((int(b["offsets"]) for b in raw.values()), default=0) == total(offsets)
             and max((int(b["offsets"]) for b in kpi.values()), default=0) == total(offsets, "orders.events")
-            and staged >= total(offsets))
+            and staged >= total(offsets) - total(first))
 
 
 def wait(ok, timeout):
@@ -164,11 +166,11 @@ def main():
     run("infra", compose + ["up", "-d", "kafka", "kafka-init", "minio", "minio-init"])
     run("init", ["docker", "wait", "market-kafka-init", "market-minio-init"])
 
-    start = end_offsets()
+    first, start = end_offsets("-2"), end_offsets()
     for job in JOBS:
         start_job(job)
     t = time.monotonic()
-    history_ok = wait(lambda: caught_up(start), CATCH_UP_TIMEOUT)
+    history_ok = wait(lambda: caught_up(start, first), CATCH_UP_TIMEOUT)
     history_s = round(time.monotonic() - t, 1)
     print(f"historique rattrapé : {history_ok} en {history_s} s", flush=True)
 
@@ -187,7 +189,7 @@ def main():
                                            json.dumps(start["orders.events"]), str(REPLAYED)]).strip().splitlines()[-1])
     end = end_offsets()
     t = time.monotonic()
-    final_ok = wait(lambda: caught_up(end), CATCH_UP_TIMEOUT)
+    final_ok = wait(lambda: caught_up(end, first), CATCH_UP_TIMEOUT)
     final_s = round(time.monotonic() - t, 1)
 
     for job in JOBS:
