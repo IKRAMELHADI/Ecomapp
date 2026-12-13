@@ -4,6 +4,16 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Dimanche 13 décembre
 
+### Le taux de rupture lu dans le service Stock
+
+Ameni a ajouté le 12/12 la lecture de tout le stock : `GET /v1/inventory` sans `product_id` renvoie chaque ligne produit/entrepôt, avec `available_quantity` égal au stock physique moins le réservé. C'est ce qu'il fallait pour le taux de rupture, que l'énoncé veut lu via le service Stock.
+
+L'API Dashboard l'appelle maintenant (`app/clients/inventory.py`, le dossier prévu par le découpage pour les appels aux autres services). Un produit est en rupture quand aucun de ses entrepôts n'en a de disponible. Compter par ligne aurait fait monter le taux dès qu'un seul entrepôt est vide, alors que le client peut encore commander. Le taux n'est donné que pour le jour en cours : le stock n'a pas d'historique. Si Stock ne répond pas en 2 s, le résumé reste servi avec un taux `null` et la source « indisponible ».
+
+Les tests tournent contre un vrai petit serveur HTTP local, pas un simulacre : le client, son délai et le décodage sont testés. 63 tests côté API (7 nouveaux : rupture par produit avec réservé et multi-entrepôts, aucun produit, service arrêté, réponse qui n'est pas une liste, ligne incomplète, service lent, autre jour). Cinq mutations détectées : comptage par ligne, quantité physique au lieu du disponible, stock lu pour tous les jours, réponse hors contrat non rattrapée, appel sans délai.
+
+Pas encore d'essai sur le vrai service : sans réseau, Maven ne peut pas construire Inventory, et il n'est pas encore dans le compose racine. Deux écarts relevés au passage : le contrat d'Ameni garde `product_id` obligatoire, et la gateway d'Ikram ne transmet pas `GET /v1/inventory`.
+
 ### Le KPI ne compte que les euros
 
 L'audit d'Ameni (constat F15) relève que l'API affiche « EUR » par une constante, sans que le job des KPI regarde la devise. Une commande en BRL serait additionnée aux euros, toujours marquée « EUR ». Ça n'arrive pas aujourd'hui, mais rien ne l'empêchait.

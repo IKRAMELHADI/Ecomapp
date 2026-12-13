@@ -42,10 +42,10 @@
   "average_basket_cents": 4371,
   "currency": "EUR",
   "orders_by_hour": [{"hour": "2026-12-12T09:00:00Z", "orders": 7, "revenue_cents": 30100}],
-  "stockout_rate_pct": null,
+  "stockout_rate_pct": 12.5,
   "sources": {
     "orders": {"table": "s3://consumption/orders_per_minute", "version": 812, "last_update": "2026-12-12T09:41:02Z", "age_seconds": 3, "status": "ok"},
-    "stock": {"status": "indisponible"}
+    "stock": {"status": "ok", "read_at": "2026-12-12T09:41:05Z", "products": 24, "out_of_stock": 3}
   }
 }
 ```
@@ -60,7 +60,7 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 | Période et fuseau | Une journée UTC, aujourd'hui par défaut, ou `?date=` |
 | Filtres | Aucun autre pour l'instant |
 | Instant du calcul et fraîcheur | `sources.orders.last_update` et `age_seconds`. Un KPI ancien se voit donc à l'écran. |
-| Zéro mesuré ou donnée absente | Une journée sans commande donne `orders: 0` avec une source `ok`. Une table absente donne **503**. Un champ dont la source manque vaut `null` (par exemple le taux de rupture, avec `sources.stock.status = "indisponible"`). |
+| Zéro mesuré ou donnée absente | Une journée sans commande donne `orders: 0` avec une source `ok`. Une table absente donne **503**. Un champ dont la source manque vaut `null` : le taux de rupture si Stock ne répond pas en 2 s (`sources.stock.status = "indisponible"`) ou pour un autre jour qu'aujourd'hui (`"autre_jour"`, le stock n'a pas d'historique). |
 | Rôle de consultation | Ceux de la matrice de l'énoncé : admin, catalog_manager, analyst, logistics |
 
 **Ce qui est disponible aujourd'hui, et ce qui ne l'est pas encore :**
@@ -69,7 +69,8 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 |---|---|
 | Commandes, chiffre d'affaires, panier moyen, graphique par heure | Disponible, sur les seules commandes payées et confirmées (ta demande du 12/12). Calculé en streaming depuis les `order_confirmed` de `orders.events`, chaque commande comptée une fois, avec mon producteur de test tant qu'Orders ne publie pas. Vérifié sur la pile : 600 commandes envoyées, dont 285 confirmées, font monter le résumé de 285 commandes, sans compter les refus, les doublons ni les confirmations republiées. |
 | Alerte « pic de commandes » | Disponible, dans `/alerts` (`type: pic_commandes`) |
-| Taux de rupture, produits bientôt en rupture, alerte de rupture proche | Attend les événements et une route de lecture du service Stock d'Ameni |
+| Taux de rupture | Prêt côté API (13/12) : lu dans `GET /v1/inventory` d'Ameni, part des produits sans stock disponible dans aucun entrepôt. Testé sur un faux service ; s'affichera dès qu'Inventory tournera dans le même compose |
+| Produits bientôt en rupture, alerte de rupture proche | Attendent les événements de stock d'Ameni et un seuil de stock bas |
 | Alerte d'échec de paiement | Attend les événements de paiement d'Ameni |
 
 ### 1.2 Les recommandations
