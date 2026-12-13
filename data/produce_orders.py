@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from confluent_kafka import Producer
 
-from events import TOPICS, make_event, to_bytes
+from events import TOPICS, check_event, make_event, to_bytes
 
 # Provisoire, en attendant le format de product_id.
 PRICES = {
@@ -157,6 +157,14 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
     return events, stats
 
 
+def operation_id(event, paced):
+    # Le débit compte les opérations (une commande, un mouvement de stock) : la suite de la Saga, les doublons
+    # et les messages cassés, même sans event_id, partent avec la leur.
+    if isinstance(event, dict) and event.get("event_type") in paced and not check_event(event):
+        return event["event_id"]
+    return None
+
+
 def send(events, bootstrap, rate=0, topic=None, paced=("order_created",)):
     producer = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": True, "acks": "all"})
     failed = []
@@ -168,10 +176,9 @@ def send(events, bootstrap, rate=0, topic=None, paced=("order_created",)):
     start = time.monotonic()
     seen, slot = set(), -1
     for event in events:
-        # Le débit compte les opérations (une commande, un mouvement de stock) : la suite de la Saga, les doublons
-        # et les messages cassés partent avec la leur.
-        if isinstance(event, dict) and event["event_type"] in paced and event["event_id"] not in seen:
-            seen.add(event["event_id"])
+        operation = operation_id(event, paced)
+        if operation and operation not in seen:
+            seen.add(operation)
             slot += 1
             delay = start + slot / rate - time.monotonic() if rate else 0
             if delay > 0:

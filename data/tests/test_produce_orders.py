@@ -6,7 +6,7 @@ from confluent_kafka import Consumer, KafkaException, TopicPartition
 from confluent_kafka.admin import AdminClient
 
 from events import check_event, iso_utc
-from produce_orders import PAYMENT_LIMIT_CENTS, broken_event, order_events, payment_id, send
+from produce_orders import PAYMENT_LIMIT_CENTS, broken_event, operation_id, order_events, payment_id, send
 
 NOW = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
 
@@ -91,6 +91,15 @@ def test_each_broken_kind_gives_the_expected_error():
     assert check_event(broken_event("event_id_absent", 1, moment)) == ["champ manquant : event_id"]
     assert check_event(broken_event("heure_hors_utc", 1, moment)) == ["event_time n'est pas un horodatage UTC"]
 
+
+
+def test_pace_counts_one_slot_per_order_and_none_for_broken_messages():
+    events, stats = order_events(200, seed=18, duplicates=0.2, invalid=0.3, payments=True, now=NOW)
+
+    slots = {operation_id(e, ("order_created",)) for e in events} - {None}
+    assert len(slots) == stats["orders"]
+    for kind in ("json_illisible", "montant_decimal", "event_id_absent", "heure_hors_utc"):
+        assert operation_id(broken_event(kind, 1, NOW), ("order_created",)) is None
 
 def test_same_seed_gives_same_orders():
     first, _ = order_events(20, seed=7, duplicates=0.3, late=0.3, now=NOW)
