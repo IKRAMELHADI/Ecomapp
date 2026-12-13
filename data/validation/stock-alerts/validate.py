@@ -263,6 +263,10 @@ def main():
                 "-e", f"ALERTS_STOCK_TABLE=s3a://{TABLE}",
                 "-e", f"ALERTS_STOCK_CHECKPOINT=s3a://checkpoints/preuve-stock-alertes/{STAMP}/alerts_stock",
                 "-e", f"ALERTS_STOCK_STARTING_OFFSETS={json.dumps({'inventory.events': start})}",
+                # La requête du remplissage tourne aussi : on l'isole de la table et du checkpoint réels.
+                "-e", f"WAREHOUSE_FILL_TABLE=s3a://{PREFIX}/warehouse_fill",
+                "-e", f"WAREHOUSE_FILL_CHECKPOINT=s3a://checkpoints/preuve-stock-alertes/{STAMP}/warehouse_fill",
+                "-e", "WAREHOUSE_FILL_STARTING_OFFSETS=latest",
                 "-e", f"LOW_STOCK_THRESHOLD={THRESHOLD}", "spark-alerts"])
     deadline = time.monotonic() + 180
     while quiet(["docker", "logs", JOB]).count("query started") < 2:

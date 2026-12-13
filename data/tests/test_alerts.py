@@ -6,10 +6,10 @@ import pytest
 from delta.tables import DeltaTable
 from prometheus_client import REGISTRY
 
-from alerts import (STOCK_APP_ID, create_stock_table, create_table, low_stock, merge_alerts, order_peaks,
-                    parse_stock)
+from alerts import (STOCK_APP_ID, WAREHOUSE_APP_ID, create_stock_table, create_table, create_warehouse_table,
+                    low_stock, merge_alerts, order_peaks, parse_stock, parse_warehouse, warehouse_fill)
 from events import make_event, to_bytes
-from produce_stock import stock_events
+from produce_stock import stock_events, warehouse_events
 from spark import ProgressLog, spark_session
 from stream_orders import append_batch, orders_per_minute, parse_orders
 
@@ -237,3 +237,160 @@ def test_each_named_query_has_its_own_metrics():
 
     value = lambda stream: REGISTRY.get_sample_value("aquasave_stream_input_rows_total", {"stream": stream})
     assert (value("test_alerts_stock"), value("test_app")) == (4, 4)
+
+
+def level(warehouse, stock, minute, second=0, capacity=1000):
+    moment = datetime(2026, 11, 30, 12, minute, second, tzinfo=timezone.utc)
+    return make_event("warehouse_stock_updated", warehouse,
+                      {"warehouse_id": warehouse, "stock_quantity": stock, "capacity_units": capacity},
+                      event_time=moment)
+
+
+def run_warehouse(spark, tmp_path, batches, threshold=90):
+    source, path = tmp_path / "logistics", str(tmp_path / "warehouse_fill")
+    source.mkdir(parents=True)
+    for n, events in enumerate(batches):
+        f = source / f"{n}.json"
+        f.write_bytes(b"\n".join(e if isinstance(e, bytes) else to_bytes(e) for e in events))
+        os.utime(f, (1_800_000_000 + n, 1_800_000_000 + n))
+    create_warehouse_table(spark, path)
+
+    query = (
+        warehouse_fill(parse_warehouse(spark.readStream.option("maxFilesPerTrigger", 1).text(str(source))), threshold)
+        .writeStream.outputMode("update")
+        .foreachBatch(lambda df, batch_id: append_batch(path, df, batch_id, WAREHOUSE_APP_ID))
+        .option("checkpointLocation", str(tmp_path / "checkpoint-warehouse"))
+        .trigger(availableNow=True)
+        .start()
+    )
+    query.awaitTermination()
+
+    rows = [r.asDict() for r in spark.read.format("delta").load(path).collect()]
+    quality = [p.get("observedMetrics", {}).get("qualite", {}) for p in query.recentProgress]
+    counts = {key: sum(q.get(key, 0) for q in quality) for key in ("lus", "rejetes")}
+    return rows, counts
+
+
+def latest(rows):
+    # Une ligne par lot et par minute d'entrepôt : la plus récente porte l'état complet de la minute.
+    last = {}
+    for r in rows:
+        key = (r["warehouse_id"], r["window_start"])
+        if key not in last or r["updated_at"] > last[key]["updated_at"]:
+            last[key] = r
+    return last
+
+
+def test_fill_above_the_threshold_raises_attention_then_critical(spark, tmp_path):
+    batch = [
+        level(1, 850, 0, 5), level(1, 900, 0, 30),
+        level(2, 901, 0, 10),
+        level(3, 700, 0, 10, capacity=800), level(3, 800, 0, 20, capacity=800),
+        level(1, 950, 1, 5),
+    ]
+
+    rows, counts = run_warehouse(spark, tmp_path, [batch])
+
+    minutes = latest(rows)
+    assert sorted((r["warehouse_id"], r["window_start"].minute, r["peak_fill_pct"], r["alert_id"], r["severity"])
+                  for r in minutes.values()) == [
+        (1, 0, 90, None, None),
+        (1, 1, 95, "saturation_proche:1:2026-11-30T12:01Z", "attention"),
+        (2, 0, 91, "saturation_proche:2:2026-11-30T12:00Z", "attention"),
+        (3, 0, 100, "saturation_proche:3:2026-11-30T12:00Z", "critique"),
+    ]
+    two = minutes[(2, datetime(2026, 11, 30, 12, 0))]
+    assert (two["stock_quantity"], two["capacity_units"], two["threshold"]) == (901, 1000, 90)
+    assert two["message"] == "Entrepôt 2 : rempli à 91 %, seuil 90 %"
+    assert (two["window_end"], two["last_event_at"]) == (datetime(2026, 11, 30, 12, 1), datetime(2026, 11, 30, 12, 0, 10))
+    assert all(r["updated_at"] is not None for r in rows)
+    assert counts == {"lus": 6, "rejetes": 0}
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0)])
+def test_peak_ignores_arrival_order_and_state_follows_event_time(spark, tmp_path, order):
+    events = [level(1, 920, 0, 10), level(1, 980, 0, 30), level(1, 940, 0, 50)]
+
+    rows, _ = run_warehouse(spark, tmp_path, [[events[i]] for i in order])
+
+    [minute] = latest(rows).values()
+    assert (minute["peak_fill_pct"], minute["stock_quantity"], minute["last_event_at"]) == (
+        98, 940, datetime(2026, 11, 30, 12, 0, 50))
+
+
+def test_state_ties_are_broken_the_same_way_whatever_the_order(spark, tmp_path):
+    first, second = level(1, 500, 0, 10), level(1, 600, 0, 10)
+    expected = max((first, second), key=lambda e: e["event_id"])["payload"]["stock_quantity"]
+
+    one, _ = run_warehouse(spark, tmp_path / "a", [[first], [second]])
+    other, _ = run_warehouse(spark, tmp_path / "b", [[second], [first]])
+
+    assert [r["stock_quantity"] for r in latest(one).values()] == [expected]
+    assert [r["stock_quantity"] for r in latest(other).values()] == [expected]
+
+
+def test_resent_warehouse_event_does_not_rewrite_the_minute(spark, tmp_path):
+    first = level(1, 950, 0, 10)
+
+    rows, _ = run_warehouse(spark, tmp_path, [[first], [first]])
+
+    assert [(r["alert_id"], r["peak_fill_pct"]) for r in rows] == [("saturation_proche:1:2026-11-30T12:00Z", 95)]
+
+
+def test_late_invalid_and_incomplete_warehouse_events_raise_no_alert(spark, tmp_path):
+    empty = level(4, 10, 9, 10)
+    empty["payload"]["capacity_units"] = 0
+    # Format actuel d'Inventory : une ligne produit, sans total ni capacité. Valide, donc pas en quarantaine, mais pas compté.
+    per_line = make_event("warehouse_stock_updated", "1001-1",
+                          {"product_id": 1001, "warehouse_id": 1, "available_quantity": 0, "reserved_quantity": 0})
+    # Deux opérateurs à état : le watermark du lot 0 (12:08) n'écarte les retardataires qu'au lot 2.
+    batches = [
+        [level(1, 500, 10)],
+        [level(1, 510, 10, 20)],
+        [level(2, 990, 1, 30), level(3, 950, 9, 30), empty, b"pas du json", per_line],
+    ]
+
+    rows, counts = run_warehouse(spark, tmp_path, batches)
+
+    assert sorted(r["alert_id"] for r in rows if r["alert_id"]) == ["saturation_proche:3:2026-11-30T12:09Z"]
+    assert {r["warehouse_id"] for r in rows} == {1, 3}
+    assert counts == {"lus": 7, "rejetes": 2}
+
+
+def test_replayed_warehouse_batch_is_ignored(spark, tmp_path):
+    path = str(tmp_path / "warehouse_fill")
+    create_warehouse_table(spark, path)
+    minute = lambda peak: spark.createDataFrame(
+        [(1, datetime(2026, 11, 30, 12, 0), datetime(2026, 11, 30, 12, 1), peak, 950, 1000,
+          datetime(2026, 11, 30, 12, 0, 10), 90, "saturation_proche:1:2026-11-30T12:00Z", "attention", "message")],
+        "warehouse_id long, window_start timestamp, window_end timestamp, peak_fill_pct long, stock_quantity long, "
+        "capacity_units long, last_event_at timestamp, threshold long, alert_id string, severity string, message string",
+    )
+
+    append_batch(path, minute(95), 0, WAREHOUSE_APP_ID)
+    append_batch(path, minute(99), 0, WAREHOUSE_APP_ID)
+
+    assert [r.peak_fill_pct for r in spark.read.format("delta").load(path).collect()] == [95]
+
+
+def test_stream_gives_exactly_the_producer_fill(spark, tmp_path):
+    events, stats = warehouse_events(600, rate=3, seed=6, duplicates=0.05,
+                                     now=datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc))
+    batches = [events[i:i + 150] for i in range(0, len(events), 150)]
+
+    rows, counts = run_warehouse(spark, tmp_path, batches)
+
+    minutes = latest(rows).values()
+    alerts = {r["alert_id"]: r for r in minutes if r["alert_id"]}
+    assert {k: a["peak_fill_pct"] for k, a in alerts.items()} == {
+        f"saturation_proche:{k}": v for k, v in stats["alerts"].items()}
+    assert all((a["severity"] == "critique") == (a["peak_fill_pct"] == 100) for a in alerts.values())
+    assert len(alerts) >= 5 and any(a["severity"] == "critique" for a in alerts.values())
+    final = {}
+    for r in minutes:
+        if str(r["warehouse_id"]) not in final or r["last_event_at"] > final[str(r["warehouse_id"])]["at"]:
+            final[str(r["warehouse_id"])] = {"stock_quantity": r["stock_quantity"],
+                                             "capacity_units": r["capacity_units"], "at": r["last_event_at"]}
+    as_text = lambda moment: moment.isoformat(timespec="milliseconds") + "Z"
+    assert {w: {**s, "at": as_text(s["at"])} for w, s in final.items()} == stats["fills"]
+    assert counts == {"lus": len(events), "rejetes": 0}

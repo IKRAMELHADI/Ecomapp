@@ -25,6 +25,7 @@ API = "market-api-preuve"
 API_URL = "http://127.0.0.1:8011/v1/dashboard/alerts"
 TABLE = f"consumption/preuve-alertes/{STAMP}/alerts"
 STOCK_TABLE = f"consumption/preuve-alertes/{STAMP}/alerts_stock"
+WAREHOUSE_TABLE = f"consumption/preuve-alertes/{STAMP}/warehouse_fill"
 THRESHOLD = 900
 NORMAL = {"count": 900, "rate": 5, "seed": 41}
 PEAK = {"count": 2250, "rate": 25, "seed": 42}
@@ -176,10 +177,14 @@ def main():
                           "-e", f"ALERTS_TABLE=s3a://{TABLE}", "-e", f"ALERTS_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}",
                           "-e", f"ALERTS_STARTING_OFFSETS={json.dumps({'orders.events': start})}",
                           "-e", f"ORDER_PEAK_PER_MINUTE={THRESHOLD}",
-                          # La requête des alertes de stock tourne aussi : on l'isole des tables et checkpoints réels.
+                          # Les requêtes du stock et du remplissage tournent aussi : on les isole des tables et
+                          # checkpoints réels.
                           "-e", f"ALERTS_STOCK_TABLE=s3a://{STOCK_TABLE}",
                           "-e", f"ALERTS_STOCK_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}-stock",
-                          "-e", "ALERTS_STOCK_STARTING_OFFSETS=latest", "spark-alerts"])
+                          "-e", "ALERTS_STOCK_STARTING_OFFSETS=latest",
+                          "-e", f"WAREHOUSE_FILL_TABLE=s3a://{WAREHOUSE_TABLE}",
+                          "-e", f"WAREHOUSE_FILL_CHECKPOINT=s3a://checkpoints/preuve-alertes/{STAMP}-warehouse",
+                          "-e", "WAREHOUSE_FILL_STARTING_OFFSETS=latest", "spark-alerts"])
     deadline = time.monotonic() + 180
     while "query started" not in quiet(["docker", "logs", JOB]):
         if time.monotonic() > deadline or not running(JOB):
