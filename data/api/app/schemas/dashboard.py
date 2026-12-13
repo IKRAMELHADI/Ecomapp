@@ -11,7 +11,7 @@ class HourPoint(BaseModel):
 
 class TableSource(BaseModel):
     table: str
-    version: int
+    version: int | None
     last_update: datetime | None
     age_seconds: int | None
     status: str
@@ -22,6 +22,13 @@ class StockSource(BaseModel):
     read_at: datetime | None
     products: int | None
     out_of_stock: int | None
+    low_stock_lines: int | None
+
+
+class LowStockLine(BaseModel):
+    product_id: int
+    warehouse_id: int
+    available_quantity: int
 
 
 class Sources(BaseModel):
@@ -37,6 +44,7 @@ class Summary(BaseModel):
     currency: str
     orders_by_hour: list[HourPoint]
     stockout_rate_pct: float | None
+    low_stock: list[LowStockLine] | None
     sources: Sources
 
 
@@ -44,6 +52,8 @@ class Alert(BaseModel):
     alert_id: str
     type: str
     severity: str
+    product_id: int | None
+    warehouse_id: int | None
     window_start: datetime
     window_end: datetime
     value: int
@@ -53,7 +63,12 @@ class Alert(BaseModel):
     updated_at: datetime
 
 
+class AlertSources(BaseModel):
+    pics: TableSource
+    stock: TableSource
+
+
 class AlertList(BaseModel):
     since: datetime
     alerts: list[Alert]
-    source: TableSource
+    sources: AlertSources

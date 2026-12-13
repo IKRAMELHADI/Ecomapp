@@ -2,12 +2,15 @@ import os
 
 ORDERS_TABLE = os.environ.get("ORDERS_PER_MINUTE_TABLE", "s3://consumption/orders_per_minute")
 ALERTS_TABLE = os.environ.get("ALERTS_TABLE", "s3://consumption/alerts")
+ALERTS_STOCK_TABLE = os.environ.get("ALERTS_STOCK_TABLE", "s3://consumption/alerts_stock")
 # Tables AquaSave du lot 5, écrites par le job de recommandation (étape E6) : la route répond 503 tant qu'elles manquent.
 RECO_TABLE = os.environ.get("RECO_TABLE", "s3://consumption/reco/aquasave_recommendations")
 FEATURES_TABLE = os.environ.get("FEATURES_TABLE", "s3://consumption/features/aquasave_products")
 CATALOG_TABLE = os.environ.get("CATALOG_TABLE", "s3://consumption/reco/aquasave_catalog")
 # Service Stock d'Ameni, appelé sur le réseau interne pour le taux de rupture (pas via la gateway).
 INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://inventory:8081")
+# Même seuil que l'alerte rupture proche de Spark : une ligne listée dans le résumé est aussi en alerte.
+LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 # Garanti par le job des KPI, qui ne compte que les événements en euros.
 CURRENCY = "EUR"

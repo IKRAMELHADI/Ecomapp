@@ -7,22 +7,33 @@ from app.core import config
 from app.repositories import lake
 from app.services.freshness import table_source, utc
 
+# Avec le catalogue Olist chargé dans Stock, la liste complète pourrait compter des milliers de lignes.
+LOW_STOCK_SHOWN = 20
+
 
 def stockout(day, now):
     if day != now.date():
         # Stock ne donne que l'état présent : l'appliquer à un autre jour donnerait un chiffre faux.
-        return None, {"status": "autre_jour", "read_at": None, "products": None, "out_of_stock": None}
+        return None, None, {"status": "autre_jour", "read_at": None, "products": None, "out_of_stock": None,
+                            "low_stock_lines": None}
     try:
-        available = {}
+        available, low = {}, []
         for line in inventory.stock_lines():
             available[line["product_id"]] = available.get(line["product_id"], 0) + line["available_quantity"]
+            # Par ligne et non par produit, comme l'alerte : une ligne vide dans un entrepôt y figure même si un autre
+            # entrepôt a du stock (le taux de rupture, lui, ne la compte pas).
+            if line["available_quantity"] <= config.LOW_STOCK_THRESHOLD:
+                low.append({k: line[k] for k in ("product_id", "warehouse_id", "available_quantity")})
     except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError):
         # Service arrêté, lent ou réponse hors contrat : le résumé reste servi, sans taux.
-        return None, {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None}
+        return None, None, {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None,
+                            "low_stock_lines": None}
     # Un produit est en rupture quand aucun entrepôt n'en a de disponible : le stock déjà réservé ne compte pas.
     out = sum(1 for qty in available.values() if qty <= 0)
     rate = round(100 * out / len(available), 1) if available else None
-    return rate, {"status": "ok", "read_at": now, "products": len(available), "out_of_stock": out}
+    low.sort(key=lambda l: (l["available_quantity"], l["product_id"], l["warehouse_id"]))
+    return rate, low[:LOW_STOCK_SHOWN], {"status": "ok", "read_at": now, "products": len(available),
+                                         "out_of_stock": out, "low_stock_lines": len(low)}
 
 
 def build(day, now=None):
@@ -38,7 +49,7 @@ def build(day, now=None):
         point["revenue_cents"] += r["revenue_cents"]
     orders = sum(p["orders"] for p in hours.values())
     revenue = sum(p["revenue_cents"] for p in hours.values())
-    rate, stock = stockout(day, now)
+    rate, low, stock = stockout(day, now)
 
     return {
         "date": day,
@@ -48,6 +59,7 @@ def build(day, now=None):
         "currency": config.CURRENCY,
         "orders_by_hour": [hours[h] for h in sorted(hours)],
         "stockout_rate_pct": rate,
+        "low_stock": low,
         "sources": {
             "orders": table_source(config.ORDERS_TABLE, version, last, now),
             "stock": stock,

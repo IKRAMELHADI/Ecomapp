@@ -137,7 +137,8 @@ def test_a_product_is_out_of_stock_only_when_no_warehouse_has_any(table, invento
     s = summary.build(date(2026, 12, 2), now=NOW)
 
     assert s["stockout_rate_pct"] == 33.3
-    assert s["sources"]["stock"] == {"status": "ok", "read_at": NOW, "products": 3, "out_of_stock": 1}
+    assert s["sources"]["stock"] == {"status": "ok", "read_at": NOW, "products": 3, "out_of_stock": 1,
+                                     "low_stock_lines": 4}
     assert inventory.paths == ["/v1/inventory"]
 
 
@@ -158,8 +159,9 @@ def test_stock_out_of_reach_leaves_the_rate_empty(table, inventory, status, body
 
     s = summary.build(date(2026, 12, 2), now=NOW)
 
-    assert (s["orders"], s["stockout_rate_pct"]) == (2, None)
-    assert s["sources"]["stock"] == {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None}
+    assert (s["orders"], s["stockout_rate_pct"], s["low_stock"]) == (2, None, None)
+    assert s["sources"]["stock"] == {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None,
+                                     "low_stock_lines": None}
 
 
 def test_a_slow_stock_service_does_not_hold_the_summary(table, inventory):
@@ -197,3 +199,43 @@ def test_stock_is_not_read_for_another_day(table, inventory):
     s = summary.build(date(2026, 12, 1), now=NOW)
 
     assert (s["stockout_rate_pct"], s["sources"]["stock"]["status"], inventory.paths) == (None, "autre_jour", [])
+    assert (s["low_stock"], s["sources"]["stock"]["low_stock_lines"]) == (None, None)
+
+
+def test_low_stock_lists_the_lines_at_or_below_the_threshold(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = 200, [
+        line(101, 1, 10), line(101, 2, 0),
+        line(102, 1, 5), line(102, 2, 6),
+        line(103, 1, 3, reserved=1),
+    ]
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    # La ligne vide de 101 est listée bien que le produit, présent ailleurs, ne soit pas en rupture.
+    assert s["low_stock"] == [
+        {"product_id": 101, "warehouse_id": 2, "available_quantity": 0},
+        {"product_id": 103, "warehouse_id": 1, "available_quantity": 2},
+        {"product_id": 102, "warehouse_id": 1, "available_quantity": 5},
+    ]
+    assert (s["stockout_rate_pct"], s["sources"]["stock"]["low_stock_lines"]) == (0.0, 3)
+
+
+def test_low_stock_follows_the_configured_threshold(table, inventory, monkeypatch):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    monkeypatch.setattr(config, "LOW_STOCK_THRESHOLD", 2)
+    inventory.status, inventory.body = 200, [line(101, 1, 0), line(102, 1, 2), line(103, 1, 3)]
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert [(l["product_id"], l["available_quantity"]) for l in s["low_stock"]] == [(101, 0), (102, 2)]
+
+
+def test_low_stock_shows_twenty_lines_and_counts_them_all(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = 200, [line(200 - n, 1, 1) for n in range(25)] + [line(300, 1, 0)]
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert [l["product_id"] for l in s["low_stock"]] == [300] + list(range(176, 195))
+    assert s["sources"]["stock"]["low_stock_lines"] == 26

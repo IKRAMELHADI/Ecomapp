@@ -52,7 +52,7 @@ paths:
                 $ref: "#/components/schemas/Error"
   /v1/dashboard/alerts:
     get:
-      summary: Alertes détectées par le streaming, des plus récentes aux plus anciennes
+      summary: Alertes détectées par le streaming (pics de commandes et ruptures proches), des plus récentes aux plus anciennes
       operationId: getAlerts
       security:
         - bearerAuth: []
@@ -74,7 +74,7 @@ paths:
             default: 50
       responses:
         "200":
-          description: Alertes et état de la source.
+          description: Alertes et état des deux tables lues.
           content:
             application/json:
               schema:
@@ -164,7 +164,8 @@ components:
   schemas:
     Summary:
       type: object
-      required: [date, orders, revenue_cents, average_basket_cents, currency, orders_by_hour, stockout_rate_pct, sources]
+      required: [date, orders, revenue_cents, average_basket_cents, currency, orders_by_hour, stockout_rate_pct, low_stock,
+                 sources]
       properties:
         date:
           type: string
@@ -194,8 +195,27 @@ components:
             (GET /v1/inventory) : null pour un autre jour que celui en cours, si Stock ne répond pas en 2 s
             ou s'il ne connaît aucun produit.
           example: 12.5
+        low_stock:
+          type: [array, "null"]
+          description: >
+            Produits bientôt en rupture : lignes produit/entrepôt dont le disponible est au seuil LOW_STOCK_THRESHOLD
+            ou en dessous (0 compris), du plus bas au plus haut, 20 au plus ; le total est dans
+            sources.stock.low_stock_lines. Lu au même appel que le taux de rupture, null dans les mêmes cas.
+          items:
+            $ref: "#/components/schemas/LowStockLine"
         sources:
           $ref: "#/components/schemas/Sources"
+    LowStockLine:
+      type: object
+      required: [product_id, warehouse_id, available_quantity]
+      properties:
+        product_id:
+          type: integer
+        warehouse_id:
+          type: integer
+        available_quantity:
+          type: integer
+          description: Quantité physique moins quantité réservée.
     HourPoint:
       type: object
       required: [hour, orders, revenue_cents]
@@ -222,8 +242,8 @@ components:
         table:
           type: string
         version:
-          type: integer
-          description: Version Delta lue.
+          type: [integer, "null"]
+          description: Version Delta lue ; null si la table est indisponible.
         last_update:
           type: [string, "null"]
           format: date-time
@@ -232,10 +252,11 @@ components:
           description: Âge de la dernière mise à jour de la table.
         status:
           type: string
-          enum: [ok]
+          enum: [ok, indisponible]
+          description: "indisponible : table absente ; seule la table des alertes de stock peut l'être sans erreur 503."
     StockSource:
       type: object
-      required: [status, read_at, products, out_of_stock]
+      required: [status, read_at, products, out_of_stock, low_stock_lines]
       properties:
         status:
           type: string
@@ -251,19 +272,29 @@ components:
         out_of_stock:
           type: [integer, "null"]
           description: Produits en rupture dans tous les entrepôts.
+        low_stock_lines:
+          type: [integer, "null"]
+          description: Lignes produit/entrepôt au seuil ou en dessous, toutes comptées.
     Alert:
       type: object
-      required: [alert_id, type, severity, window_start, window_end, value, threshold, message, detected_at, updated_at]
+      required: [alert_id, type, severity, product_id, warehouse_id, window_start, window_end, value, threshold, message,
+                 detected_at, updated_at]
       properties:
         alert_id:
           type: string
           example: "pic_commandes:2026-12-03T10:15Z"
         type:
           type: string
-          enum: [pic_commandes]
+          enum: [pic_commandes, rupture_proche]
         severity:
           type: string
-          enum: [attention]
+          enum: [attention, critique]
+          description: "critique : rupture_proche avec un disponible nul."
+        product_id:
+          type: [integer, "null"]
+          description: Ligne de stock concernée ; null pour un pic de commandes.
+        warehouse_id:
+          type: [integer, "null"]
         window_start:
           type: string
           format: date-time
@@ -272,7 +303,7 @@ components:
           format: date-time
         value:
           type: integer
-          description: Commandes de la minute.
+          description: "Commandes de la minute (pic_commandes) ou disponible le plus bas de la minute (rupture_proche)."
         threshold:
           type: integer
         message:
@@ -280,13 +311,13 @@ components:
         detected_at:
           type: string
           format: date-time
-          description: Premier dépassement du seuil vu par le streaming.
+          description: Première écriture de l'alerte par le streaming.
         updated_at:
           type: string
           format: date-time
     AlertList:
       type: object
-      required: [since, alerts, source]
+      required: [since, alerts, sources]
       properties:
         since:
           type: string
@@ -295,7 +326,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Alert"
-        source:
+        sources:
+          $ref: "#/components/schemas/AlertSources"
+    AlertSources:
+      type: object
+      required: [pics, stock]
+      properties:
+        pics:
+          $ref: "#/components/schemas/TableSource"
+        stock:
           $ref: "#/components/schemas/TableSource"
     Recommendation:
       type: object

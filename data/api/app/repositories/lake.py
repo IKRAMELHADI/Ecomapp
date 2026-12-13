@@ -55,6 +55,27 @@ def recent_alerts(uri, since, limit):
         return rows.slice(0, limit).to_pylist(), _last_update(data), dt.version()
 
 
+def stock_alerts(uri, since, limit):
+    with _lock:
+        dt = _table(uri)
+        data = dt.to_pyarrow_dataset()
+        rows = data.to_table(filter=_since(data, "window_start", since)).to_pylist()
+        # Une ligne par mise à jour d'une alerte : sa valeur courante est la plus basse (le minimum de sa minute ne
+        # fait que baisser), détectée à la première écriture.
+        alerts = {}
+        for r in rows:
+            a = alerts.get(r["alert_id"])
+            if a is None:
+                alerts[r["alert_id"]] = {**r, "detected_at": r["updated_at"]}
+                continue
+            first, last = min(a["detected_at"], r["updated_at"]), max(a["updated_at"], r["updated_at"])
+            if r["value"] < a["value"]:
+                a.update(r)
+            a["detected_at"], a["updated_at"] = first, last
+        recent = sorted(alerts.values(), key=lambda a: (a["window_start"], a["alert_id"]), reverse=True)
+        return recent[:limit], _last_update(data), dt.version()
+
+
 def recommendations(reco_uri, features_uri, catalog_uri, product_id):
     with _lock:
         reco = _table(reco_uri)
