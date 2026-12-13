@@ -9,6 +9,7 @@ TOPICS = {
     "order_created": "orders.events",
     "order_confirmed": "orders.events",
     "order_failed": "orders.events",
+    # Format du service Payments : payment_id, order_id, amount_cents, currency, status, reason ; clé payment_id.
     "payment_succeeded": "payments.events",
     "payment_failed": "payments.events",
     # available_quantity : disponible de la ligne produit/entrepôt après l'opération (physique moins réservé).

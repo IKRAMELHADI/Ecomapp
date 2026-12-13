@@ -63,14 +63,14 @@ def payment_event(order_id, amount, paid, correlation_id, event_time):
 
 
 def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=15, now=None, invalid=0.0, replays=0.0,
-                 payments=False, incoherent=0.0):
+                 payments=False, incoherent=0.0, payment_replays=0.0, failure_burst=None):
     rng = random.Random(seed)
     now = now or datetime.now(timezone.utc)
     events = []
     # Identifiants uniques d'un lancement à l'autre, comme ceux d'Orders : le KPI dédoublonne par commande.
     first_id = int(now.timestamp() * 1_000_000)
     stats = {"orders": count, "confirmed": 0, "failed": 0, "revenue_cents": 0, "duplicates": 0, "replays": 0, "late": 0,
-             "invalid": {kind: 0 for kind in BROKEN_KINDS}, "payments_failed": 0,
+             "invalid": {kind: 0 for kind in BROKEN_KINDS}, "payments_failed": 0, "payment_replays": 0, "burst": 0,
              "incoherent": {kind: [] for kind in INCOHERENT_KINDS + (PAYMENT_INCOHERENT_KINDS if payments else [])}}
     kinds = list(stats["incoherent"])
     # Ce que compte le KPI du flux : la première confirmation de chaque commande.
@@ -82,6 +82,10 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
             for pid in rng.sample(sorted(PRICES), rng.randint(1, 3))
         ]
         order_id = first_id + n
+        # Rafale de refus : des commandes au-dessus de 200 €, pour faire un pic d'échecs de paiement.
+        if failure_burst and failure_burst[0] <= n < failure_burst[0] + failure_burst[1]:
+            items = [{"product_id": 1004, "quantity": 2, "unit_price_cents": PRICES[1004]}]
+            stats["burst"] += 1
         total = sum(i["quantity"] * i["unit_price_cents"] for i in items)
         event_time = now + timedelta(seconds=n / rate if rate else 0)
         if rng.random() < late:
@@ -116,6 +120,10 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
             amount = total + 100 if kind == "montant_paiement" else total
             saga.append(payment_event(order_id, amount, paid, created["correlation_id"], event_time))
             stats["payments_failed"] += not paid
+            # Un relais qui republie le paiement sans le garder : nouvel event_id, même payment_id.
+            if payment_replays and rng.random() < payment_replays:
+                saga.append(payment_event(order_id, amount, paid, created["correlation_id"], event_time))
+                stats["payment_replays"] += 1
         saga.append(result)
         if kind == "issues_contradictoires":
             opposite = {"order_id": order_id, "status": "payment_failed" if paid else "paid", "total_cents": total,
@@ -214,12 +222,17 @@ def main():
     parser.add_argument("--payments", action="store_true", help="publie aussi les paiements dans payments.events")
     parser.add_argument("--incoherent", type=float, default=0.0,
                         help="part des commandes avec une incohérence métier (événements valides)")
+    parser.add_argument("--payment-replays", type=float, default=0.0,
+                        help="part des paiements republiés avec un nouvel event_id")
+    parser.add_argument("--failure-burst", type=lambda v: tuple(int(x) for x in v.split(":")),
+                        help="DEBUT:NOMBRE, commandes forcées au-dessus de 200 €, donc refusées")
     parser.add_argument("--oracle", help="fichier JSON où écrire les compteurs et les incohérences, pour les preuves")
     args = parser.parse_args()
 
     events, stats = order_events(
         args.count, args.rate, args.seed, args.duplicates, args.late, args.late_minutes, invalid=args.invalid,
-        replays=args.replays, payments=args.payments, incoherent=args.incoherent,
+        replays=args.replays, payments=args.payments, incoherent=args.incoherent, payment_replays=args.payment_replays,
+        failure_burst=args.failure_burst,
     )
     errors, elapsed = send(events, os.environ.get("KAFKA_BOOTSTRAP", "localhost:9094"), args.rate, args.topic)
 
@@ -232,7 +245,9 @@ def main():
     print(f"En retard de {args.late_minutes} min : {stats['late']}")
     print(f"Invalides : {sum(stats['invalid'].values())} {stats['invalid']}")
     if args.payments:
-        print(f"Paiements refusés : {stats['payments_failed']}")
+        print(f"Paiements refusés : {stats['payments_failed']}, republiés : {stats['payment_replays']}")
+    if args.failure_burst:
+        print(f"Commandes de la rafale de refus : {stats['burst']}")
     if args.incoherent:
         print(f"Incohérences : { {kind: len(ids) for kind, ids in stats['incoherent'].items()} }")
     if args.oracle:

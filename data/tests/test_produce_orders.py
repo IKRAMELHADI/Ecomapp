@@ -101,6 +101,33 @@ def test_pace_counts_one_slot_per_order_and_none_for_broken_messages():
     for kind in ("json_illisible", "montant_decimal", "event_id_absent", "heure_hors_utc"):
         assert operation_id(broken_event(kind, 1, NOW), ("order_created",)) is None
 
+
+def test_failure_burst_forces_refused_payments():
+    events, stats = order_events(60, seed=19, payments=True, failure_burst=(10, 25), now=NOW)
+
+    first = int(NOW.timestamp() * 1_000_000)
+    burst = {first + n for n in range(10, 35)}
+    refused = {e["payload"]["order_id"] for e in of_type(events, "payment_failed")}
+    assert stats["burst"] == 25
+    assert burst <= refused
+    assert all(e["event_type"] == "order_failed" for e in events
+               if e["event_type"].startswith("order_") and e["event_type"] != "order_created"
+               and e["payload"]["order_id"] in burst)
+
+
+def test_payment_replays_resend_a_payment_with_a_new_event_id():
+    events, stats = order_events(50, seed=20, payments=True, payment_replays=1.0, now=NOW)
+
+    payments = of_type(events, "payment_succeeded", "payment_failed")
+    assert stats["payment_replays"] == 50 and len(payments) == 100
+    assert len({p["event_id"] for p in payments}) == 100
+    assert len({p["payload"]["payment_id"] for p in payments}) == 50
+    by_id = {}
+    for p in payments:
+        by_id.setdefault(p["payload"]["payment_id"], []).append((p["event_type"], p["payload"], p["event_time"]))
+    assert all(a == b for a, b in by_id.values())
+
+
 def test_same_seed_gives_same_orders():
     first, _ = order_events(20, seed=7, duplicates=0.3, late=0.3, now=NOW)
     second, _ = order_events(20, seed=7, duplicates=0.3, late=0.3, now=NOW)
