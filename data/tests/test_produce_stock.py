@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from events import TOPICS, check_event
-from produce_stock import iso_minute, stock_events
+from produce_stock import WAREHOUSE_CAPACITIES, fill_pct, iso_minute, stock_events, warehouse_events
 
 NOW = datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc)
 
@@ -123,3 +123,88 @@ def test_order_ids_do_not_repeat_between_runs():
 
     ids = lambda events: {e["payload"]["order_id"] for e in events if "order_id" in e["payload"]}
     assert ids(first).isdisjoint(ids(later))
+
+
+def test_fill_rate_is_rounded_up_so_the_threshold_stays_exact():
+    assert (fill_pct(900, 1000), fill_pct(901, 1000), fill_pct(1000, 1000), fill_pct(0, 800)) == (90, 91, 100, 0)
+
+
+def test_every_warehouse_event_is_valid_and_keyed_by_warehouse():
+    events, _ = warehouse_events(300, rate=5, seed=1, duplicates=0.2, late=0.1, now=NOW)
+
+    assert all(check_event(e) == [] for e in events)
+    assert {TOPICS[e["event_type"]] for e in events} == {"logistics.events"}
+    assert all(e["aggregate_id"] == str(e["payload"]["warehouse_id"]) for e in events)
+    assert {e["payload"]["warehouse_id"] for e in events} == set(WAREHOUSE_CAPACITIES)
+
+
+def test_stock_stays_within_capacity():
+    events, _ = warehouse_events(2000, rate=5, seed=2, now=NOW)
+
+    assert all(0 <= e["payload"]["stock_quantity"] <= e["payload"]["capacity_units"] for e in events)
+    assert all(e["payload"]["capacity_units"] == WAREHOUSE_CAPACITIES[e["payload"]["warehouse_id"]] for e in events)
+
+
+def test_expected_alerts_are_the_minutes_above_the_threshold():
+    events, stats = warehouse_events(900, rate=3, seed=6, duplicates=0.1, now=NOW)
+
+    peaks, at_limit = {}, set()
+    for e in unique(events):
+        p = e["payload"]
+        key = "{}:{}".format(p["warehouse_id"], iso_minute(datetime.fromisoformat(e["event_time"])))
+        # Recalcul en fractions exactes plutôt qu'avec fill_pct.
+        if p["stock_quantity"] * 100 > 90 * p["capacity_units"]:
+            pct = -(-p["stock_quantity"] * 100 // p["capacity_units"])
+            peaks[key] = max(peaks.get(key, 0), pct)
+        elif p["stock_quantity"] * 100 > 89 * p["capacity_units"]:
+            at_limit.add(key)
+    assert stats["alerts"] == dict(sorted(peaks.items()))
+    assert any(v == 100 for v in peaks.values()) and any(90 < v < 100 for v in peaks.values())
+    # Une minute monte entre 89 et 90 % sans dépasser 90 % : pas d'alerte.
+    assert at_limit - set(peaks)
+
+
+def test_last_state_of_each_warehouse():
+    events, stats = warehouse_events(500, rate=5, seed=4, now=NOW)
+
+    last = {}
+    for e in events:
+        p = e["payload"]
+        last[str(p["warehouse_id"])] = {"stock_quantity": p["stock_quantity"], "capacity_units": p["capacity_units"],
+                                        "at": e["event_time"]}
+    assert stats["fills"] == last
+
+
+def test_each_saturation_knows_since_when_its_warehouse_was_high():
+    events, stats = warehouse_events(900, rate=3, seed=5, now=NOW)
+
+    by_warehouse = defaultdict(list)
+    for e in unique(events):
+        p = e["payload"]
+        by_warehouse[p["warehouse_id"]].append((e["event_time"], p["stock_quantity"] * 100 / p["capacity_units"]))
+    for s in stats["saturations"]:
+        history = by_warehouse[s["warehouse_id"]]
+        assert (s["at"], 100.0) in history
+        before = [f for t, f in history if t < s["high_since"]]
+        assert not before or before[-1] <= 90
+        assert all(f > 90 for t, f in history if s["high_since"] <= t <= s["at"])
+        assert s["lead_seconds"] >= 0
+    # Le scénario de la preuve doit montrer les deux cas : une montée pas à pas et un entrepôt rempli d'un coup.
+    leads = [s["lead_seconds"] for s in stats["saturations"]]
+    assert min(leads) == 0 and max(leads) >= 10
+
+
+def test_late_warehouse_events_are_backdated_and_left_out_of_the_oracle():
+    events, stats = warehouse_events(10, rate=0, seed=6, late=1.0, late_minutes=15, now=NOW)
+
+    assert stats["late"] == 10
+    assert {e["event_time"] for e in events} == {"2026-12-13T09:45:00.000Z"}
+    assert (stats["alerts"], stats["fills"], stats["saturations"]) == ({}, {}, [])
+
+
+def test_same_seed_gives_same_warehouse_events():
+    first = warehouse_events(200, rate=5, seed=7, now=NOW)
+    second = warehouse_events(200, rate=5, seed=7, now=NOW)
+
+    assert first[1] == second[1]
+    assert [(e["event_time"], e["payload"]) for e in first[0]] == [(e["event_time"], e["payload"]) for e in second[0]]

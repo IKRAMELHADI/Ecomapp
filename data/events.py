@@ -18,6 +18,9 @@ TOPICS = {
     "stock_adjusted": "inventory.events",
     # Calculé par Spark (alerte rupture proche), publié par aucun service.
     "stock_low": "inventory.events",
+    # Un par entrepôt, clé warehouse_id : stock_quantity = stock physique total de l'entrepôt après l'opération, avec
+    # capacity_units. Inventory a ce total sous verrou quand il contrôle la capacité ; Spark ne peut pas le refaire à
+    # partir des stock_*, qui ne donnent que le disponible d'une ligne.
     "warehouse_stock_updated": "logistics.events",
     "delivery_updated": "logistics.events",
     "product_created": "catalog.events",
@@ -92,6 +95,9 @@ def check_event(event):
             errors.append(f"{key} doit être un entier positif en centimes")
         if (key == "quantity" or key.endswith("_quantity")) and (type(value) is not int or value < 0):
             errors.append(f"{key} doit être un entier positif ou nul")
+        # Diviseur du taux de remplissage.
+        if key == "capacity_units" and (type(value) is not int or value <= 0):
+            errors.append("capacity_units doit être un entier strictement positif")
 
     return errors
 

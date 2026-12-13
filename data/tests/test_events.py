@@ -81,6 +81,20 @@ def test_stock_events_have_their_topic():
         assert (TOPICS[kind], check_event(event)) == ("inventory.events", [])
 
 
+def test_warehouse_event_has_its_topic():
+    event = make_event("warehouse_stock_updated", "1", {"warehouse_id": 1, "stock_quantity": 0, "capacity_units": 1})
+
+    assert (TOPICS["warehouse_stock_updated"], check_event(event)) == ("logistics.events", [])
+
+
+@pytest.mark.parametrize("capacity", [0, -1, 2.5, True, "100", None])
+def test_capacity_must_be_strictly_positive_int(capacity):
+    event = make_event("warehouse_stock_updated", "1", {"warehouse_id": 1, "stock_quantity": 10,
+                                                         "capacity_units": capacity})
+
+    assert check_event(event) == ["capacity_units doit être un entier strictement positif"]
+
+
 def test_errors_are_all_reported():
     event = order_event(event_id="abc", event_type="order_deleted", payload={"total_cents": -5})
 
