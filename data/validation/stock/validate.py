@@ -1,4 +1,5 @@
-"""Taux de rupture lu dans le vrai service Stock d'Ameni : chiffre exact, mis à jour à chaque mouvement, null si Stock tombe.
+"""Taux de rupture et produits bientôt en rupture lus dans le vrai service Stock d'Ameni : chiffres exacts, mis à jour à
+chaque mouvement, null si Stock tombe.
 
 Lancer depuis la racine du dépôt : python data/validation/stock/validate.py
 Prérequis : JWT_SECRET et LAKE_API_SECRET dans l'environnement ou dans .env, MinIO démarré avec ses comptes,
@@ -33,6 +34,9 @@ SUMMARY = f"{API}/v1/dashboard/summary"
 TARGET_DOWN_S = 3
 # Produits propres à ce lancement : un relancement ne retombe pas sur les lignes du précédent.
 BASE = 2_000_000 + int(time.time()) % 1_000_000 * 5
+# Même seuil que l'API (compose : LOW_STOCK_THRESHOLD, 5 par défaut) ; elle en montre 20 lignes au plus.
+LOW = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
+LOW_SHOWN = 20
 
 ENV = dict(os.environ)
 if (ROOT / ".env").exists():
@@ -79,14 +83,20 @@ def summary(day=None):
 def oracle():
     # Recalcul indépendant de l'API : disponibilité de chaque produit relue par GET /v1/inventory?product_id=.
     _, lines = call("GET", f"{INVENTORY}/v1/inventory")
-    available = {}
+    available, low = {}, []
     for product in sorted({line["product_id"] for line in lines}):
         _, rows = call("GET", f"{INVENTORY}/v1/inventory?product_id={product}")
         available[product] = sum(r["available_quantity"] for r in rows)
+        low += [{"product_id": product, "warehouse_id": r["warehouse_id"], "available_quantity": r["available_quantity"]}
+                for r in rows if r["available_quantity"] <= LOW]
     out = sum(1 for qty in available.values() if qty <= 0)
+    low.sort(key=lambda r: (r["available_quantity"], r["product_id"], r["warehouse_id"]))
     return {"products": len(available), "out_of_stock": out,
             "rate": round(100 * out / len(available), 1) if available else None,
-            "mine_out": sorted(p - BASE for p, qty in available.items() if p >= BASE and qty <= 0)}
+            "mine_out": sorted(p - BASE for p, qty in available.items() if p >= BASE and qty <= 0),
+            "low": low[:LOW_SHOWN], "low_lines": len(low),
+            "mine_low": [[r["product_id"] - BASE, r["warehouse_id"], r["available_quantity"]] for r in low
+                         if r["product_id"] >= BASE]}
 
 
 def ok(status, body):
@@ -137,31 +147,41 @@ def main():
 
     stages = []
 
-    def stage(name, expected_mine):
+    def stage(name, expected_mine, expected_low):
         status, body, elapsed = summary()
         body = ok(status, body)
         ref = oracle()
         stock = body["sources"]["stock"]
         got = {"products": stock["products"], "out_of_stock": stock["out_of_stock"], "rate": body["stockout_rate_pct"]}
         exact = got == {k: ref[k] for k in ("products", "out_of_stock", "rate")}
+        # Mes lignes basses : (produit 1 à 5, entrepôt a ou b, disponible), dans l'ordre de la liste.
+        mine_low = [[p, "ab"[wh.index(w)] if w in wh else w, q] for p, w, q in ref["mine_low"]]
+        low_exact = body["low_stock"] == ref["low"] and stock["low_stock_lines"] == ref["low_lines"]
         stages.append({"etape": name, "api": got, "recalcul": {k: ref[k] for k in ("products", "out_of_stock", "rate")},
                        "statut": stock["status"], "mes_produits_en_rupture": ref["mine_out"], "attendus": expected_mine,
-                       "duree_ms": elapsed, "ok": exact and stock["status"] == "ok" and ref["mine_out"] == expected_mine})
+                       "lignes_basses_api": stock["low_stock_lines"], "lignes_basses_recalcul": ref["low_lines"],
+                       "low_stock_exact": low_exact, "mes_lignes_basses": mine_low, "lignes_basses_attendues": expected_low,
+                       "duree_ms": elapsed,
+                       "ok": exact and low_exact and stock["status"] == "ok" and ref["mine_out"] == expected_mine
+                       and mine_low == expected_low})
         print(f"stock {name} : taux {got['rate']} % ({got['out_of_stock']}/{got['products']}), "
-              f"recalcul {ref['rate']} %, mes ruptures {ref['mine_out']} en {elapsed} ms", flush=True)
+              f"recalcul {ref['rate']} %, mes ruptures {ref['mine_out']}, lignes basses {stock['low_stock_lines']} "
+              f"(recalcul {ref['low_lines']}), mes lignes basses {mine_low} en {elapsed} ms", flush=True)
 
-    stage("avant", [])
+    wh = []
+    stage("avant", [], [])
 
     # Cinq produits, deux entrepôts : 1 a du stock dans un seul, 2 sera entièrement réservé, 3 vendu, 4 vide, 5 normal.
-    wh = [ok(*call("POST", f"{INVENTORY}/v1/warehouses", {"name": f"preuve-{STAMP}-{n}", "capacity_units": 1000}))["id"]
-          for n in ("a", "b")]
+    wh += [ok(*call("POST", f"{INVENTORY}/v1/warehouses", {"name": f"preuve-{STAMP}-{n}", "capacity_units": 1000}))["id"]
+           for n in ("a", "b")]
     for offset, warehouse, quantity in [(1, wh[0], 10), (1, wh[1], 0), (2, wh[0], 5), (3, wh[0], 3), (4, wh[0], 0),
                                         (5, wh[0], 8)]:
         status, body = call("POST", f"{INVENTORY}/v1/inventory",
                             {"product_id": BASE + offset, "warehouse_id": warehouse, "quantity": quantity})
         if status != 201:
             raise SystemExit(f"création du stock en échec ({status}) : {body}")
-    stage("stock créé", [4])
+    # Produit 1 : vide dans l'entrepôt b, en stock dans a. Listé dans low_stock, mais pas compté en rupture.
+    stage("stock créé", [4], [[1, "b", 0], [4, "a", 0], [3, "a", 3], [2, "a", 5]])
 
     def reserve(offset, quantity, order):
         status, body = call("POST", f"{INVENTORY}/v1/reservations",
@@ -174,13 +194,13 @@ def main():
     held = reserve(2, 5, 1)
     sold = reserve(3, 3, 2)
     ok(*call("POST", f"{INVENTORY}/v1/reservations/{sold}/confirm"))
-    stage("produit 2 réservé en entier, produit 3 vendu", [2, 3, 4])
+    stage("produit 2 réservé en entier, produit 3 vendu", [2, 3, 4], [[1, "b", 0], [2, "a", 0], [3, "a", 0], [4, "a", 0]])
 
     ok(*call("POST", f"{INVENTORY}/v1/reservations/{held}/release"))
-    stage("réservation du produit 2 libérée", [3, 4])
+    stage("réservation du produit 2 libérée", [3, 4], [[1, "b", 0], [3, "a", 0], [4, "a", 0], [2, "a", 5]])
 
     ok(*call("PUT", f"{INVENTORY}/v1/inventory/{BASE + 4}", {"warehouse_id": wh[0], "quantity": 6, "expected_quantity": 0}))
-    stage("produit 4 réapprovisionné", [3])
+    stage("produit 4 réapprovisionné", [3], [[1, "b", 0], [3, "a", 0], [2, "a", 5]])
 
     yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()
     _, past, _ = summary(yesterday)
@@ -197,7 +217,7 @@ def main():
     started = time.monotonic()
     wait("taux de nouveau servi", lambda: summary()[1]["sources"]["stock"]["status"] == "ok", 60)
     back_s = round(time.monotonic() - started, 1)
-    stage("après redémarrage d'Inventory", [3])
+    stage("après redémarrage d'Inventory", [3], [[1, "b", 0], [3, "a", 0], [2, "a", 5]])
 
     if not attached:
         quiet(["docker", "network", "disconnect", network, INVENTORY_CONTAINER])
@@ -207,7 +227,11 @@ def main():
          all(s["api"] == s["recalcul"] for s in stages)),
         ("à chaque étape, les ruptures de mes produits sont celles du scénario (réservé = indisponible, tous entrepôts)",
          all(s["mes_produits_en_rupture"] == s["attendus"] for s in stages)),
-        ("le taux suit chaque mouvement de stock dès l'appel suivant, source ok", all(s["ok"] for s in stages)),
+        (f"à chaque étape, low_stock (20 lignes au plus) et son total égaux au recalcul ligne par ligne, seuil {LOW}",
+         all(s["low_stock_exact"] for s in stages)),
+        ("à chaque étape, mes lignes basses sont celles du scénario, ligne vide d'un entrepôt comprise",
+         all(s["mes_lignes_basses"] == s["lignes_basses_attendues"] for s in stages)),
+        ("taux et liste suivent chaque mouvement de stock dès l'appel suivant, source ok", all(s["ok"] for s in stages)),
         ("un autre jour : taux null, source autre_jour", other_day == {"taux": None, "statut": "autre_jour"}),
         (f"Stock arrêté : 200 en moins de {TARGET_DOWN_S} s, taux null, source indisponible, commandes servies",
          outage["code"] == 200 and outage["taux"] is None and outage["statut"] == "indisponible"
@@ -219,7 +243,7 @@ def main():
                "autre_jour": other_day, "stock_arrete": outage, "retour_apres_redemarrage_s": back_s}
     (RUN / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     lines = [
-        "# Taux de rupture lu dans le service Stock",
+        "# Taux de rupture et produits bientôt en rupture lus dans le service Stock",
         "",
         f"Lancée le {STAMP} contre `{SUMMARY}` et Inventory (`{INVENTORY}`). État : **{state}**.",
         "",
@@ -234,6 +258,14 @@ def main():
         *[f"| {s['etape']} | {s['api']['rate']} % ({s['api']['out_of_stock']} / {s['api']['products']}) | "
           f"{s['recalcul']['rate']} % ({s['recalcul']['out_of_stock']} / {s['recalcul']['products']}) | "
           f"{s['mes_produits_en_rupture']} ({s['attendus']}) | {s['duree_ms']} ms |" for s in stages],
+        "",
+        f"## Produits bientôt en rupture (seuil {LOW}, lignes produit/entrepôt)",
+        "",
+        "| Étape | API : lignes basses | Recalcul | Liste identique | Mes lignes basses (attendues) |",
+        "|---|---|---|---|---|",
+        *[f"| {s['etape']} | {s['lignes_basses_api']} | {s['lignes_basses_recalcul']} | "
+          f"{'oui' if s['low_stock_exact'] else 'non'} | {s['mes_lignes_basses']} ({s['lignes_basses_attendues']}) |"
+          for s in stages],
         "",
         f"Autre jour ({yesterday}) : taux {other_day['taux']}, source `{other_day['statut']}`.",
         "",

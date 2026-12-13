@@ -364,6 +364,36 @@
       "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
+      "chemin": "consumption/preuve-stock-alertes/*/alerts_stock",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Tables de preuve de l'alerte « rupture proche » (exactitude, arrêt brutal et reprise, délai, débit), une par run.",
+      "origine": "Mouvements de stock de test envoyés dans inventory.events par data/validation/stock-alerts/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Une table à chaque run de la preuve.",
+      "produit_par": "data/validation/stock-alerts/validate.py",
+      "transformations": "Mêmes traitements que consumption/alerts_stock.",
+      "cle": ["alert_id", "updated_at"],
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
+    },
+    {
+      "chemin": "consumption/preuve-stock-alertes/*/alerts",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Tables des alertes de pic créées par la preuve de l'alerte « rupture proche », une par run, pour isoler la requête du pic des tables réelles. Vides : aucune commande n'est envoyée.",
+      "origine": "Topic orders.events (Kafka), lu à partir de la fin au démarrage de la preuve.",
+      "responsable": "Idriss",
+      "frequence": "Une table à chaque run de la preuve.",
+      "produit_par": "data/validation/stock-alerts/validate.py",
+      "transformations": "Mêmes traitements que consumption/alerts.",
+      "cle": ["alert_id"],
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
+    },
+    {
       "chemin": "consumption/preuve-streaming/*/orders_per_minute",
       "zone": "consumption",
       "format": "delta",
