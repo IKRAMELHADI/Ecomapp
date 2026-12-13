@@ -11,6 +11,7 @@ from events import TOPICS
 from load_olist_raw import minio_client
 
 BUCKET = "checkpoints"
+KAFKA_TIMEOUT = 1
 # Flux -> dossier de son checkpoint. Le lag se lit ici et non dans le job, pour rester visible quand le job est arrêté.
 CHECKPOINTS = {
     "stream_orders": "orders_per_minute",
@@ -59,11 +60,13 @@ class DataCollector:
         self.lake = lake
 
     def kafka_ends(self):
-        topics = self.consumer.list_topics(timeout=2).topics
+        # Kafka arrêté : répondre aquasave_kafka_up 0 en 1 s, sous le délai de collecte de 2 s, sinon c'est
+        # l'exporteur qui paraît arrêté au lieu de Kafka.
+        topics = self.consumer.list_topics(timeout=KAFKA_TIMEOUT).topics
         ends = {}
         for topic in sorted(set(TOPICS.values()) & set(topics)):
             ends[topic] = {
-                p: self.consumer.get_watermark_offsets(TopicPartition(topic, p), timeout=2)
+                p: self.consumer.get_watermark_offsets(TopicPartition(topic, p), timeout=KAFKA_TIMEOUT)
                 for p in topics[topic].partitions
             }
         return ends

@@ -32,14 +32,16 @@ def test_lag_per_topic_with_a_partition_missing_from_the_checkpoint():
 
 class FakeKafka:
     def __init__(self, ends, down=False):
-        self.ends, self.down = ends, down
+        self.ends, self.down, self.timeouts = ends, down, []
 
     def list_topics(self, timeout):
+        self.timeouts.append(timeout)
         if self.down:
             raise KafkaException("injoignable")
         return SimpleNamespace(topics={t: SimpleNamespace(partitions=dict.fromkeys(p)) for t, p in self.ends.items()})
 
     def get_watermark_offsets(self, tp, timeout):
+        self.timeouts.append(timeout)
         return self.ends[tp.topic][tp.partition]
 
 
@@ -85,9 +87,22 @@ def test_collector_reads_lag_from_the_last_committed_batch():
     assert not any(("stream", "alerts") in labels for _, labels in got)
 
 
-def test_kafka_down_keeps_checkpoints_and_drops_lag():
-    got = samples(DataCollector(FakeKafka({}, down=True), FakeLake(lake_files())))
+def test_kafka_calls_give_up_before_the_scrape_timeout():
+    # Délai de collecte de l'exporteur : 2 s dans data/prometheus/prometheus.yml.
+    kafka = FakeKafka({"orders.events": {0: (0, 5), 1: (0, 7)}})
 
+    DataCollector(kafka, FakeLake({})).collect()
+
+    assert len(kafka.timeouts) == 3
+    assert max(kafka.timeouts) <= 1
+
+
+def test_kafka_down_keeps_checkpoints_and_drops_lag():
+    kafka = FakeKafka({}, down=True)
+
+    got = samples(DataCollector(kafka, FakeLake(lake_files())))
+
+    assert kafka.timeouts == [1]
     assert got[("aquasave_kafka_up", ())] == 0
     assert not any(name in ("aquasave_kafka_lag_messages", "aquasave_kafka_messages_total") for name, _ in got)
     assert ("aquasave_stream_checkpoint_timestamp_seconds", (("stream", "stream_orders"),)) in got
