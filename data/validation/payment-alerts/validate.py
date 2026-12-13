@@ -297,13 +297,14 @@ def phase(spec):
         if time.monotonic() > deadline or not running(JOB):
             raise SystemExit(f"le job des paiements n'a pas démarré ({tag})")
         time.sleep(2)
-    # Les deux tables de stock et d'entrepôts n'existent pas sous ce préfixe : sources « indisponible ».
+    # Les tables de stock, d'entrepôts et de paniers n'existent pas sous ce préfixe : sources « indisponible ».
     run(f"api-{tag}", ["docker", "run", "-d", "--name", API, *NETWORK, "-e", "MINIO_ENDPOINT=http://minio:9000",
                        *API_ACCOUNT, "-e", "JWT_SECRET", "-e", f"ALERTS_TABLE=s3://{prefix}/alerts",
                        "-e", f"ALERTS_STOCK_TABLE=s3://{prefix}/alerts_stock",
                        "-e", f"WAREHOUSE_FILL_TABLE=s3://{prefix}/warehouse_fill",
                        "-e", f"PAYMENT_FAILURES_TABLE=s3://{prefix}/payment_failures",
-                       "-e", f"PAYMENT_PEAKS_TABLE=s3://{prefix}/payment_peaks", "market-dashboard-api"])
+                       "-e", f"PAYMENT_PEAKS_TABLE=s3://{prefix}/payment_peaks",
+                       "-e", f"CART_SESSIONS_TABLE=s3://{prefix}/cart_sessions", "market-dashboard-api"])
     polls = RUN / f"sondes-{tag}.jsonl"
     polls.touch()
     since = (started - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:00Z")

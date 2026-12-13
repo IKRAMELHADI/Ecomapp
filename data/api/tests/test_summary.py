@@ -16,6 +16,8 @@ from app.services import summary
 TS = pa.timestamp("us", tz="UTC")
 SCHEMA = pa.schema([("window_start", TS), ("window_end", TS), ("orders", pa.int64()), ("revenue_cents", pa.int64()),
                     ("updated_at", TS)])
+CART_SCHEMA = pa.schema([("session_id", pa.string()), ("window_start", TS), ("window_end", TS),
+                         ("alert_id", pa.string()), ("updated_at", TS)])
 NOW = datetime(2026, 12, 2, 10, 0, 0, tzinfo=timezone.utc)
 
 
@@ -34,6 +36,22 @@ def table(tmp_path, monkeypatch):
     path = str(tmp_path / "orders_per_minute")
     monkeypatch.setattr(config, "ORDERS_TABLE", path)
     return path
+
+
+# Absente par défaut : sans cela, la configuration pointerait vers MinIO.
+@pytest.fixture(autouse=True)
+def carts(tmp_path, monkeypatch):
+    path = str(tmp_path / "cart_sessions")
+    monkeypatch.setattr(config, "CART_SESSIONS_TABLE", path)
+    return path
+
+
+def write_sessions(path, sessions):
+    # Une session par (identifiant, fin) ; elle commence 34 min avant sa fin.
+    rows = [{"session_id": sid, "window_start": end - timedelta(minutes=34), "window_end": end,
+             "alert_id": f"panier_abandonne:{sid}" if abandoned else None, "updated_at": end + timedelta(minutes=10)}
+            for sid, end, abandoned in sessions]
+    write_deltalake(path, pa.Table.from_pylist(rows, schema=CART_SCHEMA), mode="append")
 
 
 class Inventory(BaseHTTPRequestHandler):
@@ -239,3 +257,44 @@ def test_low_stock_shows_twenty_lines_and_counts_them_all(table, inventory):
 
     assert [l["product_id"] for l in s["low_stock"]] == [300] + list(range(176, 195))
     assert s["sources"]["stock"]["low_stock_lines"] == 26
+
+
+def test_abandonment_rate_counts_the_sessions_closed_that_day(table, carts):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    # 16 sessions closes le 2, dont une commencée la veille ; une abandonnée : 6,25 % arrondi à 6,3.
+    sessions = [("s0", at(0, 20), True)] + [(f"s{n}", at(9, n), False) for n in range(1, 16)]
+    write_sessions(carts, sessions + [("hier", at(23, 50, day=1), True), ("demain", at(0, 10, day=3), True)])
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (s["abandoned_carts"], s["cart_abandonment_rate_pct"]) == (1, 6.3)
+    assert (s["sources"]["paniers"]["table"], s["sources"]["paniers"]["status"]) == (carts, "ok")
+    assert summary.build(date(2026, 12, 1), now=NOW)["abandoned_carts"] == 1
+
+
+def test_a_session_written_twice_counts_once(table, carts):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    write_sessions(carts, [("s1", at(9, 0), True), ("s2", at(9, 5), False), ("s3", at(9, 6), False)])
+    write_sessions(carts, [("s1", at(9, 0), True)])
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (s["abandoned_carts"], s["cart_abandonment_rate_pct"]) == (1, 33.3)
+
+
+def test_no_closed_session_gives_no_rate(table, carts):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    write_sessions(carts, [("s1", at(9, 0, day=1), True)])
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (s["abandoned_carts"], s["cart_abandonment_rate_pct"], s["sources"]["paniers"]["status"]) == (0, None, "ok")
+
+
+def test_missing_cart_table_leaves_the_carts_empty(table):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (s["orders"], s["abandoned_carts"], s["cart_abandonment_rate_pct"]) == (2, None, None)
+    assert (s["sources"]["paniers"]["status"], s["sources"]["paniers"]["version"]) == ("indisponible", None)

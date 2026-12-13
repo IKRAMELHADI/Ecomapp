@@ -54,7 +54,7 @@ paths:
     get:
       summary: >
         Alertes détectées par le streaming (pics de commandes, ruptures proches, saturations d'entrepôt, paiements
-        refusés et pics de refus), des plus récentes aux plus anciennes
+        refusés, pics de refus et paniers abandonnés), des plus récentes aux plus anciennes
       operationId: getAlerts
       security:
         - bearerAuth: []
@@ -201,7 +201,7 @@ components:
     Summary:
       type: object
       required: [date, orders, revenue_cents, average_basket_cents, currency, orders_by_hour, stockout_rate_pct, low_stock,
-                 sources]
+                 abandoned_carts, cart_abandonment_rate_pct, sources]
       properties:
         date:
           type: string
@@ -239,6 +239,19 @@ components:
             sources.stock.low_stock_lines. Lu au même appel que le taux de rupture, null dans les mêmes cas.
           items:
             $ref: "#/components/schemas/LowStockLine"
+        abandoned_carts:
+          type: [integer, "null"]
+          description: >
+            Sessions de panier abandonnées (au moins une mise à jour du panier, aucun passage en caisse) closes ce
+            jour-là. Une session se clôt 30 min après son dernier événement de panier et compte le jour de sa clôture.
+            null si la table des sessions manque (sources.paniers.status = indisponible).
+          example: 14
+        cart_abandonment_rate_pct:
+          type: [number, "null"]
+          description: >
+            Paniers abandonnés divisés par les sessions de panier closes ce jour-là, payées comprises ; en %, à une
+            décimale, moitié vers le haut. null sans session close ou si la table manque.
+          example: 27.5
         sources:
           $ref: "#/components/schemas/Sources"
     LowStockLine:
@@ -265,12 +278,14 @@ components:
           type: integer
     Sources:
       type: object
-      required: [orders, stock]
+      required: [orders, stock, paniers]
       properties:
         orders:
           $ref: "#/components/schemas/TableSource"
         stock:
           $ref: "#/components/schemas/StockSource"
+        paniers:
+          $ref: "#/components/schemas/TableSource"
     TableSource:
       type: object
       required: [table, version, last_update, age_seconds, status]
@@ -290,8 +305,8 @@ components:
           type: string
           enum: [ok, indisponible]
           description: >
-            indisponible : table absente ; dans /alerts, seules les tables des alertes de stock et du remplissage
-            des entrepôts peuvent l'être sans erreur 503.
+            indisponible : table absente. Dans /alerts, toutes les tables sauf celle des pics de commandes peuvent
+            l'être sans erreur 503 ; dans /summary, la table des sessions de panier.
     StockSource:
       type: object
       required: [status, read_at, products, out_of_stock, low_stock_lines]
@@ -323,19 +338,19 @@ components:
           example: "pic_commandes:2026-12-03T10:15Z"
         type:
           type: string
-          enum: [pic_commandes, rupture_proche, saturation_proche, echec_paiement, pic_echecs_paiement]
+          enum: [pic_commandes, rupture_proche, saturation_proche, echec_paiement, pic_echecs_paiement, panier_abandonne]
         severity:
           type: string
           enum: [attention, critique]
           description: >
             critique : rupture_proche avec un disponible nul, saturation_proche avec un entrepôt plein, et toujours
-            pic_echecs_paiement. echec_paiement est toujours attention.
+            pic_echecs_paiement. echec_paiement et panier_abandonne sont toujours attention.
         product_id:
           type: [integer, "null"]
           description: Ligne de stock concernée ; null pour les autres types.
         warehouse_id:
           type: [integer, "null"]
-          description: Entrepôt concerné ; null pour un pic de commandes et les alertes de paiement.
+          description: Entrepôt concerné ; null pour un pic de commandes, les alertes de paiement et les paniers.
         window_start:
           type: string
           format: date-time
@@ -347,11 +362,12 @@ components:
           description: >
             Commandes de la minute (pic_commandes), disponible le plus bas de la minute (rupture_proche),
             remplissage le plus haut de la minute en %, arrondi au pourcent supérieur (saturation_proche), montant
-            refusé en centimes (echec_paiement, la fenêtre est la minute du refus) ou paiements refusés de la minute
-            (pic_echecs_paiement).
+            refusé en centimes (echec_paiement, la fenêtre est la minute du refus), paiements refusés de la minute
+            (pic_echecs_paiement) ou valeur du dernier panier en centimes (panier_abandonne, la fenêtre est la
+            session : du premier événement de panier à 30 min après le dernier).
         threshold:
           type: [integer, "null"]
-          description: Seuil franchi, dans l'unité de value ; null pour echec_paiement, qui n'a pas de seuil.
+          description: Seuil franchi, dans l'unité de value ; null pour echec_paiement et panier_abandonne, sans seuil.
         message:
           type: string
         detected_at:
@@ -376,7 +392,7 @@ components:
           $ref: "#/components/schemas/AlertSources"
     AlertSources:
       type: object
-      required: [pics, stock, entrepots, paiements, pics_paiement]
+      required: [pics, stock, entrepots, paiements, pics_paiement, paniers]
       properties:
         pics:
           $ref: "#/components/schemas/TableSource"
@@ -387,6 +403,8 @@ components:
         paiements:
           $ref: "#/components/schemas/TableSource"
         pics_paiement:
+          $ref: "#/components/schemas/TableSource"
+        paniers:
           $ref: "#/components/schemas/TableSource"
     WarehouseList:
       type: object

@@ -27,6 +27,8 @@ def get(tok=None, **params):
 def table(tmp_path, monkeypatch):
     path = str(tmp_path / "orders_per_minute")
     monkeypatch.setattr(config, "ORDERS_TABLE", path)
+    # Absente : sans cela, la configuration pointerait vers MinIO.
+    monkeypatch.setattr(config, "CART_SESSIONS_TABLE", str(tmp_path / "cart_sessions"))
     write(path, [(at(8, 0), 2, 9_980, at(8, 1))])
     return path
 
@@ -56,6 +58,7 @@ def test_readers_get_the_summary(table, role):
     body = response.json()
     assert (body["date"], body["orders"], body["revenue_cents"], body["average_basket_cents"]) == ("2026-12-02", 2, 9_980, 4_990)
     assert body["orders_by_hour"] == [{"hour": "2026-12-02T08:00:00Z", "orders": 2, "revenue_cents": 9_980}]
+    assert (body["abandoned_carts"], body["sources"]["paniers"]["status"]) == (None, "indisponible")
 
 
 def test_bad_date_gives_422(table):

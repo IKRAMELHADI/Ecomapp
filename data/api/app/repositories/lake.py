@@ -111,6 +111,28 @@ def payment_peaks(uri, since, limit):
         return recent[:limit], _last_update(data), dt.version()
 
 
+def cart_alerts(uri, since, limit):
+    with _lock:
+        dt = _table(uri)
+        data = dt.to_pyarrow_dataset()
+        rows = data.to_table(filter=_since(data, "window_start", since) & pc.field("alert_id").is_valid()).to_pylist()
+        # Une ligne par session close, jamais mise à jour : une session écrite deux fois garde une seule alerte.
+        recent = _current_alerts(rows, "cart_total_cents", lambda new, old: False)
+        return recent[:limit], _last_update(data), dt.version()
+
+
+def closed_sessions(uri, start, end):
+    with _lock:
+        dt = _table(uri)
+        data = dt.to_pyarrow_dataset()
+        # Une session compte le jour où elle se clôt, 30 min après son dernier événement de panier.
+        day = _since(data, "window_end", start) & ~_since(data, "window_end", end)
+        rows = data.to_table(columns=["session_id", "window_start", "alert_id"], filter=day)
+        sessions = rows.group_by(["session_id", "window_start"]).aggregate([("alert_id", "count")])
+        abandoned = pc.sum(pc.greater(sessions["alert_id_count"], 0)).as_py() or 0
+        return sessions.num_rows, abandoned, _last_update(data), dt.version()
+
+
 def warehouse_states(uri):
     with _lock:
         dt = _table(uri)

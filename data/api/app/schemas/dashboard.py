@@ -34,6 +34,7 @@ class LowStockLine(BaseModel):
 class Sources(BaseModel):
     orders: TableSource
     stock: StockSource
+    paniers: TableSource
 
 
 class Summary(BaseModel):
@@ -45,6 +46,8 @@ class Summary(BaseModel):
     orders_by_hour: list[HourPoint]
     stockout_rate_pct: float | None
     low_stock: list[LowStockLine] | None
+    abandoned_carts: int | None
+    cart_abandonment_rate_pct: float | None
     sources: Sources
 
 
@@ -69,6 +72,7 @@ class AlertSources(BaseModel):
     entrepots: TableSource
     paiements: TableSource
     pics_paiement: TableSource
+    paniers: TableSource
 
 
 class AlertList(BaseModel):

@@ -1,11 +1,12 @@
 from datetime import datetime, time, timedelta, timezone
 
 import httpx
+from deltalake.exceptions import TableNotFoundError
 
 from app.clients import inventory
 from app.core import config
 from app.repositories import lake
-from app.services.freshness import table_source, utc
+from app.services.freshness import missing_source, table_source, utc
 
 # Avec le catalogue Olist chargé dans Stock, la liste complète pourrait compter des milliers de lignes.
 LOW_STOCK_SHOWN = 20
@@ -36,6 +37,21 @@ def stockout(day, now):
                                          "out_of_stock": out, "low_stock_lines": len(low)}
 
 
+def rate_pct(part, whole):
+    # Arrondi au dixième, moitié vers le haut, en entiers : 1 abandon sur 16 donne 6,3 et non 6,2.
+    return (2 * part * 1000 + whole) // (2 * whole) / 10 if whole else None
+
+
+def carts(start, now):
+    try:
+        sessions, abandoned, last, version = lake.closed_sessions(config.CART_SESSIONS_TABLE, start,
+                                                                  start + timedelta(days=1))
+    except TableNotFoundError:
+        # Le résumé reste servi tant que la requête des paniers n'a pas créé sa table.
+        return None, None, missing_source(config.CART_SESSIONS_TABLE)
+    return abandoned, rate_pct(abandoned, sessions), table_source(config.CART_SESSIONS_TABLE, version, last, now)
+
+
 def build(day, now=None):
     now = now or datetime.now(timezone.utc)
     start = datetime.combine(day, time(), timezone.utc)
@@ -50,6 +66,7 @@ def build(day, now=None):
     orders = sum(p["orders"] for p in hours.values())
     revenue = sum(p["revenue_cents"] for p in hours.values())
     rate, low, stock = stockout(day, now)
+    abandoned, abandon_rate, carts_source = carts(start, now)
 
     return {
         "date": day,
@@ -60,8 +77,11 @@ def build(day, now=None):
         "orders_by_hour": [hours[h] for h in sorted(hours)],
         "stockout_rate_pct": rate,
         "low_stock": low,
+        "abandoned_carts": abandoned,
+        "cart_abandonment_rate_pct": abandon_rate,
         "sources": {
             "orders": table_source(config.ORDERS_TABLE, version, last, now),
             "stock": stock,
+            "paniers": carts_source,
         },
     }

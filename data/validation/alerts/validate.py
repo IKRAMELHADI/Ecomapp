@@ -198,7 +198,9 @@ def main():
     run("api", ["docker", "run", "-d", "--name", API, "--network", "ecomapp_default", "-p", "127.0.0.1:8011:8000",
                 "-e", "MINIO_ENDPOINT=http://minio:9000", *API_ACCOUNT, "-e", "JWT_SECRET",
                 "-e", f"ALERTS_TABLE=s3://{TABLE}", "-e", f"PAYMENT_FAILURES_TABLE=s3://{PAYMENTS}/payment_failures",
-                "-e", f"PAYMENT_PEAKS_TABLE=s3://{PAYMENTS}/payment_peaks", "market-dashboard-api"])
+                "-e", f"PAYMENT_PEAKS_TABLE=s3://{PAYMENTS}/payment_peaks",
+                "-e", f"CART_SESSIONS_TABLE=s3://consumption/preuve-alertes/{STAMP}/cart_sessions",
+                "market-dashboard-api"])
 
     produce("normal", NORMAL)
     after_normal = api_alerts(started) or []

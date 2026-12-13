@@ -25,6 +25,10 @@ FAILURES_SCHEMA = pa.schema([("alert_id", pa.string()), ("type", pa.string()), (
 PEAKS_SCHEMA = pa.schema([("window_start", TS), ("window_end", TS), ("payments", pa.int64()), ("failures", pa.int64()),
                           ("threshold", pa.int64()), ("alert_id", pa.string()), ("severity", pa.string()),
                           ("message", pa.string()), ("updated_at", TS)])
+CART_SCHEMA = pa.schema([("session_id", pa.string()), ("window_start", TS), ("window_end", TS), ("updates", pa.int64()),
+                         ("checked_out", pa.bool_()), ("items_count", pa.int64()), ("cart_total_cents", pa.int64()),
+                         ("customer_id", pa.int64()), ("last_event_at", TS), ("alert_id", pa.string()),
+                         ("severity", pa.string()), ("message", pa.string()), ("updated_at", TS)])
 NOW = datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc)
 URL = "/v1/dashboard/alerts"
 
@@ -71,6 +75,24 @@ def peaks_table(tmp_path, monkeypatch):
     path = str(tmp_path / "payment_peaks")
     monkeypatch.setattr(config, "PAYMENT_PEAKS_TABLE", path)
     return path
+
+
+@pytest.fixture(autouse=True)
+def carts_table(tmp_path, monkeypatch):
+    path = str(tmp_path / "cart_sessions")
+    monkeypatch.setattr(config, "CART_SESSIONS_TABLE", path)
+    return path
+
+
+def session(minutes_ago, session_id, total, paid=False, written=45):
+    start = NOW - timedelta(minutes=minutes_ago)
+    end = start + timedelta(minutes=34)
+    return {"session_id": session_id, "window_start": start, "window_end": end, "updates": 2, "checked_out": paid,
+            "items_count": 3, "cart_total_cents": total, "customer_id": None, "last_event_at": end - timedelta(minutes=30),
+            "alert_id": None if paid else f"panier_abandonne:{session_id}:{start:%Y-%m-%dT%H:%MZ}",
+            "severity": None if paid else "attention",
+            "message": None if paid else f"Panier abandonné, session {session_id} : 3 articles, {total} centimes",
+            "updated_at": start + timedelta(minutes=written)}
 
 
 def refusal(minutes_ago, payment_id, amount, written=2):
@@ -311,3 +333,43 @@ def test_route_returns_the_payment_alerts(table, failures_table):
     assert (first["alert_id"], first["type"], first["value"], first["threshold"], first["window_start"]) == (
         "echec_paiement:51", "echec_paiement", 31800, None, "2026-12-03T09:55:00Z")
     assert response.json()["sources"]["paiements"]["status"] == "ok"
+
+
+def test_abandoned_carts_are_merged_with_the_others(table, carts_table):
+    write_rows(carts_table, [session(50, "s1", 4970), session(70, "s2", 2990, paid=True), session(60 * 30, "s3", 990)],
+               CART_SCHEMA)
+
+    result = alerts.build(limit=3, now=NOW)
+
+    assert [(a["type"], a["value"], a["threshold"]) for a in result["alerts"]] == [
+        ("panier_abandonne", 4970, None), ("pic_commandes", 901, 900), ("pic_commandes", 903, 900)]
+    cart = result["alerts"][0]
+    start = NOW - timedelta(minutes=50)
+    assert (cart["alert_id"], cart["severity"], cart["product_id"], cart["warehouse_id"], cart["message"]) == (
+        "panier_abandonne:s1:2026-12-03T09:10Z", "attention", None, None,
+        "Panier abandonné, session s1 : 3 articles, 4970 centimes")
+    assert (cart["window_start"], cart["window_end"]) == (start, start + timedelta(minutes=34))
+    source = result["sources"]["paniers"]
+    assert (source["table"], source["version"], source["status"]) == (carts_table, 0, "ok")
+
+
+def test_a_session_written_twice_gives_one_alert(table, carts_table):
+    write_rows(carts_table, [session(50, "s1", 4970, written=40)], CART_SCHEMA)
+    write_rows(carts_table, [session(50, "s1", 4970, written=41)], CART_SCHEMA)
+
+    [cart] = [a for a in alerts.build(now=NOW)["alerts"] if a["type"] == "panier_abandonne"]
+
+    start = NOW - timedelta(minutes=50)
+    assert (cart["detected_at"], cart["updated_at"]) == (start + timedelta(minutes=40), start + timedelta(minutes=41))
+
+
+def test_route_returns_the_cart_alerts_and_answers_without_their_table(table, carts_table):
+    headers = {"Authorization": f"Bearer {token(['analyst'])}"}
+    assert client.get(URL, headers=headers).json()["sources"]["paniers"]["status"] == "indisponible"
+
+    write_rows(carts_table, [session(5, "s1", 4970)], CART_SCHEMA)
+    response = client.get(URL, headers=headers, params={"since": "2026-12-01T00:00:00Z"})
+
+    assert response.status_code == 200
+    carts = [a for a in response.json()["alerts"] if a["type"] == "panier_abandonne"]
+    assert [(a["value"], a["threshold"], a["window_start"]) for a in carts] == [(4970, None, "2026-12-03T09:55:00Z")]

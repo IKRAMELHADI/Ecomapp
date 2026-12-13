@@ -4,7 +4,7 @@ from deltalake.exceptions import TableNotFoundError
 
 from app.core import config
 from app.repositories import lake
-from app.services.freshness import table_source, utc
+from app.services.freshness import missing_source, table_source, utc
 
 TIMES = ("window_start", "window_end", "detected_at", "updated_at")
 COMMON = ("alert_id", "severity", "window_start", "window_end", "threshold", "message", "detected_at", "updated_at")
@@ -16,7 +16,7 @@ def optional(table, read, since, limit, now):
         return rows, table_source(table, version, last, now)
     except TableNotFoundError:
         # Les alertes de pic restent servies tant qu'une requête de Spark n'a pas créé sa table.
-        return [], {"table": table, "version": None, "last_update": None, "age_seconds": None, "status": "indisponible"}
+        return [], missing_source(table)
 
 
 def as_alert(row, kind, value, warehouse_id=None):
@@ -36,10 +36,15 @@ def build(since=None, limit=50, now=None):
     refusals = [as_alert(r, "echec_paiement", "value") for r in failed]
     bursts, bursts_source = optional(config.PAYMENT_PEAKS_TABLE, lake.payment_peaks, since, limit, now)
     refusal_peaks = [as_alert(r, "pic_echecs_paiement", "failures") for r in bursts]
-    alerts = [{**r, **{c: utc(r[c]) for c in TIMES}} for r in peaks + stock + fills + refusals + refusal_peaks]
+    carts, carts_source = optional(config.CART_SESSIONS_TABLE, lake.cart_alerts, since, limit, now)
+    # Un panier abandonné n'a pas de seuil ; sa fenêtre est la session.
+    abandoned = [as_alert({**r, "threshold": None}, "panier_abandonne", "cart_total_cents") for r in carts]
+    merged = peaks + stock + fills + refusals + refusal_peaks + abandoned
+    alerts = [{**r, **{c: utc(r[c]) for c in TIMES}} for r in merged]
     return {
         "since": since,
         "alerts": sorted(alerts, key=lambda a: (a["window_start"], a["alert_id"]), reverse=True)[:limit],
         "sources": {"pics": table_source(config.ALERTS_TABLE, version, last, now), "stock": stock_source,
-                    "entrepots": full_source, "paiements": failed_source, "pics_paiement": bursts_source},
+                    "entrepots": full_source, "paiements": failed_source, "pics_paiement": bursts_source,
+                    "paniers": carts_source},
     }

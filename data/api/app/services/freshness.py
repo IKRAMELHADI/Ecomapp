@@ -21,6 +21,10 @@ def table_source(table, version, last, now):
     }
 
 
+def missing_source(table):
+    return {"table": table, "version": None, "last_update": None, "age_seconds": None, "status": "indisponible"}
+
+
 def update_kpi_age(now=None):
     now = now or datetime.now(timezone.utc)
     ready = 1
