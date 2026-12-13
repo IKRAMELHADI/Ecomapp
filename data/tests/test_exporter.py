@@ -3,7 +3,11 @@ from types import SimpleNamespace
 
 from confluent_kafka import KafkaException
 
-from exporter import DataCollector, last_batch, lag, processed_offsets
+import alerts
+import ingest_raw
+import stage_events
+import stream_orders
+from exporter import CHECKPOINTS, DataCollector, last_batch, lag, processed_offsets
 
 KAFKA_BATCH = """v1
 {"batchWatermarkMs":0,"batchTimestampMs":1796205920003,"conf":{}}
@@ -70,6 +74,15 @@ def lake_files():
         "staging_events/commits/3": "v1",
         "staging_events/offsets/3": DELTA_BATCH,
     }
+
+
+def test_every_streaming_checkpoint_is_followed():
+    defaults = [alerts.CHECKPOINT, alerts.STOCK_CHECKPOINT, alerts.WAREHOUSE_CHECKPOINT, ingest_raw.CHECKPOINT,
+                stage_events.CHECKPOINT, stream_orders.CHECKPOINT]
+
+    assert sorted(CHECKPOINTS.values()) == sorted(p.removeprefix("s3a://checkpoints/") for p in defaults)
+    # Le libellé est le nom de la requête, comme dans les métriques des jobs.
+    assert CHECKPOINTS["warehouse_fill"] == "warehouse_fill"
 
 
 def test_collector_reads_lag_from_the_last_committed_batch():

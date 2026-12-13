@@ -17,6 +17,7 @@ CHECKPOINTS = {
     "stream_orders": "orders_per_minute",
     "alerts": "alerts",
     "alerts_stock": "alerts_stock",
+    "warehouse_fill": "warehouse_fill",
     "ingest_raw": "raw_kafka_events",
     "stage_events": "staging_events",
 }
