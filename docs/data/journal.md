@@ -4,6 +4,20 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Dimanche 13 décembre
 
+### Le taux de rupture vérifié sur le vrai service Stock
+
+J'ai construit Inventory depuis la branche d'Ameni (`9fd61fd`) et je l'ai lancé avec son compose d'intégration, Postgres et Inventory seulement. Première surprise, sans lien avec mon code : la construction échoue sous Windows. Git extrait `mvnw` avec des fins de ligne CRLF, et le shell de l'image ne trouve plus `/bin/sh` (code 127). Sa branche n'a pas de `.gitattributes`. J'ai extrait ma copie en LF, sans rien changer à son code, et je le lui signale.
+
+La preuve `data/validation/stock/validate.py` relie Inventory au réseau du compose racine sous le nom `inventory`, comme après la fusion. Elle crée cinq produits sur deux entrepôts, puis les fait bouger avec les vraies routes : un produit entièrement réservé, un autre vendu, la réservation libérée, un produit réapprovisionné. À chaque étape, elle compare le résumé de l'API à un recalcul fait par une autre route, `GET /v1/inventory?product_id=`, produit par produit. Elle ne lit jamais la base d'Ameni.
+
+Premier passage : tout est exact, sauf un point. Inventory arrêté, l'API répond bien 200 avec un taux `null`, mais en 4,0 s au lieu de 2. Mesuré dans le conteneur : un nom inconnu met 3,95 s à échouer, et httpx avec `timeout=2` attend 4,04 s, parce que son délai ne couvre pas la résolution DNS. Un conteneur arrêté disparaît du DNS de Docker, qui transmet alors le nom au DNS de la machine. Mes tests ne pouvaient pas le voir : le faux service tournait sur 127.0.0.1, sans résolution.
+
+Correction : l'appel entier, résolution comprise, tourne dans un fil à part et le résumé ne l'attend que 2 s. Un nouveau test simule une résolution de 3 s ; l'ancien client y échoue. 64 tests côté API.
+
+Second passage : OK sur les cinq contrôles. Avec les cinq produits du premier passage encore en stock, l'API donne 20 %, 40 %, 30 % puis 20 % sur 10 produits, égal au recalcul à chaque étape, en 26 à 41 ms. Inventory arrêté : 200 en 2,0 s, source « indisponible », KPI des commandes toujours servi. Le taux revient dès qu'Inventory répond.
+
+Pour lancer l'API, la preuve utilise `--no-deps` : `minio-init` recrée les buckets et les comptes avec le compte root, alors qu'ils existent déjà dans le volume.
+
 ### Le taux de rupture lu dans le service Stock
 
 Ameni a ajouté le 12/12 la lecture de tout le stock : `GET /v1/inventory` sans `product_id` renvoie chaque ligne produit/entrepôt, avec `available_quantity` égal au stock physique moins le réservé. C'est ce qu'il fallait pour le taux de rupture, que l'énoncé veut lu via le service Stock.

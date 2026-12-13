@@ -69,7 +69,7 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 |---|---|
 | Commandes, chiffre d'affaires, panier moyen, graphique par heure | Disponible, sur les seules commandes payées et confirmées (ta demande du 12/12). Calculé en streaming depuis les `order_confirmed` de `orders.events`, chaque commande comptée une fois, avec mon producteur de test tant qu'Orders ne publie pas. Vérifié sur la pile : 600 commandes envoyées, dont 285 confirmées, font monter le résumé de 285 commandes, sans compter les refus, les doublons ni les confirmations republiées. |
 | Alerte « pic de commandes » | Disponible, dans `/alerts` (`type: pic_commandes`) |
-| Taux de rupture | Prêt côté API (13/12) : lu dans `GET /v1/inventory` d'Ameni, part des produits sans stock disponible dans aucun entrepôt. Testé sur un faux service ; s'affichera dès qu'Inventory tournera dans le même compose |
+| Taux de rupture | Prêt côté API (13/12) : lu dans `GET /v1/inventory` d'Ameni, part des produits sans stock disponible dans aucun entrepôt. Vérifié le 13/12 sur le vrai service d'Ameni (taux exact à chaque mouvement de stock, `null` en 2 s si Inventory est arrêté) ; s'affichera dès qu'Inventory tournera dans le même compose |
 | Produits bientôt en rupture, alerte de rupture proche | Attendent les événements de stock d'Ameni et un seuil de stock bas |
 | Alerte d'échec de paiement | Attend les événements de paiement d'Ameni |
 
