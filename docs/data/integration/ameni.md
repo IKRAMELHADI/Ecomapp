@@ -5,7 +5,7 @@
 - **Ce qui est fait.** Le format des événements Kafka et la façon de les publier ; le staging Olist propre, avec son rapport de qualité, pour ton chargement PostgreSQL ; la route des recommandations, déjà écrite côté data.
 - **Ce qui me bloque le plus :**
   1. aucun service ne publie encore d'événements. Sans `orders.events`, pas de KPI sur les vraies commandes, pas de recommandations AquaSave, et pas d'alerte de paiement ni de stock ;
-  2. le service Stock ne permet pas de lire tout le stock d'un coup. Il me faut le taux de rupture et les produits bientôt en rupture d'Overview ;
+  2. le service Stock ne permettait pas de lire tout le stock d'un coup. **Réglé le 12/12** : `GET /v1/inventory` sans `product_id`, dont mon API tire le taux de rupture depuis le 13/12. Restent les produits bientôt en rupture d'Overview, qui demandent un seuil de stock bas ;
   3. tes règles de qualité Olist ne sont pas validées, alors que le chargement Olist est notre case commune (C2.3).
 - **Des écarts avec l'énoncé** sur le prix, le JWT, les événements, les conteneurs et le contrat d'abord (section 3). Je les signale parce que le jury vérifie ces points, et plusieurs bloquent aussi ma partie.
 - **Un ordre en 5 étapes, avec une seule validation commune à la fin** (section 4).

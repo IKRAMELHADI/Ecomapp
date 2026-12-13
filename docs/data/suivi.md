@@ -118,7 +118,7 @@ Tests de recette me concernant : T09 est fait. T10 (alertes de stock) est à fai
 
 46. **Un JWT provisoire, vérifié par l'API elle-même** (02/12). HS256, avec `sub`, `roles` et `exp` obligatoires, et la clé `JWT_SECRET` dans `.env`. Les droits suivent la matrice de l'énoncé : `admin`, `catalog_manager`, `analyst` et `logistics` lisent, `service_account` reçoit 403. Chaque refus est journalisé. La gateway vérifiera aussi le jeton : l'API ne lui fait pas confiance aveuglément.
 
-47. **Aucun chiffre inventé** (02/12). Le taux de rupture vaut `null` avec une source « indisponible » tant que le service Stock n'existe pas. La réponse donne aussi la version Delta lue et l'âge du KPI : on voit d'où vient le chiffre et s'il est frais.
+47. **Aucun chiffre inventé** (02/12). Le taux de rupture vaut `null` avec une source « indisponible » tant que le service Stock n'existe pas. La réponse donne aussi la version Delta lue et l'âge du KPI : on voit d'où vient le chiffre et s'il est frais. Le taux est lu dans le service Stock depuis la décision 97 : le `null` reste pour un service injoignable ou un autre jour que celui en cours.
 
 48. **La table est gardée en mémoire par l'API** (02/12). Entre deux appels, seules les nouvelles versions du journal Delta sont relues. Mesuré : 26,9 ms en rouvrant la table, 9,8 ms en la gardant. Un verrou protège l'objet partagé entre les requêtes.
 
@@ -342,6 +342,7 @@ Les 138 tests automatiques se lancent avec `docker build -t market-data data && 
 3. Envoyer les règles de qualité Olist et le rapport à Ameni pour validation.
 4. Plus tard, pour descendre sous 5 s : essayer un lot par seconde, réduire le coût fixe d'un lot (surtout l'écriture Delta sur MinIO), et refaire la mesure sur une machine moins chargée. Éviter le double calcul du test « lot vide » ne fait gagner que 0,1 à 0,2 s par lot.
 5. Respecter la cible de 10 s pour détecter une panne (énoncé, rôle admin) : la preuve du 12/12 l'a manquée une fois (10,8 s). Une collecte et une évaluation des règles toutes les 5 s ne la garantissent pas ; piste : 2 ou 3 s pour les cibles data, puis rejouer la preuve plusieurs fois.
-6. Donner à Ikram `data/prometheus/` pour le Prometheus et le Grafana d'`observability/`, avec au moins deux indicateurs par rôle.
-7. Faire relire les ADR-003, ADR-005 et ADR-006 par l'équipe, et valider avec Ikram le tableau des droits du lake.
-8. Lot 5 : le passage sur AquaSave, quand les vraies commandes et le catalogue seront là (E6).
+6. Tester le taux de rupture sur le vrai service Inventory d'Ameni (décision 97), puis ajouter Inventory au compose racine à la fusion. Après, les produits bientôt en rupture et l'alerte de rupture proche, avec un seuil de stock bas et les événements de stock.
+7. Donner à Ikram `data/prometheus/` pour le Prometheus et le Grafana d'`observability/`, avec au moins deux indicateurs par rôle.
+8. Faire relire les ADR-003, ADR-005 et ADR-006 par l'équipe, et valider avec Ikram le tableau des droits du lake.
+9. Lot 5 : le passage sur AquaSave, quand les vraies commandes et le catalogue seront là (E6).
