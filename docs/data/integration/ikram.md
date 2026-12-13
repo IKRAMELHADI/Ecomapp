@@ -146,7 +146,7 @@ Sur AquaSave, tant qu'une commande ne contient qu'un produit, il n'y aura pas de
 ### 1.3 Les métriques Kafka et Spark, pour l'onglet Observabilité
 
 L'énoncé demande la santé du « pipeline Kafka » dans cet onglet, et au moins deux indicateurs par rôle dans Grafana. Tout est prêt dans `data/prometheus/` :
-- `prometheus.yml` : les cibles, scrutées toutes les 5 s ;
+- `prometheus.yml` : les cibles, collectées toutes les 3 s, avec des règles évaluées toutes les 1 s et un délai de collecte par job (1 s pour Spark, 2 s pour l'exporteur, 3 s pour l'API) ;
 - `alerts.yml` : trois règles, `DataServiceDown`, `KafkaUnreachable`, et `KafkaLagHigh` (lag > 1 000 pendant 15 s).
 
 | Cible (réseau du compose) | Job | Ce qu'elle expose |
@@ -155,7 +155,9 @@ L'énoncé demande la santé du « pipeline Kafka » dans cet onglet, et au moin
 | `spark-orders:9108`, `spark-alerts:9108`, `ingest-raw:9108`, `stage-events:9108` | `spark` | `aquasave_stream_input_rows_total`, `aquasave_stream_rejected_events_total`, `aquasave_stream_late_events_total`, `aquasave_stream_batch_duration_seconds`, `aquasave_stream_last_batch_timestamp_seconds` (libellé `stream`) |
 | `dashboard-api:8000` | `dashboard-api` | `aquasave_http_requests_total` (par `method`, `route`, `status_class`), `aquasave_http_request_duration_seconds` (tes paliers), `aquasave_service_ready`, `aquasave_kpi_age_seconds` |
 
-Preuve : `python data/validation/metriques/validate.py`, où une panne est détectée en 8,9 s.
+Preuve : `python data/validation/metriques/validate.py`. Sur 11 pannes (job des KPI, exporteur, API, Kafka), l'alerte part en 5,7 s au plus.
+
+**Le réglage qui tient la cible de 10 s.** Ton `observability/prometheus/prometheus.yml` collecte tout en un seul job `aquasave`, toutes les 5 s avec un délai de 4 s, et évalue les règles toutes les 5 s. Le pire cas vaut alors 14 s : un conteneur arrêté sort du DNS de Docker, et la collecte attend son délai en entier. Mesuré sur les mêmes pannes avec ce réglage : jusqu'à 12,8 s, la cible manquée 2 fois sur 11. Pour la tenir, il faut `evaluation_interval: 1s` et, pour mes cibles, un job par famille avec `scrape_interval: 3s` et le délai de mon fichier. Tes cibles peuvent garder leur réglage si tu veux ; je ne touche pas à `observability/`.
 
 **Les noms.** Passés à `aquasave_*` comme convenu en équipe. Mon API reprend tes familles HTTP : `aquasave_http_requests_total` avec `status_class`, `aquasave_http_request_duration_seconds` avec tes paliers, et `aquasave_service_ready` (1 si l'API lit la table des KPI dans le lake). Tes requêtes de l'onglet Observabilité la voient donc sans changement : il suffit d'ajouter la cible `dashboard-api:8000` à ton job.
 
@@ -193,7 +195,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 | 2.4 | **L'onglet Overview** branché sur `/summary` et `/alerts` : chiffres du jour, graphique par heure, alertes, et l'âge de la donnée | L'énoncé : le jury vérifie que l'écran affiche les vraies données | La démo de l'onglet 1 |
 | 2.5 | **Ton client de recommandations aligné** sur mon contrat (proposition du 1.2), ou un autre format décidé ensemble | Le format actuel ne lit pas ma réponse | Le bloc de recommandations |
 | 2.6 | **Le catalogue lisible par un job batch** : l'URL GraphQL joignable depuis le réseau du compose ; la lecture de `products { product_id category active }`, publique ou avec un jeton `service_account` ; des codes de catégorie stables | Pour ranger le statut des produits dans le lake (`consumption/reco/aquasave_catalog`), afin que mon API ne serve que des produits actifs | Les recommandations AquaSave (mon étape E6) |
-| 2.7 | **Mes cibles et mes règles** dans ton Prometheus, et des panneaux Grafana : lag, débit, durée des lots, âge du KPI. | La santé du pipeline Kafka dans l'onglet 5, et deux indicateurs par rôle | La démo de l'onglet 5 et la mesure du lag devant le jury |
+| 2.7 | **Mes cibles et mes règles** dans ton Prometheus, avec leur réglage (1.3, sinon la cible de 10 s n'est pas garantie), et des panneaux Grafana : lag, débit, durée des lots, âge du KPI. | La santé du pipeline Kafka dans l'onglet 5, et deux indicateurs par rôle | La démo de l'onglet 5 et la mesure du lag devant le jury |
 | 2.8 | **La validation du tableau des droits** (1.4), et le nom de la personne qui reçoit le compte `analyst` | C'est notre case commune « Sécuriser le Lakehouse » (C1.3) | La recette C1.3 |
 | 2.9 | **Tes services dans le `docker-compose.yml` racine**, avec Prometheus et Grafana | Sans réseau commun, la gateway ne joint pas `dashboard-api`, et ton Prometheus ne joint pas mes cibles | 2.3, 2.6 et 2.7 |
 | 2.10 | **Un seul catalogue de référence** | Ton seed (`services/catalog/seed.py`) a ses propres produits (1, 2, 3…) et catégories (« Detection », « Robinetterie », « Irrigation »). Celui d'Ameni (`data/seed/aquasave_catalog.json`) compte 24 produits, de 1001 à 1024, en 6 catégories en minuscules, et c'est celui que connaît Inventory. | Le lien entre catalogue, stock, événements et recommandations par `product_id` (étape 1 du plan d'équipe) |

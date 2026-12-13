@@ -71,7 +71,7 @@ Le job des KPI lit Kafka directement, sans attendre le staging : passer par les 
 
 Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé par des arrêts brutaux (`docker kill`) en pleine charge.
 
-**Supervision.** Spark ne range pas ses offsets dans un groupe de consommateurs Kafka : le lag est donc lu dans les checkpoints par `data-exporter`. Chaque job publie ses métriques (messages lus, rejetés, en retard, durée des lots, dernier lot) pour Prometheus, avec deux alertes : job arrêté, et lag au-delà de 1 000 messages.
+**Supervision.** Spark ne range pas ses offsets dans un groupe de consommateurs Kafka : le lag est donc lu dans les checkpoints par `data-exporter`. Chaque job publie ses métriques (messages lus, rejetés, en retard, durée des lots, dernier lot) pour Prometheus, avec trois alertes : job arrêté, Kafka injoignable, et lag au-delà de 1 000 messages. Les cibles data sont collectées toutes les 3 s et les règles évaluées toutes les 1 s, avec un délai de collecte par job : une panne déclenche son alerte en 7 s au plus par construction, sous la cible de 10 s.
 
 ## Mesures
 
@@ -79,7 +79,7 @@ Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé
 |---|---|---|---|
 | Événement (envoi dans Kafka) → API, p95 | < 5 s | **6,4 s**, non atteint | `data/validation/streaming` |
 | Fraîcheur du KPI servi | < 60 s | p95 10,1 s depuis l'heure d'événement | `data/validation/streaming` |
-| Panne du job des KPI → alerte | < 10 s | 8,9 s | `data/validation/metriques` |
+| Panne d'une cible data ou de Kafka → alerte | < 10 s | 5,7 s au plus sur 11 pannes (12,8 s avec l'ancien réglage à 5 s) | `data/validation/metriques` |
 | Lag en régime normal | < 1 000 | 234 messages au maximum | `data/validation/streaming` |
 | Lag en pointe, 150 commandes/s | < 1 000 | 860 à 1 024 au maximum, au-dessus de 1 000 pendant 0 à 1 % du temps | `data/validation/lag` |
 | Reprise après arrêt brutal | < 30 s | 16,8 s, 0 perte, 0 doublon : 1 483 commandes confirmées sur 3 000 créées, malgré les doublons et 75 confirmations republiées ; mais **40,7 s** après 60 s de panne à 50/s | `data/validation/T09`, `data/validation/metriques` |

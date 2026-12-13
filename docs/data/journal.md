@@ -4,6 +4,16 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Dimanche 13 décembre
 
+### La panne détectée en moins de 10 s
+
+La preuve des métriques du 12/12 avait détecté la panne du job des KPI en 10,8 s, au-dessus de la cible de l'énoncé (rôle admin). Le calcul l'expliquait : collecte toutes les 5 s, délai de collecte de 4 s, évaluation des règles toutes les 5 s, soit 14 s dans le pire cas. La cible ne tenait que si la panne tombait au bon moment.
+
+Le délai de collecte compte en entier : un conteneur tué sort du DNS de Docker, et la résolution met environ 4 s à échouer, comme pour Inventory hier. Chaque collecte ratée a duré 3,95 s dans la preuve. J'ai donc réglé chaque job sur son temps de réponse réel : collecte toutes les 3 s, évaluation toutes les 1 s, délai de 1 s pour Spark, 2 s pour l'exporteur et 3 s pour l'API, qui peut mettre 2,1 s à répondre quand MinIO est arrêté. Pire cas : 5, 6 et 7 s. L'exporteur abandonne Kafka après 1 s au lieu de 2 : sinon, Kafka arrêté, sa collecte dépassait son propre délai, et c'est l'exporteur qui paraissait en panne. Un test vérifie ce délai ; remis à 2 s, deux tests échouent.
+
+La preuve `data/validation/metriques` est refaite en avant/après (`6f5b92a`). Deux Prometheus, l'ancien réglage et le nouveau, observent les mêmes pannes, et le délai est exact : heure de déclenchement de l'alerte moins heure d'arrêt du conteneur, plus de sondage. 3 tours de pannes sur le job des KPI, l'exporteur et l'API, puis 2 pannes de Kafka. Résultat (`run-20261213T171034Z`, 12 contrôles sur 12) : 5,7 s au plus avec le nouveau réglage, contre 12,8 s avec l'ancien, qui manque la cible deux fois sur 11, toutes deux sur l'API (11,7 et 12,8 s). La preuve n'utilise plus le compte root de MinIO : comme celles du stock, elle demande Kafka et MinIO déjà initialisés.
+
+Le Prometheus d'Ikram (`observability/`) est encore à 5 s / 4 s / 5 s avec un seul job : je lui signale le réglage à reprendre.
+
 ### L'alerte de rupture proche
 
 L'énoncé demande au moins un cas temps réel parmi la rupture de stock proche, le pic de fraude et le panier abandonné. Le pic de commandes n'en fait pas partie : j'ai fait la rupture proche, pour le rôle logistique, en plusieurs étapes, chacune présentée avant d'être codée.
