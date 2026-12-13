@@ -45,15 +45,15 @@ L'image officielle `minio/minio` n'étant plus publiée, nous utilisons le fork 
 |---|---|---|---|---|
 | raw | messages Kafka en octets, avec topic, partition et offset ; CSV Olist tels quels, avec un manifeste (empreinte SHA-256, source, licence, devise, fuseau) | en continu (lot de 30 s) pour les événements, à la demande pour Olist | `lake-ingest` | `lake-staging` |
 | staging | données typées, en UTC et en centimes ; doublons écartés par `event_id` ; lignes inutilisables en quarantaine avec leurs motifs ; client Olist pseudonymisé (HMAC-SHA256) | quand le rapport de qualité est OK (bilan exact, clés uniques, colonnes obligatoires, au plus 1 % de quarantaine) | `lake-staging` | `lake-curated` |
-| curated | tables métier Olist (`orders`, `sales`, `products`), avec les règles métier en colonnes (`is_sale`, `amount_check`) | agrégation | `lake-curated` | `analyst` |
-| consumption | KPI temps réel, alertes, KPI Olist par date et catégorie, rapport de qualité, catalogue | servi tel quel | jobs de flux, `lake-curated`, `lake-staging` (rapport) | API Dashboard, `analyst` |
+| curated | tables métier Olist (`orders`, `sales`, `products`), avec les règles métier en colonnes (`is_sale`, `amount_check`) ; tables métier des événements Kafka (`orders`, `order_items`, `payments`, `stock_movements`, `warehouse_states`), recalculées à chaque lancement, et leur quarantaine métier avec motifs | agrégation | `lake-curated` | `analyst` |
+| consumption | KPI temps réel, alertes, KPI Olist par date et catégorie, ventes par jour des événements (`sales_daily`), rapport de qualité, catalogue | servi tel quel | jobs de flux, `lake-curated`, `lake-staging` (rapport) | API Dashboard, `analyst` |
 
 Le job des KPI temps réel est la seule exception au parcours : il lit Kafka directement pour garder quelques secondes de délai (voir ADR-005).
 
 **Gouvernance.**
 
 - *Catalogue* : `data/catalog.json`, versionné avec le code, décrit chaque jeu de données (origine, responsable, fréquence, transformations, clé, données personnelles, exposition, conservation). `build-catalog` y ajoute les métadonnées lues dans le lake (schéma, lignes, version, dernière écriture) et écrit le tout dans `consumption/data_catalog`. Il échoue si une table du lake n'est pas décrite, ou si une entrée ne correspond à rien.
-- *Qualité* : contrôles automatiques en staging, quarantaine avec motifs, rapport de qualité historisé dans `consumption/olist_quality`.
+- *Qualité* : contrôles automatiques en staging, quarantaine avec motifs, rapport de qualité historisé dans `consumption/olist_quality`. En curated, les règles métier des événements (issue sans création, montants incohérents, paiement sans commande, stock au-delà de la capacité) écartent les événements dans `curated/events/quarantine`, et le job vérifie à chaque lancement que lus = retenus + quarantaine.
 - *Versions* : time travel et `RESTORE` de Delta ; les fichiers remplacés restent 7 jours, le journal 30 jours.
 - *Petits fichiers* : les flux compactent leurs tables eux-mêmes (`autoCompact`) ; `compact-lake` compacte les tables batch et passe `VACUUM` partout.
 
@@ -68,7 +68,7 @@ Le job des KPI temps réel est la seule exception au parcours : il lit Kafka dir
 |---|---|---|---|
 | `lake-ingest` | ingest-raw, load-olist | raw | raw, checkpoints |
 | `lake-staging` | stage-events, stage-olist, quality-olist | raw, staging | staging, checkpoints, `consumption/olist_quality` |
-| `lake-curated` | curate-olist | staging, curated | curated, `consumption/olist_sales_daily` |
+| `lake-curated` | curate-olist, curate-events | staging, curated | curated, `consumption/olist_sales_daily`, `consumption/sales_daily` |
 | `lake-streaming` | spark-orders, spark-alerts | ses tables | `consumption/orders_per_minute`, `consumption/alerts`, checkpoints |
 | `lake-features` | features-olist | curated | `consumption/features`, `consumption/reco` |
 | `lake-api` | dashboard-api | consumption | aucune |
@@ -84,7 +84,8 @@ Le job des KPI temps réel est la seule exception au parcours : il lit Kafka dir
 | `staging/quarantine_events` | interne | 30 jours, comme raw |
 | `staging/events` | interne | 1 an |
 | staging Olist | interne | sans limite (clients pseudonymisés) |
-| curated | équipe data (`analyst`), pas d'API | sans limite |
+| curated Olist | équipe data (`analyst`), pas d'API | sans limite |
+| curated des événements | équipe data (`analyst`), pas d'API | recalculée depuis `staging/events` à chaque lancement : suit sa conservation (1 an) |
 | consumption | exposable : agrégats sans donnée personnelle, lus par l'API et `analyst` | sans limite |
 
 La purge se fait par `purge-lake` : un `DELETE` des lignes trop anciennes, d'après la règle écrite dans le catalogue. Un `DELETE` seul ne suffit pas : l'ancienne version reste lisible par time travel tant que ses fichiers existent. C'est le `VACUUM` de `compact-lake` qui les efface, une fois passés les 7 jours de rétention de Delta. Avec une purge et un `VACUUM` par jour, un événement disparaît physiquement de raw environ 38 jours après son arrivée. Ces deux jobs se lancent à la main ou par un planificateur, qui n'est pas fourni dans le compose.
@@ -93,8 +94,9 @@ La purge se fait par `purge-lake` : un `DELETE` des lignes trop anciennes, d'apr
 
 | Ce qui est vérifié | Résultat | Preuve |
 |---|---|---|
-| Zone raw identique à Kafka, malgré des arrêts brutaux | 111 705 messages, 0 absent, 0 doublon, contenu identique octet pour octet | `data/validation/raw-staging` |
-| Staging et quarantaine exacts | 103 450 `event_id` valides une fois chacun, 1 270 invalides avec leurs motifs, 6 985 doublons écartés | `data/validation/raw-staging` |
+| Zone raw identique à Kafka, malgré des arrêts brutaux | 220 233 messages (13/12), 0 absent, 0 doublon, contenu identique octet pour octet | `data/validation/raw-staging` |
+| Staging et quarantaine exacts | 209 292 `event_id` valides une fois chacun, 188 invalides avec leurs motifs, 10 753 doublons écartés | `data/validation/raw-staging` |
+| Zone curated des événements | 7 tables identiques à une référence relue dans Kafka (1 953 commandes, 226 événements en quarantaine sous 9 motifs) ; KPI temps réel = ventes curated + confirmations écartées ; second lancement identique ; 307 événements/s | `data/validation/curated-events` |
 | Droits par zone | 396 tentatives conformes au tableau ; accès sans compte refusé (403) ; l'API lit son KPI et se voit refuser raw ; un job de flux écrit en consumption et se voit refuser curated | `data/validation/lake-acces` |
 | Conservation | sur 61 jours d'événements, les 600 lignes de plus de 30 jours sont supprimées ; leurs e-mails restent lisibles par time travel jusqu'au `VACUUM`, puis leurs fichiers sont effacés | `data/validation/conservation` |
 | Retour arrière | un incident sur le KPI Olist (447 lignes faussées) annulé par `RESTORE` en 8,6 s | `data/validation/time-travel` |

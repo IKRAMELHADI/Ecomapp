@@ -4,6 +4,18 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Dimanche 13 décembre
 
+### La zone curated des événements Kafka
+
+Les événements Kafka s'arrêtaient en staging, alors que l'énoncé demande quatre zones et, pour la logistique, « raw puis curated ». L'architecture dit de curated : règles métier validées, erreurs en quarantaine (décision 102).
+
+D'abord le producteur (`17d3293`). Il ne publiait aucun paiement : avec `--payments`, chaque commande a maintenant son `payment_succeeded` ou son `payment_failed`, au format du service Payments d'Ameni, entre la création et l'issue. Avec `--incoherent`, il ajoute des événements valides en staging mais faux pour le métier : issue sans création, issues contradictoires, montant de l'issue ou des lignes différent du total, paiement d'un autre montant ou sans commande. `ingest-raw` prend aussi ses offsets de départ dans `RAW_EVENTS_STARTING_OFFSETS`, pour qu'une preuve ne lise que ses messages.
+
+Puis le job batch `curate-events` (`4302060`) : six tables métier dans `curated/events/`, une quarantaine avec un motif par événement, et `consumption/sales_daily`. Une commande fautive part entière en quarantaine, avec ses paiements. Le job contrôle à chaque lancement que rien ne se perd (lus = retenus + quarantaine), et sort en erreur sinon. Les 15 tests passent du premier coup et les 8 mutations sont détectées ; l'une n'avait d'abord rien changé, car son motif `sed` contenait un « é », mal transmis à Docker depuis Git Bash. Essai sur le vrai staging : il ne contient que 35 800 commandes de début décembre, publiées avant l'ajout de `currency`, et toutes partent en quarantaine. C'est la règle, et le KPI les écarte aussi.
+
+La preuve (`fae64ee`) a d'abord échoué au premier envoi, sur un vrai bug : depuis `d340156`, le producteur règle son débit sur `event["event_id"]`, et le message cassé « event_id absent » le faisait planter avec `--invalid`. Aucune preuve qui utilise `--invalid` n'avait été rejouée depuis. Corrigé (`6165d70`) : un message cassé ne prend jamais de créneau. Le second run est OK du premier coup : les sept tables égalent une référence qui relit Kafka, et le KPI temps réel égale exactement les ventes curated plus les 51 confirmations écartées en quarantaine, que le flux compte faute de voir la création.
+
+J'ai rejoué la preuve raw-staging, puisque `ingest-raw` a changé. Elle attendait sans fin le rattrapage du staging : elle comparait les lignes lues à la somme des offsets de fin, comme si chaque topic commençait à 0. Or la rétention de 7 jours de Kafka a effacé 111 734 messages de début décembre. La référence, elle, lisait déjà les premiers offsets gardés. Corrigé (`fefb0a8`) : OK, 220 233 messages identiques en raw et 20 lots du KPI identiques à la référence.
+
 ### La saturation d'entrepôt
 
 Dernier trou visible de T10 (« entrepôt > 90 % ») et de l'onglet Logistique : taux de remplissage de chaque entrepôt, statut normal ou saturation proche, alerte au-dessus de 90 %, et pour le rôle logistics un entrepôt vu avant d'être plein, en moins de 5 s au p95. Le taux vient de Kafka puis du lake, comme le demande l'énoncé, plutôt que d'un appel à Inventory : l'écran et l'alerte ont ainsi les mêmes chiffres (décision 101).

@@ -99,6 +99,16 @@ Pour Inventory, en Java, c'est la même configuration avec Spring for Apache Kaf
 
 Mon producteur de test (`data/produce_orders.py`) publie déjà ce format : chaque commande est suivie de sa confirmation, ou d'un refus au-dessus de 200 € comme ton service Payments. Tu peux le lire comme exemple.
 
+**Puis les règles métier (zone curated, faite le 13/12).** `data/curate_events.py` recoupe les événements valides de staging : une ligne par commande, par ligne de commande, par paiement, par mouvement de stock et par état d'entrepôt, plus les ventes par jour. Ton format de paiement est repris tel quel, sans conversion. Un événement valide mais contraire à une règle métier part dans une quarantaine à part, avec son motif :
+- une issue (`order_confirmed` ou `order_failed`) sans `order_created` ;
+- une commande confirmée puis refusée : la commande entière sort, avec tous ses événements ;
+- un `total_cents` de l'issue différent de celui de la création, ou une somme des lignes (`quantity × unit_price_cents`) différente du total ;
+- un paiement d'une commande inconnue, d'une commande en quarantaine, ou d'un autre montant que la commande ;
+- un état d'entrepôt dont le stock dépasse la capacité ;
+- un événement de commande sans `order_id`, `total_cents` ou `currency`, ou une création sans ligne (`items` vide). Les trois champs sont donc à mettre aussi dans `order_confirmed` et `order_failed`, comme dans le tableau plus haut.
+
+Le statut de la commande vient de son issue : `order_confirmed` donne `confirmee` ; `order_failed` donne `paiement_refuse` si son `status` vaut `payment_failed`, `echouee` sinon (`cancelled`, stock refusé) ; sans issue, `en_attente`.
+
 ### 1.2 Olist : le staging propre et le rapport de qualité
 
 Pour notre case commune (« Idriss prépare le staging et le flux batch, Ameni valide les règles métier et le chargement PostgreSQL »), le staging est fait.
