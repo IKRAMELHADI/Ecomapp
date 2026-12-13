@@ -29,13 +29,14 @@ MESSAGES_PER_S = 2 * RATE
 COUNT = RATE * (BEFORE + OUTAGE + AFTER)
 TARGET_ALERT_S, TARGET_LAG, TARGET_AGE_S = 10, 1000, 60
 CATCH_UP_TIMEOUT = 300
-LAG = 'market_kafka_lag_messages{stream="stream_orders",topic="orders.events"}'
+LAG = 'aquasave_kafka_lag_messages{stream="stream_orders",topic="orders.events"}'
 EXPECTED = [
-    "market_kafka_up", "market_kafka_messages_total", "market_kafka_lag_messages",
-    "market_stream_checkpoint_timestamp_seconds", "market_stream_input_rows_total",
-    "market_stream_rejected_events_total", "market_stream_late_events_total",
-    "market_stream_batch_duration_seconds_bucket", "market_stream_last_batch_timestamp_seconds",
-    "market_http_requests_total", "market_http_request_duration_seconds_bucket", "market_kpi_age_seconds",
+    "aquasave_kafka_up", "aquasave_kafka_messages_total", "aquasave_kafka_lag_messages",
+    "aquasave_stream_checkpoint_timestamp_seconds", "aquasave_stream_input_rows_total",
+    "aquasave_stream_rejected_events_total", "aquasave_stream_late_events_total",
+    "aquasave_stream_batch_duration_seconds_bucket", "aquasave_stream_last_batch_timestamp_seconds",
+    "aquasave_http_requests_total", "aquasave_http_request_duration_seconds_bucket", "aquasave_kpi_age_seconds",
+    "aquasave_service_ready",
 ]
 
 ENV = dict(os.environ)
@@ -104,9 +105,9 @@ def firing(name, **labels):
                and all(a["labels"].get(k) == v for k, v in labels.items()) for a in alerts)
 
 
-def api_requests_401():
+def api_refused():
     for line in get(API_METRICS).splitlines():
-        if line.startswith("market_http_requests_total{") and 'route="/v1/dashboard/summary"' in line and 'status="401"' in line:
+        if line.startswith("aquasave_http_requests_total{") and 'route="/v1/dashboard/summary"' in line and 'status_class="4xx"' in line:
             return float(line.rsplit(" ", 1)[1])
     return 0.0
 
@@ -135,13 +136,13 @@ def main():
         wait(f"cible {target}", lambda: query(f'up{{instance="{target}"}}') == 1, 240)
     wait("rattrapage initial du job des KPI", lambda: query(LAG) == 0, CATCH_UP_TIMEOUT)
 
-    before_401 = api_requests_401()
+    before_401 = api_refused()
     for _ in range(5):
         try:
             get(f"{API}/v1/dashboard/summary")
         except OSError:
             pass
-    api_401 = api_requests_401() - before_401
+    api_401 = api_refused() - before_401
 
     rows, events = [], {}
     run("producteur", compose + ["run", "-d", "--no-deps", "--name", PRODUCER, "spark-orders", "python",
@@ -150,7 +151,7 @@ def main():
 
     def sample(phase):
         row = {"t_s": round(time.monotonic() - t0, 1), "phase": phase, "lag": query(LAG),
-               "debit": query('sum(rate(market_kafka_messages_total{topic="orders.events"}[20s]))'),
+               "debit": query('sum(rate(aquasave_kafka_messages_total{topic="orders.events"}[20s]))'),
                "up": query('up{instance="spark-orders:9108"}')}
         rows.append(row)
         for name, labels in (("DataServiceDown", {"instance": "spark-orders:9108"}),
@@ -184,13 +185,14 @@ def main():
             break
 
     time.sleep(6)
-    exported = query('sum(market_kafka_messages_total{topic="orders.events"})')
+    exported = query('sum(aquasave_kafka_messages_total{topic="orders.events"})')
     in_kafka = kafka_total()
     names = json.loads(get(f"{PROM_URL}/api/v1/label/__name__/values"))["data"]
     missing = [n for n in EXPECTED if n not in names]
-    age = query('market_kpi_age_seconds{table="orders_per_minute"}')
+    age = query('aquasave_kpi_age_seconds{table="orders_per_minute"}')
+    ready = query('aquasave_service_ready{instance="dashboard-api:8000"}')
     outage_lag = max((r["lag"] or 0) for r in rows if r["phase"] == "panne")
-    batch_p95 = query('histogram_quantile(0.95, sum by (le) (rate(market_stream_batch_duration_seconds_bucket'
+    batch_p95 = query('histogram_quantile(0.95, sum by (le) (rate(aquasave_stream_batch_duration_seconds_bucket'
                       '{stream="stream_orders"}[2m])))')
     quiet(["docker", "rm", "-f", PROM])
 
@@ -201,7 +203,8 @@ def main():
         ("messages comptés par l'exporteur = offsets de Kafka", exported == in_kafka),
         (f"débit mesuré à 20 % près du débit envoyé ({MESSAGES_PER_S} messages/s)",
          rate is not None and abs(rate - MESSAGES_PER_S) <= 0.2 * MESSAGES_PER_S),
-        ("5 appels refusés (401) comptés par l'API", api_401 == 5),
+        ("5 appels sans jeton comptés en 4xx par l'API", api_401 == 5),
+        ("API prête : elle lit la table des KPI (aquasave_service_ready = 1)", ready == 1),
         (f"panne du job des KPI détectée par alerte en moins de {TARGET_ALERT_S} s",
          down_delay is not None and down_delay < TARGET_ALERT_S),
         (f"lag visible pendant la panne, alerte au-delà de {TARGET_LAG}", outage_lag > TARGET_LAG and lag_delay is not None),
@@ -217,7 +220,7 @@ def main():
         "debit_mesure": r2(rate), "appels_401_comptes": api_401,
         "alerte_panne_s": r2(down_delay), "alerte_lag_s": r2(lag_delay), "lag_max_panne": outage_lag,
         "reprise": {k: r2(v) for k, v in times.items()}, "relance_automatique_par_docker": restarted_alone,
-        "age_kpi_s": r2(age), "duree_lot_p95_s": r2(batch_p95), "etapes": STEPS,
+        "age_kpi_s": r2(age), "api_prete": ready, "duree_lot_p95_s": r2(batch_p95), "etapes": STEPS,
     }
     (RUN / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     with (RUN / "serie.csv").open("w", encoding="utf-8") as f:

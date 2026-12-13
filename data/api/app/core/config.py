@@ -20,4 +20,10 @@ def storage_options(uri):
         "AWS_SECRET_ACCESS_KEY": os.environ.get("MINIO_SECRET_KEY", ""),
         "AWS_REGION": "us-east-1",
         "AWS_ALLOW_HTTP": "true",
+        # Sans borne, delta-rs réessaie environ 45 s quand MinIO ne répond pas : la collecte Prometheus
+        # (4 s) échouerait au lieu de lire aquasave_service_ready = 0. Mesuré : abandon en 2,1 s ainsi.
+        "connect_timeout": "1s",
+        "timeout": "2s",
+        "max_retries": "1",
+        "retry_timeout": "2s",
     }

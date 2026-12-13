@@ -75,19 +75,19 @@ def test_collector_reads_lag_from_the_last_committed_batch():
 
     got = samples(DataCollector(kafka, FakeLake(lake_files())))
 
-    assert got[("market_kafka_up", ())] == 1
-    assert got[("market_kafka_messages_total", (("partition", "2"), ("topic", "orders.events")))] == 47
+    assert got[("aquasave_kafka_up", ())] == 1
+    assert got[("aquasave_kafka_messages_total", (("partition", "2"), ("topic", "orders.events")))] == 47
     # Le lot 10 est planifié mais pas validé : on part des offsets du lot 9.
-    assert got[("market_kafka_lag_messages", (("stream", "stream_orders"), ("topic", "orders.events")))] == 20 + 0 + 7
-    assert got[("market_stream_checkpoint_timestamp_seconds", (("stream", "stream_orders"),))] == WHEN.timestamp()
-    assert got[("market_stream_checkpoint_timestamp_seconds", (("stream", "stage_events"),))] == WHEN.timestamp()
-    assert not any(name == "market_kafka_lag_messages" and ("stream", "stage_events") in labels for name, labels in got)
+    assert got[("aquasave_kafka_lag_messages", (("stream", "stream_orders"), ("topic", "orders.events")))] == 20 + 0 + 7
+    assert got[("aquasave_stream_checkpoint_timestamp_seconds", (("stream", "stream_orders"),))] == WHEN.timestamp()
+    assert got[("aquasave_stream_checkpoint_timestamp_seconds", (("stream", "stage_events"),))] == WHEN.timestamp()
+    assert not any(name == "aquasave_kafka_lag_messages" and ("stream", "stage_events") in labels for name, labels in got)
     assert not any(("stream", "alerts") in labels for _, labels in got)
 
 
 def test_kafka_down_keeps_checkpoints_and_drops_lag():
     got = samples(DataCollector(FakeKafka({}, down=True), FakeLake(lake_files())))
 
-    assert got[("market_kafka_up", ())] == 0
-    assert not any(name in ("market_kafka_lag_messages", "market_kafka_messages_total") for name, _ in got)
-    assert ("market_stream_checkpoint_timestamp_seconds", (("stream", "stream_orders"),)) in got
+    assert got[("aquasave_kafka_up", ())] == 0
+    assert not any(name in ("aquasave_kafka_lag_messages", "aquasave_kafka_messages_total") for name, _ in got)
+    assert ("aquasave_stream_checkpoint_timestamp_seconds", (("stream", "stream_orders"),)) in got

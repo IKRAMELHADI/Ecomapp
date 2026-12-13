@@ -81,12 +81,12 @@ class DataCollector:
             response.release_conn()
 
     def collect(self):
-        up = GaugeMetricFamily("market_kafka_up", "1 si Kafka répond à l'exporteur")
-        messages = CounterMetricFamily("market_kafka_messages", "Messages écrits dans chaque partition",
+        up = GaugeMetricFamily("aquasave_kafka_up", "1 si Kafka répond à l'exporteur")
+        messages = CounterMetricFamily("aquasave_kafka_messages", "Messages écrits dans chaque partition",
                                        labels=["topic", "partition"])
-        lags = GaugeMetricFamily("market_kafka_lag_messages", "Messages pas encore traités par le flux",
+        lags = GaugeMetricFamily("aquasave_kafka_lag_messages", "Messages pas encore traités par le flux",
                                  labels=["stream", "topic"])
-        committed = GaugeMetricFamily("market_stream_checkpoint_timestamp_seconds",
+        committed = GaugeMetricFamily("aquasave_stream_checkpoint_timestamp_seconds",
                                       "Heure du dernier lot validé dans le checkpoint", labels=["stream"])
         try:
             ends = self.kafka_ends()

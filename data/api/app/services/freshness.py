@@ -23,8 +23,11 @@ def table_source(table, version, last, now):
 
 def update_kpi_age(now=None):
     now = now or datetime.now(timezone.utc)
+    ready = 1
     try:
         last = utc(lake.last_update(config.ORDERS_TABLE))
-    except TableNotFoundError:
-        last = None
+    except (TableNotFoundError, OSError):
+        # Table absente ou MinIO injoignable (delta-rs lève OSError) : le KPI ne peut pas être servi.
+        last, ready = None, 0
+    metrics.READY.set(ready)
     metrics.KPI_AGE.labels("orders_per_minute").set((now - last).total_seconds() if last else float("nan"))

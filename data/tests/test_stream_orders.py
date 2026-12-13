@@ -52,10 +52,10 @@ def test_progress_feeds_the_stream_metrics(capsys):
     listener.onQueryProgress(SimpleNamespace(progress=progress))
 
     value = lambda name: REGISTRY.get_sample_value(name, {"stream": "test_metriques"})
-    assert (value("market_stream_input_rows_total"), value("market_stream_rejected_events_total"),
-            value("market_stream_late_events_total")) == (20, 4, 6)
-    assert (value("market_stream_batch_duration_seconds_count"), value("market_stream_batch_duration_seconds_sum")) == (2, 3.0)
-    assert value("market_stream_last_batch_timestamp_seconds") > 0
+    assert (value("aquasave_stream_input_rows_total"), value("aquasave_stream_rejected_events_total"),
+            value("aquasave_stream_late_events_total")) == (20, 4, 6)
+    assert (value("aquasave_stream_batch_duration_seconds_count"), value("aquasave_stream_batch_duration_seconds_sum")) == (2, 3.0)
+    assert value("aquasave_stream_last_batch_timestamp_seconds") > 0
     assert "lus=10 rejetes=2 detail=addBatch:1200,etat:40" in capsys.readouterr().out
 
 

@@ -16,12 +16,12 @@ PACKAGES = [
 ]
 
 # Label « stream » et non « job » : Prometheus ajoute déjà son propre label job à chaque cible.
-INPUT_ROWS = Counter("market_stream_input_rows", "Lignes lues par le flux", ["stream"])
-REJECTED = Counter("market_stream_rejected_events", "Événements rejetés par le contrôle", ["stream"])
-LATE = Counter("market_stream_late_events", "Événements écartés par le watermark", ["stream"])
-BATCH_SECONDS = Histogram("market_stream_batch_duration_seconds", "Durée d'un lot", ["stream"],
+INPUT_ROWS = Counter("aquasave_stream_input_rows", "Lignes lues par le flux", ["stream"])
+REJECTED = Counter("aquasave_stream_rejected_events", "Événements rejetés par le contrôle", ["stream"])
+LATE = Counter("aquasave_stream_late_events", "Événements écartés par le watermark", ["stream"])
+BATCH_SECONDS = Histogram("aquasave_stream_batch_duration_seconds", "Durée d'un lot", ["stream"],
                           buckets=(0.5, 1, 2, 3, 5, 10, 30, 60))
-LAST_BATCH = Gauge("market_stream_last_batch_timestamp_seconds", "Heure de fin du dernier lot", ["stream"])
+LAST_BATCH = Gauge("aquasave_stream_last_batch_timestamp_seconds", "Heure de fin du dernier lot", ["stream"])
 
 
 def spark_session(app):

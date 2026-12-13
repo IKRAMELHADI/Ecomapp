@@ -10,13 +10,13 @@ groups:
         annotations:
           summary: "{{ $labels.instance }} ne répond plus"
       - alert: KafkaUnreachable
-        expr: market_kafka_up == 0
+        expr: aquasave_kafka_up == 0
         labels:
           severity: critical
         annotations:
           summary: "Kafka ne répond plus à l'exporteur"
       - alert: KafkaLagHigh
-        expr: market_kafka_lag_messages > 1000
+        expr: aquasave_kafka_lag_messages > 1000
         for: 15s
         labels:
           severity: warning
