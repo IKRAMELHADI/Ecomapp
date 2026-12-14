@@ -1,5 +1,6 @@
 """Alertes « échec de paiement » et « pic d'échecs de paiement » : alertes exactes malgré doublons, paiements republiés
-et arrêt brutal ; délai événement → API avec des lots de 2 s puis de 0,5 s ; temps de reprise ; débit.
+et arrêt brutal ; délai événement → API sans puis avec les réglages de latence, à 2 s, 1 s et 0,5 s par lot ; où passe
+le temps d'un lot ; temps de reprise ; débit.
 
 Lancer depuis la racine du dépôt : python data/validation/payment-alerts/validate.py
 Prérequis : Docker Desktop, JWT_SECRET, LAKE_API_SECRET et LAKE_STREAMING_SECRET dans l'environnement ou dans .env,
@@ -12,6 +13,7 @@ les retards sont couverts par data/tests/test_stream_payments.py.
 """
 import json
 import os
+import re
 import statistics
 import subprocess
 import time
@@ -31,8 +33,18 @@ CHECKPOINTS = f"checkpoints/preuve-paiements/{STAMP}"
 THRESHOLD = 100
 # 240 commandes refusées d'affilée à 2/s couvrent forcément une minute entière : 120 refus, un pic garanti.
 MEASURE = {"count": 480, "rate": 2, "failure-burst": "150:240"}
-PHASES = [{"nom": "lot-2000ms", "lot_s": 2, "graine": 71, "arret": False},
-          {"nom": "lot-500ms", "lot_s": 0.5, "graine": 72, "arret": True}]
+SETTINGS = ("PAYMENTS_CACHE_BATCH", "PAYMENTS_DELTA_CHECKPOINT_INTERVAL", "PAYMENTS_AUTOCOMPACT_MIN_FILES")
+# La référence écrit en clair les valeurs d'avant les réglages (10 et 50 sont les défauts de Delta) : elle reste
+# « l'avant » même si les défauts du job changent.
+BEFORE = dict(zip(SETTINGS, ("false", "10", "50")))
+LEVERS = dict(zip(SETTINGS, ("true", "100", "200")))
+# Graines 73 à 75 prises par les minutes au seuil et la rafale de la dernière phase.
+PHASES = [{"nom": "ref-2000ms", "lot_s": 2, "graine": 71, "arret": False, "env": BEFORE},
+          {"nom": "leviers-2000ms", "lot_s": 2, "graine": 76, "arret": False, "env": LEVERS},
+          {"nom": "leviers-1000ms", "lot_s": 1, "graine": 77, "arret": False, "env": LEVERS},
+          {"nom": "leviers-500ms", "lot_s": 0.5, "graine": 72, "arret": True, "env": LEVERS}]
+STREAMS = ("payment_failures", "payment_peaks")
+SLOW_BATCH_MS = 2000
 THROUGHPUT = {"count": 10000, "rate": 0, "seed": 75}
 DUPLICATES, REPLAYS = 0.05, 0.05
 KILL_AFTER, OUTAGE, CATCH_UP_TIMEOUT = 100, 10, 300
@@ -157,10 +169,19 @@ print(json.dumps({
 
 TABLE_CHECK = """
 import json, os, sys
+from collections import Counter
 from deltalake import DeltaTable
+from pyarrow import fs
 opts = {"AWS_ENDPOINT_URL": "http://minio:9000", "AWS_ACCESS_KEY_ID": os.environ["MINIO_ACCESS_KEY"],
         "AWS_SECRET_ACCESS_KEY": os.environ["MINIO_SECRET_KEY"], "AWS_REGION": "us-east-1", "AWS_ALLOW_HTTP": "true"}
+s3 = fs.S3FileSystem(endpoint_override="minio:9000", scheme="http", access_key=os.environ["MINIO_ACCESS_KEY"],
+                     secret_key=os.environ["MINIO_SECRET_KEY"], region="us-east-1")
 failures, peaks = (DeltaTable(uri, storage_options=opts) for uri in sys.argv[1:3])
+def journal(uri, table):
+    log = s3.get_file_info(fs.FileSelector(uri.removeprefix("s3://") + "/_delta_log"))
+    return {"versions": table.version() + 1, "operations": dict(Counter(h["operation"] for h in table.history())),
+            "checkpoints": sum(i.base_name.endswith(".checkpoint.parquet") for i in log),
+            "fichiers_actifs": len(table.file_uris()), "proprietes": table.metadata().configuration}
 refused = failures.to_pyarrow_table().to_pylist()
 rows = peaks.to_pyarrow_table().to_pylist()
 minutes, alerts = {}, {}
@@ -177,6 +198,7 @@ print(json.dumps({
     "refus_minutes": {r["alert_id"]: r["window_start"].strftime("%Y-%m-%dT%H:%MZ") for r in refused},
     "gravites_refus": sorted({r["severity"] for r in refused}), "seuils_refus": sorted({str(r["threshold"]) for r in refused}),
     "minutes": minutes, "pics": alerts, "gravites_pics": sorted({r["severity"] for r in rows if r["alert_id"]}),
+    "journal": {"payment_failures": journal(sys.argv[1], failures), "payment_peaks": journal(sys.argv[2], peaks)},
 }))
 """
 
@@ -225,13 +247,14 @@ def batches(stream, logs=None):
             fields = dict(p.split("=", 1) for p in line.split() if "=" in p)
             found.append({"batch": int(fields["batch"]), "input_rows": int(fields["input_rows"]),
                           "duration_ms": int(fields["duration_ms"]), "offsets": int(fields["offsets"]),
-                          "processed_rate": float(fields["processed_rate"].removesuffix("/s"))})
+                          "processed_rate": float(fields["processed_rate"].removesuffix("/s")),
+                          "detail": {k: int(v) for k, v in (s.split(":") for s in fields["detail"].split(","))}})
     return found
 
 
 def job_position():
     logs = quiet(["docker", "logs", JOB])
-    done = [batches(s, logs) for s in ("payment_failures", "payment_peaks")]
+    done = [batches(s, logs) for s in STREAMS]
     return min(d[-1]["offsets"] if d else 0 for d in done)
 
 
@@ -276,6 +299,18 @@ def stats(values, ndigits=2):
             "max": round(max(values), ndigits)}
 
 
+def step_stats(done):
+    worked = [b["detail"] for b in done if b["input_rows"]]
+    if not worked:
+        return None
+    add = [d.get("addBatch", 0) for d in worked]
+    return {"lots": len(worked), "addBatch_ms": {"p50": round(statistics.median(add)), "p90": percentile(add, 0.9),
+                                                "max": max(add)},
+            "lots_lents": sum(a > SLOW_BATCH_MS for a in add),
+            "etat_ms_p50": round(statistics.median(d["etat"] for d in worked)),
+            "offsets_ms_p50": round(statistics.median(d.get("walCommit", 0) + d.get("commitOffsets", 0) for d in worked))}
+
+
 def phase(spec):
     tag = spec["nom"]
     prefix, checkpoints = f"{PREFIX}/{tag}", f"{CHECKPOINTS}/{tag}"
@@ -291,6 +326,7 @@ def phase(spec):
                        "-e", f"PAYMENT_PEAKS_CHECKPOINT=s3a://{checkpoints}/payment_peaks",
                        "-e", f"PAYMENTS_STARTING_OFFSETS={json.dumps({'payments.events': start})}",
                        "-e", f"PAYMENTS_TRIGGER_SECONDS={spec['lot_s']}",
+                       *[arg for k, v in spec["env"].items() for arg in ("-e", f"{k}={v}")],
                        "-e", f"PAYMENT_FAILURE_PEAK_PER_MINUTE={THRESHOLD}", "spark-payments"])
     deadline = time.monotonic() + 180
     while quiet(["docker", "logs", JOB]).count("query started") < 2:
@@ -333,6 +369,8 @@ def phase(spec):
     quiet(["docker", "rm", "-f", PRODUCER])
     measure_caught_up = wait_caught_up(CATCH_UP_TIMEOUT)
     measure_end = time.time() + offset
+    # Les lots du flux de mesure seulement : ceux de la rafale de débit, bien plus gros, fausseraient la comparaison.
+    measured = {s: len(batches(s)) for s in STREAMS}
 
     throughput = burst_caught_up = None
     if spec["arret"]:
@@ -371,11 +409,11 @@ def phase(spec):
                                                   f"s3://{prefix}/payment_peaks"]))
     quiet(["docker", "rm", "-f", JOB, API, POLLER])
     return analyse(spec, oracle, table, polls, job_logs, killed_at, restarted_at, measure_end, measure_caught_up,
-                   throughput, burst_caught_up, prefix)
+                   throughput, burst_caught_up, prefix, measured)
 
 
 def analyse(spec, oracle, table, polls, job_logs, killed_at, restarted_at, measure_end, measure_caught_up, throughput,
-            burst_caught_up, prefix):
+            burst_caught_up, prefix, measured):
     lines = [json.loads(line) for line in polls.read_text(encoding="utf-8").splitlines() if line]
     calls = [s["appel_ms"] for s in lines if "appel_ms" in s]
     seen = [s for s in lines if "alert_id" in s]
@@ -416,8 +454,16 @@ def analyse(spec, oracle, table, polls, job_logs, killed_at, restarted_at, measu
                       if not (k.startswith("echec_paiement:") and oracle["refus_minutes"].get(k) == burst_minute)}
 
     worked = [b for b in batches("payment_failures", job_logs) if b["input_rows"]]
+    # Ligne de démarrage du job, une par démarrage : elle doit dire les réglages demandés à la phase.
+    started = set(re.findall(r"cache=(\S+) checkpoint_delta=(\S+) compaction_min=(\S+)", job_logs))
+    read = dict(zip(SETTINGS, started.pop())) if len(started) == 1 else {}
+    asked = {k: str(v == "true") if k == SETTINGS[0] else v for k, v in spec["env"].items()}
+    interval = spec["env"].get(SETTINGS[1])
     return {
         "nom": spec["nom"], "lot_s": spec["lot_s"], "graine": spec["graine"], "prefixe": prefix,
+        "reglages_demandes": spec["env"], "reglages_lus": read,
+        "etapes_lots": {s: step_stats(batches(s, job_logs)[:measured[s]]) for s in STREAMS},
+        "journal_delta": table["journal"],
         "reference": {k: oracle[k] for k in ("messages_attendus", "messages_lus", "paiements", "refus_republies",
                                              "minutes_au_seuil")},
         "refus_attendus": len(oracle["refus"]), "refus_table": len(table["refus"]), "lignes_refus": table["lignes_refus"],
@@ -427,6 +473,8 @@ def analyse(spec, oracle, table, polls, job_logs, killed_at, restarted_at, measu
         "duree_lots_ms": stats([b["duration_ms"] for b in worked], 0), "reprise": recovery, "debit": throughput,
         "ok": {
             "kafka": oracle["messages_lus"] == oracle["messages_attendus"],
+            "reglages": bool(read) and all(read[k] == v for k, v in asked.items()) and (interval is None or all(
+                j["proprietes"].get("delta.checkpointInterval") == interval for j in table["journal"].values())),
             "refus": table["refus"] == oracle["refus"] and table["lignes_refus"] == len(oracle["refus"]),
             "minutes": table["minutes"] == oracle["minutes"] and table["pics"] == oracle["pics"],
             "gravites": table["gravites_refus"] == ["attention"] and table["seuils_refus"] == ["None"]
@@ -461,6 +509,8 @@ def main():
     for p in phases:
         n = p["nom"]
         checks += [
+            (f"{n} : réglages lus par le job = réglages de la phase, intervalle de checkpoint posé sur les deux tables",
+             p["ok"]["reglages"]),
             (f"{n} : messages relus dans Kafka = messages attendus", p["ok"]["kafka"]),
             (f"{n} : alertes de refus de la table = référence (montant par payment_id), une ligne par refus",
              p["ok"]["refus"]),
@@ -493,25 +543,42 @@ def main():
 
 
 def write_report(r, checks):
-    a, b = r["phases"]
-    rec, thr = b["reprise"], b["debit"]
-    rows = []
-    for p in (a, b):
+    phases = r["phases"]
+    last = next(p for p in phases if p["reprise"])
+    rec, thr = last["reprise"], last["debit"]
+    rows, steps, logs = [], [], []
+    for p in phases:
         ev, kf = p["delai_evenement_api_s"], p["delai_envoi_kafka_api_s"]
-        rows.append(f"| {p['lot_s']} s | {ev['n']} | {ev['p50']} s | {ev['p95']} s | {ev['p99']} s | {ev['max']} s | "
-                    f"{kf['p99']} s | {p['duree_lots_ms']['p50']} ms | {verdict(ev['p99'], TARGET_P99_S)} |")
+        rows.append(f"| {p['nom']} | {p['lot_s']} s | {ev['n']} | {ev['p50']} s | {ev['p95']} s | {ev['p99']} s | "
+                    f"{ev['max']} s | {kf['p99']} s | {p['duree_lots_ms']['p50']} ms | {verdict(ev['p99'], TARGET_P99_S)} |")
+        for stream in STREAMS:
+            s, j = p["etapes_lots"][stream], p["journal_delta"][stream]
+            if s:
+                steps.append(f"| {p['nom']} | {stream} | {s['lots']} | {s['addBatch_ms']['p50']} ms | "
+                             f"{s['addBatch_ms']['p90']} ms | {s['addBatch_ms']['max']} ms | {s['lots_lents']} | "
+                             f"{s['etat_ms_p50']} ms | {s['offsets_ms_p50']} ms |")
+            logs.append(f"| {p['nom']} | {stream} | {j['versions']} | {j['operations'].get('WRITE', 0)} | "
+                        f"{j['operations'].get('OPTIMIZE', 0)} | {j['checkpoints']} | {j['fichiers_actifs']} |")
     lines = [
         "# Preuve des alertes « échec de paiement » et « pic d'échecs de paiement »",
         "",
         f"Exécution UTC : {r['execution_utc']}. Statut : **{r['statut']}**.",
         "",
-        f"Scénario, deux fois : {MEASURE['count']} commandes avec leur paiement à {MEASURE['rate']}/s, dont 240 refusées "
-        f"d'affilée (pic), {int(DUPLICATES * 100)} % de doublons et {int(REPLAYS * 100)} % de paiements republiés avec un "
-        f"nouvel event_id. Seuil du pic : {THRESHOLD} refus par minute (voir l'en-tête du script). Phase 1 : lots de "
-        f"{a['lot_s']} s. Phase 2 : lots de {b['lot_s']} s ; le job est tué (`docker kill`) {KILL_AFTER} s après le début "
-        f"de l'envoi, reste arrêté {OUTAGE} s et repart sur son checkpoint. Puis une minute de {THRESHOLD} refus, une "
-        f"de {THRESHOLD + 1}, et une rafale de {THROUGHPUT['count']} commandes envoyées sans limite pour le débit. "
+        f"Scénario, une fois par phase : {MEASURE['count']} commandes avec leur paiement à {MEASURE['rate']}/s, dont 240 "
+        f"refusées d'affilée (pic), {int(DUPLICATES * 100)} % de doublons et {int(REPLAYS * 100)} % de paiements "
+        f"republiés avec un nouvel event_id. Seuil du pic : {THRESHOLD} refus par minute (voir l'en-tête du script). "
         "Chaque phase a ses tables, ses checkpoints et son API.",
+        "",
+        "Réglages lus dans la ligne de démarrage du job :",
+        "",
+        "| Phase | Lot | Lot gardé en mémoire | Checkpoint du journal Delta, en versions | Seuil de compaction, en fichiers |",
+        "|---|---|---|---|---|",
+        *[f"| {p['nom']} | {p['lot_s']} s | " + " | ".join(p["reglages_lus"].get(k, "illisible") for k in SETTINGS) + " |"
+          for p in phases],
+        "",
+        f"Phase {last['nom']} : le job est tué (`docker kill`) {KILL_AFTER} s après le début de l'envoi, reste arrêté "
+        f"{OUTAGE} s et repart sur son checkpoint. Puis une minute de {THRESHOLD} refus, une de {THRESHOLD + 1}, et une "
+        f"rafale de {THROUGHPUT['count']} commandes envoyées sans limite pour le débit.",
         "",
         "Référence indépendante : relecture de Kafka sur la plage exacte de chaque phase, doublons exacts retirés, un "
         "paiement par payment_id ; refus, paiements et refus par minute, pics au-dessus du seuil.",
@@ -522,19 +589,34 @@ def write_report(r, checks):
         "",
         "| Phase | Refus attendus / dans la table | Lignes de refus | Pics attendus / dans la table | Refus republiés |",
         "|---|---|---|---|---|",
-        *[f"| {p['lot_s']} s | {p['refus_attendus']} / {p['refus_table']} | {p['lignes_refus']} | "
-          f"{len(p['pics_attendus'])} / {len(p['pics_table'])} | {p['reference']['refus_republies']} |" for p in (a, b)],
+        *[f"| {p['nom']} | {p['refus_attendus']} / {p['refus_table']} | {p['lignes_refus']} | "
+          f"{len(p['pics_attendus'])} / {len(p['pics_table'])} | {p['reference']['refus_republies']} |" for p in phases],
         "",
         f"## Délai entre l'événement et l'API, avant et après (cible p99 < {TARGET_P99_S} s)",
         "",
         "Refus du flux de mesure, hors arrêt du job ; sondeur toutes les 0,2 s depuis le réseau Docker.",
         "",
-        "| Lot | Refus | p50 | p95 | p99 | max | p99 depuis l'envoi Kafka | Durée médiane d'un lot | Cible |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Phase | Lot | Refus | p50 | p95 | p99 | max | p99 depuis l'envoi Kafka | Durée médiane d'un lot | Cible |",
+        "|---|---|---|---|---|---|---|---|---|---|",
         *rows,
         "",
-        f"Appels à l'API pendant la phase à {b['lot_s']} s : médiane {b['appels_api_ms']['p50']} ms, p95 "
-        f"{b['appels_api_ms']['p95']} ms.",
+        f"Appels à l'API pendant la phase {last['nom']} : médiane {last['appels_api_ms']['p50']} ms, p95 "
+        f"{last['appels_api_ms']['p95']} ms.",
+        "",
+        "## Où passe le temps d'un lot",
+        "",
+        "Lots non vides du flux de mesure, d'après le journal du job. addBatch : traitement et écriture Delta. Offsets : "
+        f"journal et commit des offsets du checkpoint du flux. Lots lents : addBatch au-dessus de {SLOW_BATCH_MS} ms.",
+        "",
+        "| Phase | Requête | Lots | addBatch p50 | addBatch p90 | addBatch max | Lots lents | État p50 | Offsets p50 |",
+        "|---|---|---|---|---|---|---|---|---|",
+        *steps,
+        "",
+        "Journal Delta de chaque table en fin de phase (minutes au seuil et rafale comprises pour la dernière) :",
+        "",
+        "| Phase | Table | Versions | Écritures | Compactions | Checkpoints du journal | Fichiers actifs |",
+        "|---|---|---|---|---|---|---|",
+        *logs,
         "",
         f"## Reprise après l'arrêt brutal (cible < {TARGET_RECOVERY_S} s)",
         "",
