@@ -2,6 +2,20 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Lundi 14 décembre
+
+### Le panier abandonné
+
+Dernier cas temps réel cité par l'énoncé pour Overview, et le rôle analyst : « fenêtre de session de 30 min », micro-lots de 30 s à 1 min, fraîcheur < 60 s, API p95 < 500 ms, taille moyenne des fichiers Delta et part des événements tardifs écartés. Je sers une alerte par panier abandonné et le taux d'abandon du jour (décision 104).
+
+Rien ne publie dans `web.events`. J'ai donc fixé le format (`cart_updated`, `checkout_started`, `product_clicked`, clé `session_id`) et écrit un producteur de test, `data/produce_web.py` (`def4c55`). Il simule des sessions de clics et de panier, avec un passage en caisse ou un abandon, et donne l'oracle : les sessions closes, l'heure à laquelle chacune peut se clore, et les nombres et taux par jour. Il peut accélérer le temps, pour faire passer trois heures simulées en quelques minutes avec le vrai écart de 30 min. Deux erreurs vues à l'essai sur la pile (`5d62535`). Le fichier d'oracle écrasait la liste des sessions par leur nombre. Et le temps accéléré, envoyé au vrai job, pousse son watermark dans le futur : les vrais événements suivants sont écartés comme tardifs, jusqu'à ce que l'horloge rattrape l'heure simulée. Le temps réel est donc le défaut, et l'accéléré est réservé aux preuves, qui ont leur propre checkpoint.
+
+Puis Spark (`e8564b7`) : une quatrième requête dans `spark-alerts`, qui dédoublonne par `event_id` puis groupe les événements de panier par `session_window` de 30 min et par `session_id`. Une ligne par session close, payée ou non, dans `consumption/cart_sessions`, et une alerte si la session n'est pas passée en caisse. Spark accepte bien les deux opérations à état à la suite en mode append. Les 8 tests et les 10 mutations passent ; une session ne se clôt qu'un lot après celui qui porte le watermark au-delà de sa fin. Sur la pile, 57 sessions sur 57 et 15 alertes identiques à l'oracle, sans doublon après relance. Ensuite le lag de `web.events` dans l'exporteur (`6b8f5b6`), puis l'API (`ce5a6e5`) : le type `panier_abandonne` dans `/alerts`, et dans `/summary` le nombre et le taux des sessions closes le jour même, qui valent `null` si la table manque.
+
+La preuve (`ef4a241`) envoie 300 sessions, 30 % d'abandons et 5 % de doublons en temps accéléré, tue `spark-alerts` pendant l'envoi, puis envoie 10 événements en retard après coup. Tout est exact dans les deux phases : sessions, alertes, taux de `/summary` et retards écartés, égaux à une relecture de Kafka. La relance rattrape le retard en 16,6 s, avec 98 sessions ouvertes au moment de l'arrêt. Mais avec des lots de 30 s, la fraîcheur manque la cible : p95 de 61,4 s. Le calcul l'explique : jusqu'à deux lots d'attente, plus la durée du lot. Avec des lots de 15 s, elle tient (30,6 s), pour des fichiers à peine plus petits (5,1 Ko contre 5,6 Ko en moyenne). La compaction automatique de Delta les regroupe. J'ai donc mis 15 s par défaut (`dd6339e`), sous la fourchette de l'énoncé, et je le note. `/summary` et `/alerts` répondent en moins de 200 ms au p95.
+
+J'ai rejoué avec la nouvelle requête les preuves des droits du lake (558 tentatives conformes), du pic, de la rupture proche et de la saturation : toutes OK, et les deux dernières restent sous 5 s au p95 (3,87 et 3,4 s).
+
 ## Dimanche 13 décembre
 
 ### Les alertes de paiement

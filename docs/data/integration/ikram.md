@@ -46,9 +46,12 @@
   "stockout_rate_pct": 12.5,
   "low_stock": [{"product_id": 1004, "warehouse_id": 2, "available_quantity": 0},
                 {"product_id": 1001, "warehouse_id": 1, "available_quantity": 3}],
+  "abandoned_carts": 14,
+  "cart_abandonment_rate_pct": 27.5,
   "sources": {
     "orders": {"table": "s3://consumption/orders_per_minute", "version": 812, "last_update": "2026-12-12T09:41:02Z", "age_seconds": 3, "status": "ok"},
-    "stock": {"status": "ok", "read_at": "2026-12-12T09:41:05Z", "products": 24, "out_of_stock": 3, "low_stock_lines": 2}
+    "stock": {"status": "ok", "read_at": "2026-12-12T09:41:05Z", "products": 24, "out_of_stock": 3, "low_stock_lines": 2},
+    "paniers": {"table": "s3://consumption/cart_sessions", "version": 37, "last_update": "2026-12-12T09:40:30Z", "age_seconds": 35, "status": "ok"}
   }
 }
 ```
@@ -99,6 +102,8 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 - pour une saturation proche, `value` est le remplissage le plus haut de la minute, en % entier arrondi au-dessus, `warehouse_id` désigne l'entrepôt et `product_id` vaut `null` ;
 - depuis le soir du 13/12, deux types de plus, avec les sources `paiements` et `pics_paiement` : `echec_paiement` (`attention`), une alerte par paiement refusé, avec le montant en centimes dans `value` ; `pic_echecs_paiement` (`critique`), quand les refus d'une minute dépassent le seuil (20 par défaut), avec le nombre de refus dans `value`. `product_id` et `warehouse_id` valent `null` pour les deux, et le numéro de commande est dans `message` ;
 - `threshold` peut valoir `null` : un refus de paiement n'a pas de seuil ;
+- depuis le 14/12, le type `panier_abandonne` (`attention`), avec la source `paniers` : une alerte par session de panier sans passage en caisse, 30 min après son dernier événement de panier. `value` est la valeur du dernier panier en centimes, `threshold` vaut `null`, et la fenêtre est la session : du premier événement de panier à 30 min après le dernier ;
+- dans `/summary`, depuis le 14/12, `abandoned_carts` et `cart_abandonment_rate_pct` : les sessions abandonnées closes ce jour-là (UTC), et leur part parmi toutes les sessions de panier closes ce jour-là, payées comprises, à une décimale. Une session compte le jour où elle se clôt. Les deux valent `null` si la table des sessions manque (`sources.paniers.status = "indisponible"`), le taux aussi sans session close ;
 - dans `/summary`, `low_stock` liste les lignes produit/entrepôt au seuil ou en dessous (5 par défaut), lignes à 0 comprises, des plus basses aux plus hautes, 20 au plus ; le total est dans `sources.stock.low_stock_lines`. Les deux valent `null` dans les mêmes cas que le taux de rupture.
 
 **Réponse de `/warehouses`**, pour l'onglet Logistique (extrait de la réponse servie pendant la preuve du 13/12, entrepôts 3 et 5 sur 5) :
@@ -143,6 +148,7 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 | Produits bientôt en rupture | Disponible (13/12), dans `/summary` (`low_stock`) : lu dans Stock au même appel que le taux, seuil de 5 réglable par `LOW_STOCK_THRESHOLD`. Vérifié sur le vrai service d'Ameni |
 | Alerte « rupture proche » | Disponible (13/12), dans `/alerts` (`type: rupture_proche`), prouvée sur mon producteur de test : délai p95 de 3,6 s entre l'événement et l'API. Passera sur les événements d'Inventory quand ils suivront le format proposé à Ameni |
 | Alerte d'échec de paiement | Disponible (13/12), dans `/alerts` (`type: echec_paiement`, et `pic_echecs_paiement` pour un pic de refus), au format de paiement du service d'Ameni, prouvée sur mon producteur de test : chaque refus compté une fois, servi 2,6 s après l'événement en médiane (p99 4,0 s) |
+| Alerte « panier abandonné » et taux d'abandon du jour | Disponible (14/12), dans `/alerts` (`type: panier_abandonne`) et dans `/summary` (`abandoned_carts`, `cart_abandonment_rate_pct`), prouvés sur mon producteur de test : sessions et taux identiques à Kafka, alerte servie 30,6 s au plus (p95) après l'événement qui clôt la session. Passeront sur les vrais paniers quand l'interface publiera `web.events` (2.12) |
 | Logistique : entrepôts, taux de remplissage, statut normal ou saturation proche | Disponible (13/12), dans `/warehouses`, prouvé sur mon producteur de test : état identique à Kafka pour les 5 entrepôts. Passera sur les événements d'Inventory quand ils suivront le format proposé à Ameni |
 | Alerte « saturation proche » (entrepôt au-dessus de 90 %) | Disponible (13/12), dans `/alerts` (`type: saturation_proche`) : délai p95 de 3,43 s entre l'événement et l'API, et les 14 saturations progressives de la preuve annoncées avant le plein |
 
@@ -223,7 +229,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 | API et lecture métier | `lake-api`, `analyst` | consumption (plus curated pour `analyst`) | aucune |
 | (en plus) | `lake-exporter`, `lake-maintenance` | checkpoints ; tout | aucune ; tout (compaction, catalogue, purge) |
 
-**Preuve :** `python data/validation/lake-acces/validate.py` essaie 9 comptes sur 18 chemins, soit 531 tentatives, toutes conformes (rejouée le 13/12 avec les tables des entrepôts, de la zone curated et des paiements) : lectures et écritures autorisées, refus de `raw` pour `lake-api`, refus d'écrire hors de son préfixe. La contre-épreuve, avec une politique volontairement élargie, trouve 5 écarts. Chaque jeu de données a son exposition et sa durée de conservation dans le catalogue de données.
+**Preuve :** `python data/validation/lake-acces/validate.py` essaie 9 comptes sur 19 chemins, soit 558 tentatives, toutes conformes (rejouée le 13/12 avec les tables des entrepôts, de la zone curated, des paiements et des sessions de panier) : lectures et écritures autorisées, refus de `raw` pour `lake-api`, refus d'écrire hors de son préfixe. La contre-épreuve, avec une politique volontairement élargie, trouve 5 écarts. Chaque jeu de données a son exposition et sa durée de conservation dans le catalogue de données.
 
 ---
 
@@ -242,6 +248,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 | 2.9 | **Tes services dans le `docker-compose.yml` racine**, avec Prometheus et Grafana | Sans réseau commun, la gateway ne joint pas `dashboard-api`, et ton Prometheus ne joint pas mes cibles | 2.3, 2.6 et 2.7 |
 | 2.10 | **Un seul catalogue de référence** | Ton seed (`services/catalog/seed.py`) a ses propres produits (1, 2, 3…) et catégories (« Detection », « Robinetterie », « Irrigation »). Celui d'Ameni (`data/seed/aquasave_catalog.json`) compte 24 produits, de 1001 à 1024, en 6 catégories en minuscules, et c'est celui que connaît Inventory. | Le lien entre catalogue, stock, événements et recommandations par `product_id` (étape 1 du plan d'équipe) |
 | 2.11 | **L'onglet Logistique** branché sur `/warehouses` (taux et statut de chaque entrepôt, noms lus dans `GET /v1/warehouses` d'Ameni) et sur les alertes `saturation_proche` de `/alerts` | L'énoncé, onglet 4 : « Entrepôts et taux de remplissage en %. Statut : normal ou saturation proche » | La démo de l'onglet 4 et le test de recette T10 (« entrepôt > 90 % ») |
+| 2.12 | **Publier les événements de panier dans `web.events`**, depuis l'interface ou un petit service derrière la gateway : `cart_updated` à chaque changement du panier et `checkout_started` au passage en caisse. Enveloppe commune (`event_id` UUID, `event_type`, `schema_version`, `event_time` UTC, `aggregate_id` = `session_id`, `correlation_id`), clé Kafka `session_id`. Contenu : `session_id`, `customer_id` (entier, `null` pour un visiteur), `items_count` (articles du panier après l'opération, entier positif ou nul) et `cart_total_cents` (valeur du panier après l'opération, en centimes) | L'énoncé : panier abandonné, « fenêtre de session de 30 min ». Aujourd'hui, rien ne publie dans `web.events` : l'alerte est prouvée sur mon producteur de test (`data/produce_web.py`, qui suit ce format) | L'alerte « panier abandonné » et le taux d'abandon sur les vrais paniers |
 
 ---
 

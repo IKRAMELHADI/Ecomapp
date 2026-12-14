@@ -97,7 +97,7 @@ La purge se fait par `purge-lake` : un `DELETE` des lignes trop anciennes, d'apr
 | Zone raw identique à Kafka, malgré des arrêts brutaux | 220 233 messages (13/12), 0 absent, 0 doublon, contenu identique octet pour octet | `data/validation/raw-staging` |
 | Staging et quarantaine exacts | 209 292 `event_id` valides une fois chacun, 188 invalides avec leurs motifs, 10 753 doublons écartés | `data/validation/raw-staging` |
 | Zone curated des événements | 7 tables identiques à une référence relue dans Kafka (1 953 commandes, 226 événements en quarantaine sous 9 motifs) ; KPI temps réel = ventes curated + confirmations écartées ; second lancement identique ; 307 événements/s | `data/validation/curated-events` |
-| Droits par zone | 531 tentatives conformes au tableau sur 9 comptes et 18 chemins (13/12) ; accès sans compte refusé (403) ; l'API lit son KPI et se voit refuser raw ; un job de flux écrit en consumption et se voit refuser curated | `data/validation/lake-acces` |
+| Droits par zone | 558 tentatives conformes au tableau sur 9 comptes et 19 chemins (13/12, avec `consumption/cart_sessions`) ; accès sans compte refusé (403) ; l'API lit son KPI et se voit refuser raw ; un job de flux écrit en consumption et se voit refuser curated | `data/validation/lake-acces` |
 | Conservation | sur 61 jours d'événements, les 600 lignes de plus de 30 jours sont supprimées ; leurs e-mails restent lisibles par time travel jusqu'au `VACUUM`, puis leurs fichiers sont effacés | `data/validation/conservation` |
 | Retour arrière | un incident sur le KPI Olist (447 lignes faussées) annulé par `RESTORE` en 8,6 s | `data/validation/time-travel` |
 | Compaction | `raw/kafka_events` passe de 148 à 4 fichiers, et sa lecture de 3,1 à 1,5 s | `data/validation/compaction` |
