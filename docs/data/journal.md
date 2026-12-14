@@ -4,6 +4,14 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Lundi 14 décembre
 
+### La preuve du consommateur
+
+J'ai ajouté le consommateur à la preuve des paiements (`c15d371`). Quatre phases : la requête Spark en référence, la requête Spark avec ses réglages, le consommateur, puis le consommateur avec l'arrêt brutal, les minutes au seuil et la rafale. Dans les deux dernières, le job Spark garde les pics et écrit ses refus dans une table à part : un seul écrivain par table, et de quoi comparer les deux sur le vrai flux.
+
+La cible est tenue (`run-20261214T165804Z`, mode Performance) : p99 de 0,45 s et 0,46 s avec le consommateur, contre 4,05 s en référence et 3,62 s avec les réglages. Les comptes sont exacts, 347 sur 347 puis 5 739 sur 5 739, et la table du consommateur contient les mêmes alertes que celle de la requête Spark. Après l'arrêt brutal, les 22 refus de la panne sont servis 0,86 s après la relance. L'API n'est pas ralentie, au contraire : 169 ms au p95 contre 224 ms, car le consommateur compacte lui-même et laisse 5 à 15 fichiers.
+
+Une limite de mesure : le débit de bout en bout, 932 paiements par seconde, est borné par le job Spark des pics, que la preuve attend aussi. Le consommateur traite la rafale en 1,1 s de travail cumulé. Et le pic de refus reste dans Spark, vers 4 s : la cible de 2 s n'est démontrée que pour l'alerte par refus.
+
 ### Un consommateur dédié aux refus de paiement
 
 Les réglages n'ayant pas suffi, je sors l'alerte par refus de Spark. Avant d'écrire quoi que ce soit, j'ai mesuré un ajout Delta sans Spark, avec la bibliothèque `deltalake` que l'API utilise déjà : 32 ms en médiane sur MinIO, contre 1,3 s pour un micro-lot Spark. Le revers : un fichier par ajout, et relire 300 petits fichiers prend 0,6 s. Le consommateur doit donc compacter lui-même.
