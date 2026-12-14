@@ -33,10 +33,13 @@ WAREHOUSE_APP_ID = "warehouse_fill"
 CART_TABLE = os.environ.get("CART_SESSIONS_TABLE", "s3a://consumption/cart_sessions")
 CART_CHECKPOINT = os.environ.get("CART_SESSIONS_CHECKPOINT", "s3a://checkpoints/cart_sessions")
 CART_STARTING_OFFSETS = os.environ.get("CART_SESSIONS_STARTING_OFFSETS", "earliest")
-# Énoncé, panier abandonné : fenêtre de session de 30 min. Rôle analyst : micro-lots de 30 s à 1 min.
+# Énoncé, panier abandonné : fenêtre de session de 30 min. Rôle analyst : micro-lots de 30 s à 1 min, fraîcheur
+# < 60 s. Lots de 15 s : une session se clôt un lot après celui qui porte le watermark au-delà de sa fin, soit jusqu'à
+# deux intervalles d'attente ; mesuré avec des lots de 30 s, p95 61,4 s, et de 15 s, p95 30,6 s
+# (data/validation/cart-abandonment).
 CART_GAP_MINUTES = int(os.environ.get("CART_SESSION_GAP_MINUTES", "30"))
 CART_WATERMARK = f"{int(os.environ.get('CART_WATERMARK_MINUTES', '10'))} minutes"
-CART_TRIGGER = f"{int(os.environ.get('CART_TRIGGER_SECONDS', '30'))} seconds"
+CART_TRIGGER = f"{int(os.environ.get('CART_TRIGGER_SECONDS', '15'))} seconds"
 CART_APP_ID = "cart_sessions"
 CART_TYPES = ("cart_updated", "checkout_started")
 

@@ -535,7 +535,7 @@
       "description": "Une ligne par session de panier close, payée ou abandonnée, avec l'alerte « panier abandonné » pour une session sans passage en caisse. Sert les alertes et le taux d'abandon du jour.",
       "origine": "Topic web.events (Kafka), événements cart_updated et checkout_started, publiés par l'interface (Ikram) et, en attendant, par data/produce_web.py.",
       "responsable": "Idriss",
-      "frequence": "En continu, un lot toutes les 30 secondes ; une session est écrite une fois close, 30 minutes après son dernier événement de panier, quand le watermark a dépassé cette fin.",
+      "frequence": "En continu, un lot toutes les 15 secondes ; une session est écrite une fois close, 30 minutes après son dernier événement de panier, quand le watermark a dépassé cette fin.",
       "produit_par": "data/alerts.py (service spark-alerts, requête cart_sessions)",
       "transformations": "Mêmes contrôles que la quarantaine du staging, seuls les cart_updated et checkout_started avec session_id, items_count et cart_total_cents ; déduplication par event_id dans un watermark de 10 minutes (un événement plus en retard est écarté et compté) ; fenêtre de session de CART_SESSION_GAP_MINUTES (30) par session_id ; nombre de mises à jour, passage en caisse, dernier panier par event_ts ; alerte « attention » pour une session avec au moins une mise à jour et sans passage en caisse. Ajout idempotent par lot.",
       "cle": ["session_id", "window_start"],

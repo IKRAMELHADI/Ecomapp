@@ -178,7 +178,7 @@ services:
       LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-5}
       WAREHOUSE_FILL_THRESHOLD_PCT: ${WAREHOUSE_FILL_THRESHOLD_PCT:-90}
       CART_SESSION_GAP_MINUTES: ${CART_SESSION_GAP_MINUTES:-30}
-      CART_TRIGGER_SECONDS: ${CART_TRIGGER_SECONDS:-30}
+      CART_TRIGGER_SECONDS: ${CART_TRIGGER_SECONDS:-15}
     restart: unless-stopped
 
   # À part de spark-alerts : la cible p99 < 2 s ne partage pas le driver avec les autres alertes.
