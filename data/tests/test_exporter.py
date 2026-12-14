@@ -1,14 +1,15 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from confluent_kafka import KafkaException
+from confluent_kafka import OFFSET_INVALID, KafkaException, TopicPartition
 
 import alerts
 import ingest_raw
+import payment_failures
 import stage_events
 import stream_orders
 import stream_payments
-from exporter import CHECKPOINTS, DataCollector, last_batch, lag, processed_offsets
+from exporter import CHECKPOINTS, GROUPS, DataCollector, last_batch, lag, processed_offsets
 
 KAFKA_BATCH = """v1
 {"batchWatermarkMs":0,"batchTimestampMs":1796205920003,"conf":{}}
@@ -50,6 +51,21 @@ class FakeKafka:
         return self.ends[tp.topic][tp.partition]
 
 
+class FakeGroup:
+    def __init__(self, offsets=None, down=False):
+        self.offsets, self.down, self.timeouts = offsets or {}, down, []
+
+    def committed(self, partitions, timeout):
+        self.timeouts.append(timeout)
+        if self.down:
+            raise KafkaException("injoignable")
+        return [TopicPartition(p.topic, p.partition, self.offsets.get(p.partition, OFFSET_INVALID)) for p in partitions]
+
+
+def collector(kafka, files, group=None):
+    return DataCollector(kafka, FakeLake(files), {"payment_failures": group or FakeGroup()})
+
+
 class FakeLake:
     def __init__(self, files):
         self.files = files
@@ -80,18 +96,43 @@ def lake_files():
 def test_every_streaming_checkpoint_is_followed():
     defaults = [alerts.CHECKPOINT, alerts.STOCK_CHECKPOINT, alerts.WAREHOUSE_CHECKPOINT, alerts.CART_CHECKPOINT,
                 ingest_raw.CHECKPOINT, stage_events.CHECKPOINT, stream_orders.CHECKPOINT,
-                stream_payments.FAILURES_CHECKPOINT, stream_payments.PEAKS_CHECKPOINT]
+                stream_payments.PEAKS_CHECKPOINT]
 
     assert sorted(CHECKPOINTS.values()) == sorted(p.removeprefix("s3a://checkpoints/") for p in defaults)
     # Le libellé est le nom de la requête, comme dans les métriques des jobs.
     assert CHECKPOINTS["warehouse_fill"] == "warehouse_fill"
     assert CHECKPOINTS["cart_sessions"] == "cart_sessions"
+    # Le consommateur des refus n'a pas de checkpoint : son lag se lit dans les offsets de son groupe.
+    assert GROUPS == {"payment_failures": (payment_failures.GROUP, payment_failures.TOPIC)}
+
+
+def test_lag_of_a_consumer_group_is_read_from_its_committed_offsets():
+    kafka = FakeKafka({"orders.events": {0: (0, 50)}, "payments.events": {0: (0, 50), 1: (5, 35), 2: (0, 47)}})
+    labels = (("stream", "payment_failures"), ("topic", "payments.events"))
+
+    got = samples(collector(kafka, {}, FakeGroup({0: 30, 2: 47})))
+    # Partition 1 jamais validée : comptée depuis son premier message.
+    assert got[("aquasave_kafka_lag_messages", labels)] == 20 + 30 + 0
+    assert not any(name == "aquasave_stream_checkpoint_timestamp_seconds" for name, _ in got)
+
+    group = FakeGroup(down=True)
+    got = samples(collector(kafka, {}, group))
+    assert ("aquasave_kafka_lag_messages", labels) not in got and got[("aquasave_kafka_up", ())] == 1
+    assert group.timeouts == [1]
+
+
+def test_consumer_group_is_skipped_when_its_topic_is_missing():
+    group = FakeGroup({0: 30})
+
+    got = samples(collector(FakeKafka({"orders.events": {0: (0, 50)}}), {}, group))
+
+    assert group.timeouts == [] and not any(("stream", "payment_failures") in labels for _, labels in got)
 
 
 def test_collector_reads_lag_from_the_last_committed_batch():
     kafka = FakeKafka({"orders.events": {0: (0, 50), 1: (0, 35), 2: (0, 47)}})
 
-    got = samples(DataCollector(kafka, FakeLake(lake_files())))
+    got = samples(collector(kafka, lake_files()))
 
     assert got[("aquasave_kafka_up", ())] == 1
     assert got[("aquasave_kafka_messages_total", (("partition", "2"), ("topic", "orders.events")))] == 47
@@ -107,7 +148,7 @@ def test_kafka_calls_give_up_before_the_scrape_timeout():
     # Délai de collecte de l'exporteur : 2 s dans data/prometheus/prometheus.yml.
     kafka = FakeKafka({"orders.events": {0: (0, 5), 1: (0, 7)}})
 
-    DataCollector(kafka, FakeLake({})).collect()
+    collector(kafka, {}).collect()
 
     assert len(kafka.timeouts) == 3
     assert max(kafka.timeouts) <= 1
@@ -116,9 +157,10 @@ def test_kafka_calls_give_up_before_the_scrape_timeout():
 def test_kafka_down_keeps_checkpoints_and_drops_lag():
     kafka = FakeKafka({}, down=True)
 
-    got = samples(DataCollector(kafka, FakeLake(lake_files())))
+    group = FakeGroup({0: 30})
+    got = samples(collector(kafka, lake_files(), group))
 
-    assert kafka.timeouts == [1]
+    assert kafka.timeouts == [1] and group.timeouts == []
     assert got[("aquasave_kafka_up", ())] == 0
     assert not any(name in ("aquasave_kafka_lag_messages", "aquasave_kafka_messages_total") for name, _ in got)
     assert ("aquasave_stream_checkpoint_timestamp_seconds", (("stream", "stream_orders"),)) in got

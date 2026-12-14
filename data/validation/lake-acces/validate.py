@@ -44,6 +44,7 @@ SERVICES = {
     "stage-olist": "lake-staging", "quality-olist": "lake-staging", "curate-olist": "lake-curated",
     "curate-events": "lake-curated",
     "spark-orders": "lake-streaming", "spark-alerts": "lake-streaming", "spark-payments": "lake-streaming",
+    "payment-failures": "lake-streaming",
     "dashboard-api": "lake-api",
     "data-exporter": "lake-exporter", "compact-lake": "lake-maintenance", "build-catalog": "lake-maintenance",
     "purge-lake": "lake-maintenance", "features-olist": "lake-features", "reco-olist": "lake-features",

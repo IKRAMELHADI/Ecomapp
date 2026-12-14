@@ -201,6 +201,23 @@ services:
       PAYMENTS_TRIGGER_SECONDS: ${PAYMENTS_TRIGGER_SECONDS:-2}
     restart: unless-stopped
 
+  payment-failures:
+    build: ./data
+    image: market-data
+    container_name: market-payment-failures
+    command: ["python", "payment_failures.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-streaming
+      MINIO_SECRET_KEY: ${LAKE_STREAMING_SECRET}
+    restart: unless-stopped
+
   ingest-raw:
     build: ./data
     image: market-data

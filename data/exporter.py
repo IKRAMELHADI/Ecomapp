@@ -19,11 +19,12 @@ CHECKPOINTS = {
     "alerts_stock": "alerts_stock",
     "warehouse_fill": "warehouse_fill",
     "cart_sessions": "cart_sessions",
-    "payment_failures": "payment_failures",
     "payment_peaks": "payment_peaks",
     "ingest_raw": "raw_kafka_events",
     "stage_events": "staging_events",
 }
+# Flux hors Spark -> (groupe Kafka qui garde ses offsets, topic). Même métrique de lag, sans checkpoint à dater.
+GROUPS = {"payment_failures": (os.environ.get("PAYMENT_FAILURES_GROUP", "payment-failures"), "payments.events")}
 
 log = logging.getLogger("exporter")
 
@@ -59,9 +60,10 @@ def lag(ends, done):
 
 
 class DataCollector:
-    def __init__(self, consumer, lake):
+    def __init__(self, consumer, lake, groups):
         self.consumer = consumer
         self.lake = lake
+        self.groups = groups
 
     def kafka_ends(self):
         # Kafka arrêté : répondre aquasave_kafka_up 0 en 1 s, sous le délai de collecte de 2 s, sinon c'est
@@ -120,14 +122,30 @@ class DataCollector:
             if ends:
                 for topic, value in lag(ends, done).items():
                     lags.add_metric([stream, topic], value)
+
+        for stream, (_, topic) in GROUPS.items():
+            if not ends or topic not in ends:
+                continue
+            try:
+                offsets = self.groups[stream].committed([TopicPartition(topic, p) for p in ends[topic]],
+                                                        timeout=KAFKA_TIMEOUT)
+            except KafkaException as e:
+                log.warning("offsets du groupe de %s illisibles : %s", stream, e)
+                continue
+            # Sans offset validé, le consommateur lira la partition depuis le début, comme un flux sans checkpoint.
+            done = {topic: {p.partition: p.offset for p in offsets if p.offset >= 0}}
+            lags.add_metric([stream, topic], lag(ends, done)[topic])
         return [up, messages, lags, committed]
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    consumer = Consumer({"bootstrap.servers": os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092"),
-                         "group.id": "market-exporter", "enable.auto.commit": False})
-    REGISTRY.register(DataCollector(consumer, minio_client()))
+    bootstrap = os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092")
+    consumer = Consumer({"bootstrap.servers": bootstrap, "group.id": "market-exporter", "enable.auto.commit": False})
+    # Un client par groupe suivi, qui ne s'abonne à rien : il ne fait que lire les offsets validés.
+    groups = {stream: Consumer({"bootstrap.servers": bootstrap, "group.id": group, "enable.auto.commit": False})
+              for stream, (group, _) in GROUPS.items()}
+    REGISTRY.register(DataCollector(consumer, minio_client(), groups))
     port = int(os.environ.get("METRICS_PORT", "9108"))
     start_http_server(port)
     log.info("métriques sur le port %s", port)
