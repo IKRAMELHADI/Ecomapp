@@ -14,7 +14,7 @@ Le streaming coûte plus cher que le batch : il ne se justifie que là où l'att
 |---|---|---|---|
 | logistics | rupture proche, entrepôt plein | événement → écran p95 < 5 s | streaming : rupture proche (p95 3,6 s) et entrepôt au-dessus de 90 % (p95 3,43 s) faits |
 | admin | service ou Kafka dégradé | panne → alerte < 10 s, lag < 1 000 | streaming (métriques et alertes) |
-| service_account | échec de paiement, fraude | p99 < 2 s, reprise < 30 s | streaming : une alerte par refus et un pic de refus par minute faits ; reprise 16,6 s, mais p99 4,0 s |
+| service_account | échec de paiement, fraude | p99 < 2 s, reprise < 30 s | streaming : une alerte par refus, écrite par un consommateur Kafka hors Spark (p99 0,43 s, reprise 0,7 s), et un pic de refus par minute dans Spark |
 | analyst | ventes du jour, pics | fraîcheur < 60 s | micro-lots du flux pour le jour même, batch pour l'historique Olist ; panier abandonné en fenêtre de session de 30 min, lots de 15 s (fraîcheur p95 30,6 s, 61,4 s avec des lots de 30 s) |
 | catalog_manager | prise en compte d'un prix | < 1 min | pas de streaming : l'API du catalogue suffit |
 
@@ -42,7 +42,7 @@ La relecture est décisive : la zone raw, la reprise après panne et nos preuves
 | Kafka Streams | léger, exactly-once natif dans Kafka | Java seulement ; n'écrit pas dans le lake |
 | Consommateur Python simple | aucune dépendance | état, fenêtres, retards et reprise à réécrire, sans garantie |
 
-Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la seconde (p99 < 2 s du paiement) demanderait Flink ou un traitement par événement. La mesure le confirme : avec des micro-lots, le p99 du paiement reste à 4,0 s.
+Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la seconde (p99 < 2 s du paiement) demanderait Flink ou un traitement par événement. La mesure le confirme : avec des micro-lots, le p99 du paiement reste à 4,0 s. D'où, pour l'alerte par refus seulement, un consommateur Kafka dédié, sans nouvelle pile à déployer : il tient 0,43 s.
 
 ## Décision
 
@@ -56,7 +56,9 @@ Les micro-lots suffisent pour des cibles de 5 s et 60 s. Une cible sous la secon
 | `stage-events` | `raw/kafka_events` | `staging/events`, `staging/quarantine_events` | 30 s | contrôle, déduplication par `event_id` sans limite de temps, quarantaine |
 | `spark-orders` | `orders.events` | `consumption/orders_per_minute` | 2 s | KPI des commandes payées et confirmées (`order_confirmed`), par fenêtre d'une minute |
 | `spark-alerts` | `orders.events`, `inventory.events`, `logistics.events`, `web.events` | `consumption/alerts`, `consumption/alerts_stock`, `consumption/warehouse_fill`, `consumption/cart_sessions` | 10 s, 2 s, 2 s et 15 s | quatre requêtes : pic de commandes créées (`order_created`, seuil réglable, `MERGE`) ; rupture proche par ligne produit/entrepôt (disponible le plus bas de la minute, seuil réglable, ajout) ; remplissage par entrepôt (pic du pourcent de la minute et dernier état, alerte au-dessus de 90 %, ajout) ; sessions de panier (fenêtre de session de 30 min par `session_id`, une ligne par session close, alerte sans passage en caisse, ajout) |
-| `spark-payments` | `payments.events` | `consumption/payment_failures`, `consumption/payment_peaks` | 2 s | deux requêtes, dédoublonnées par `payment_id` avec un watermark de 2 min : une alerte par paiement refusé (ajout) ; paiements et refus par minute, alerte critique au-dessus du seuil (ajout) |
+| `spark-payments` | `payments.events` | `consumption/payment_peaks` | 2 s | paiements et refus par minute, dédoublonnés par `payment_id` avec un watermark de 2 min, alerte critique au-dessus du seuil (ajout) |
+
+**Un consommateur Kafka hors Spark**, `payment-failures` (`data/payment_failures.py`), seul écrivain de `consumption/payment_failures` : une alerte par paiement refusé, par paquets de 0,1 s au plus. Il applique les règles de la requête Spark qu'il remplace depuis le 14/12 (même contrôle des messages, déduplication par `payment_id`, retards de plus de 2 min écartés) et écrit avec `deltalake`, en 30 ms par ajout contre 1,3 s pour un micro-lot. Il valide ses offsets après l'écriture et relit son état dans la table au démarrage, d'où l'exactly-once. Son watermark n'avance que lorsqu'il est à jour, pour ne rien écarter pendant le rattrapage d'un retard. C'est un écart assumé à « Spark pour le streaming », limité à cette alerte : l'énoncé demande pour le rôle service_account des « événements un par un ou très petits lots », et trois réglages de Spark essayés d'abord ne donnaient que 3,55 s.
 
 Le job des KPI lit Kafka directement, sans attendre le staging : passer par les deux étages ajouterait 30 à 60 s. Il applique la même règle de validité que le staging, donc ses rejets égalent la quarantaine de `orders.events` (vérifié par la preuve A1 à A3).
 
@@ -93,10 +95,10 @@ Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé
 | État d'un entrepôt → alerte de saturation proche dans l'API, p95 | < 5 s | 3,43 s (p50 2,76 s), 34 alertes exactes et 5 états exacts malgré doublons et arrêt brutal | `data/validation/warehouse-fill` |
 | Entrepôts vus au-dessus de 90 % avant d'être pleins | mesure demandée, sans cible | 14 sur 14 (100 %) pour les saturations progressives, avec 11,7 s d'avance médiane ; 14 sur 18 en tout, les 4 brutales ne pouvant pas l'être | `data/validation/warehouse-fill` |
 | Rattrapage d'une rafale d'entrepôts | ≥ 500 messages/s | 1 696 messages/s (20 968 messages) | `data/validation/warehouse-fill` |
-| Paiement refusé → alerte dans l'API, p99 | < 2 s | **4,04 s** avec des lots de 2 s (p50 2,63 s), **5,25 s** avec des lots de 0,5 s : non atteint | `data/validation/payment-alerts` |
-| Écart de comptage des refus | 0 | 0 : 359 et 5 739 alertes exactes, malgré doublons, paiements republiés et arrêt brutal ; 6 pics sur 6 | `data/validation/payment-alerts` |
-| Reprise du job de paiement après arrêt brutal | < 30 s | 16,6 s après la relance (26,9 s depuis l'arrêt), 0 perte, 0 doublon | `data/validation/payment-alerts` |
-| Rafale de paiements | ≥ 500 messages/s | 1 062 paiements/s de bout en bout (10 956 paiements) | `data/validation/payment-alerts` |
+| Paiement refusé → alerte dans l'API, p99 | < 2 s | **0,43 s** avec le consommateur dédié (p50 0,27 s), atteint ; avant, avec la requête Spark : 4,04 s en lots de 2 s, 5,25 s en lots de 0,5 s, 3,55 s au mieux avec trois réglages | `data/validation/payment-alerts` |
+| Écart de comptage des refus | 0 | 0 : 359, 5 739 et 782 alertes exactes, malgré doublons, paiements republiés, arrêt brutal et panne de 150 s ; 10 pics sur 10 | `data/validation/payment-alerts` |
+| Reprise de l'alerte par refus après arrêt brutal | < 30 s | 0,73 s après la relance pour 10 s de panne, 0,97 s pour 150 s, 0 perte, 0 doublon ; 16,6 s avec la requête Spark | `data/validation/payment-alerts` |
+| Rafale de paiements | ≥ 500 messages/s | 956 paiements/s de bout en bout (10 956 paiements), bornés par le job Spark des pics | `data/validation/payment-alerts` |
 | Clôture d'une session de panier → alerte dans l'API, p95 | < 60 s | **61,4 s** avec des lots de 30 s, non atteint ; **30,6 s** avec des lots de 15 s (p50 23,5 s) | `data/validation/cart-abandonment` |
 | Sessions closes, alertes et taux d'abandon du jour | écart 0 | 0 : 284 et 275 sessions exactes, malgré doublons, sessions reprises et arrêt brutal avec 98 sessions ouvertes | `data/validation/cart-abandonment` |
 | Événements de panier tardifs écartés | part mesurée, sans cible | 10 sur 10 envoyés après coup, écartés et comptés (`aquasave_stream_late_events_total{stream="cart_sessions"}`), 0 dans le flux régulier | `data/validation/cart-abandonment` |
@@ -119,7 +121,7 @@ Ce que l'on accepte, à dire à l'oral :
 
 - un seul broker avec une réplication à 1 : si le broker tombe, le flux s'arrête. Les producteurs n'écrivent plus, mais rien de ce qui est déjà dans Kafka n'est perdu tant que le disque survit ;
 - Spark en mode local, un conteneur par job : pas de répartition de charge. À 50 événements/s, un lot du KPI prend 3 à 4 s, donc le job enchaîne ses lots sans pause ;
-- trois cibles manquées : 6,4 s de latence pour 5 s, 40,7 s de reprise après une panne d'une minute à 50/s, pour 30 s, et un p99 de 4,0 s pour 2 s sur le paiement. Des lots de 0,5 s font pire (5,3 s), car un lot dure 1,4 à 1,6 s même presque vide. Le bilan des objectifs (`data/validation/objectifs`) les suit ;
+- deux cibles manquées : 6,4 s de latence pour 5 s, et 40,7 s de reprise après une panne d'une minute à 50/s, pour 30 s. La troisième, le p99 du paiement, est tenue depuis le 14/12 par un consommateur hors Spark : 0,43 s pour 2 s. En micro-lots elle restait à 4,0 s, et des lots de 0,5 s faisaient pire (5,3 s), car un lot dure environ 1,3 s même presque vide. Le bilan des objectifs (`data/validation/objectifs`) les suit ;
 - le seuil du pic de commandes est fixe, et une alerte n'a pas de statut « résolue » ;
 - les alertes de stock et d'entrepôt sont prouvées sur des producteurs de test : Inventory ne publie pas encore les formats proposés ; de même pour le panier abandonné, rien ne publiant encore dans `web.events` ;
 - des lots de 15 s pour les paniers, sous la fourchette de 30 s à 1 min de l'énoncé, pour tenir la fraîcheur de 60 s ;

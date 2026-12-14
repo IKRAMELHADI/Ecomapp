@@ -4,6 +4,16 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Lundi 14 décembre
 
+### La panne longue, et la clôture du chantier A
+
+La preuve des paiements ne pouvait pas voir le défaut du watermark : sa panne dure 10 s. J'ai ajouté une troisième phase (`c6c8312`) : 1 500 commandes à 5/s, le job et le consommateur tués 150 s, soit plus que le watermark de 2 min et plus d'un paquet de 500 messages à rattraper. Je l'ai d'abord lancée seule avec l'ancien watermark remis exprès : elle échoue bien, sur 3 contrôles, avec 757 alertes pour 782 et 28 paiements écartés. Avec le bon code, la preuve complète passe (`run-20261214T183019Z`, 27 contrôles) : 359, 5 739 et 782 alertes exactes, p99 de 0,43 s, 0,40 s et 0,47 s, et les refus de la panne servis 0,73 s puis 0,97 s après la relance.
+
+J'ai ensuite rejoué les preuves des flux qui passent par `append_batch`, que les réglages du matin avaient touché. Toutes OK : T09 (1 483 commandes exactes, reprise en 13,7 s), le pic de commandes, la rupture proche (85 alertes sur 85, p95 de 3,31 s), la saturation (34 sur 34, p95 de 3,20 s) et le panier abandonné (fraîcheur p95 de 31,1 s avec des lots de 15 s, 61,5 s avec 30 s, comme avant).
+
+Un contretemps au milieu : l'ordinateur est passé sur batterie à 19 h 57, puis en veille à 20 h 01, pendant la preuve de la rupture proche. Son chronomètre a sauté et elle a échoué. J'ai supprimé les deux runs interrompus et rejoué les trois dernières preuves une fois l'ordinateur rebranché, à 22 h 14. À retenir pour les mesures : secteur, mode Performance, capot ouvert.
+
+Enfin les documents : la décision 106 dans le suivi, l'ADR-005, et les docs d'intégration d'Ikram et d'Ameni. Le chantier A est clos : l'alerte par refus tient 2 s. Il reste à dire à l'oral qu'elle est écrite hors de Spark, et que le pic de refus, lui, y reste.
+
 ### La bascule des refus sur le consommateur
 
 La preuve ayant tenu la cible, j'ai branché le consommateur (`7b9d61e`). Le compose a un service `payment-failures`, et `spark-payments` ne garde que les pics : la requête des refus, sa fonction et ses tests sont retirés. L'exporteur lit le lag des refus dans les offsets du groupe Kafka, sous la même métrique et les mêmes libellés. Le consommateur valide ses positions de départ dès son démarrage, pour que ce lag existe avant le premier message. La table, ses colonnes, les routes de l'API et les noms de métriques ne changent pas.
