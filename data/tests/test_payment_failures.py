@@ -4,14 +4,12 @@ import pyarrow as pa
 import pytest
 from confluent_kafka import OFFSET_INVALID, TopicPartition
 from deltalake import DeltaTable
-from pyspark.sql.types import LongType, StringType, TimestampType
 
 import payment_failures
 from events import make_event, to_bytes
 from payment_failures import (SCHEMA, append, compact, failures, open_table, process, read_state,
                               start_positions)
 from spark import AUTO_COMPACT
-from stream_payments import FAILURES_SCHEMA
 
 
 def moment(minute, second=0):
@@ -30,11 +28,11 @@ def replay(event, minute=None, second=0):
     return make_event(event["event_type"], event["aggregate_id"], event["payload"], event_time=at)
 
 
-def feed(batches, state=None):
-    state = state or {"seen": {}, "latest": None}
+def feed(batches, state=None, caught_up=True):
+    state = state or {"seen": {}, "latest": None, "watermark": None}
     rows, counts = [], {"lus": 0, "rejetes": 0, "retards": 0}
     for events in batches:
-        got, n = failures([e if e is None or isinstance(e, bytes) else to_bytes(e) for e in events], state)
+        got, n = failures([e if e is None or isinstance(e, bytes) else to_bytes(e) for e in events], state, caught_up)
         rows += got
         counts = {key: counts[key] + n[key] for key in counts}
     return rows, counts, state
@@ -133,6 +131,34 @@ def test_late_payment_does_not_pull_the_watermark_back():
     assert counts["retards"] == 2 and state["latest"] == moment(10)
 
 
+def test_watermark_waits_until_the_backlog_is_read():
+    first = payment(11, 10)
+    # Retard en cours de lecture : 12:00 arrive après 12:10, d'une autre partition, sans être écarté ni oublié.
+    rows, counts, state = feed([[first], [payment(21, 0)], [replay(first)]], caught_up=False)
+    assert [r["alert_id"] for r in rows] == ["echec_paiement:11", "echec_paiement:21"]
+    assert counts["retards"] == 0 and state["watermark"] is None and sorted(state["seen"]) == ["11", "21"]
+
+    # Retard rattrapé : le watermark passe à 12:08, 12:07 est écarté et 12:00 oublié.
+    rows, counts, state = feed([[payment(31, 9)], [payment(41, 7)]], state)
+    assert [r["alert_id"] for r in rows] == ["echec_paiement:31"]
+    assert counts["retards"] == 1 and state["watermark"] == moment(8) and sorted(state["seen"]) == ["11", "31"]
+
+
+def test_full_packet_means_backlog(tmp_path, monkeypatch):
+    monkeypatch.setattr(payment_failures, "MAX_MESSAGES", 2)
+    dt = open_table(str(tmp_path / "failures"))
+    consumer, state = FakeConsumer(dt), read_state(dt)
+
+    process(consumer, dt, state, [to_bytes(payment(11, 10)), to_bytes(payment(21, 10, 1))])
+    assert state["watermark"] is None
+
+    rows, counts, _ = process(consumer, dt, state, [to_bytes(payment(31, 0))])
+    assert [r["alert_id"] for r in rows] == ["echec_paiement:31"] and state["watermark"] == moment(8, 1)
+
+    _, counts, _ = process(consumer, dt, state, [to_bytes(payment(41, 1))])
+    assert counts["retards"] == 1
+
+
 def test_state_forgets_a_payment_two_watermarks_later():
     first = payment(11, 0)
 
@@ -145,10 +171,12 @@ def test_state_forgets_a_payment_two_watermarks_later():
     assert [r["alert_id"] for r in rows] == ["echec_paiement:31", "echec_paiement:11"]
 
 
-def test_table_has_the_columns_of_the_spark_table(tmp_path):
-    spark_types = {pa.string(): StringType(), pa.int64(): LongType(), payment_failures.TS: TimestampType()}
-
-    assert [(f.name, spark_types[f.type]) for f in SCHEMA] == [(f.name, f.dataType) for f in FAILURES_SCHEMA]
+def test_table_keeps_the_columns_written_by_the_former_spark_query(tmp_path):
+    text, number, moment_ = pa.string(), pa.int64(), pa.timestamp("us", tz="UTC")
+    assert [(f.name, f.type) for f in SCHEMA] == [
+        ("alert_id", text), ("type", text), ("severity", text), ("payment_id", text), ("order_id", text),
+        ("window_start", moment_), ("window_end", moment_), ("value", number), ("threshold", number), ("reason", text),
+        ("message", text), ("event_at", moment_), ("updated_at", moment_)]
 
     dt = open_table(str(tmp_path / "failures"))
     assert dt.metadata().configuration[AUTO_COMPACT] == "true"
@@ -214,12 +242,13 @@ def test_offsets_are_committed_after_the_write_even_without_alert(tmp_path):
 
 def test_state_read_from_the_table_keeps_recent_payments_only(tmp_path):
     dt = open_table(str(tmp_path / "failures"))
-    assert read_state(dt) == {"seen": {}, "latest": None}
+    assert read_state(dt) == {"seen": {}, "latest": None, "watermark": None}
 
     rows, _, state = feed([[payment(11, 0), payment(21, 0, 30)], [payment(31, 4, 15)]])
     append(dt, rows)
 
-    assert read_state(dt) == state == {"seen": {"21": moment(0, 30), "31": moment(4, 15)}, "latest": moment(4, 15)}
+    assert read_state(dt) == state == {"seen": {"21": moment(0, 30), "31": moment(4, 15)}, "latest": moment(4, 15),
+                                       "watermark": moment(2, 15)}
 
 
 def test_compaction_starts_at_the_file_limit_and_keeps_the_rows(tmp_path, monkeypatch):

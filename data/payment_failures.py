@@ -66,11 +66,9 @@ def text(value):
     return value if isinstance(value, str) else json.dumps(value)
 
 
-def failures(values, state):
+def failures(values, state, caught_up=True):
     counts = {"lus": len(values), "rejetes": 0, "retards": 0}
-    # Le watermark n'avance qu'en fin de paquet, comme entre deux lots Spark.
-    watermark = state["latest"] - WATERMARK if state["latest"] else None
-    latest, rows = state["latest"], []
+    watermark, latest, rows = state["watermark"], state["latest"], []
     for raw in values:
         # Même règle que la quarantaine du staging.
         if event_errors(raw):
@@ -109,9 +107,13 @@ def failures(values, state):
             "event_at": at,
         })
     state["latest"] = latest
-    if latest:
+    # Le watermark n'avance qu'en fin de paquet, comme entre deux lots Spark, et seulement une fois le retard
+    # rattrapé : les partitions d'un retard se relisent par blocs, dans le désordre, et un watermark qui suivrait
+    # écarterait de vrais paiements (7 916 sur 53 404 à l'essai du 14/12).
+    if latest and caught_up:
+        state["watermark"] = latest - WATERMARK
         # Un paiement est oublié quand le watermark dépasse son heure de 2 min, comme dropDuplicatesWithinWatermark.
-        state["seen"] = {k: at for k, at in state["seen"].items() if at >= latest - 2 * WATERMARK}
+        state["seen"] = {k: at for k, at in state["seen"].items() if at >= state["watermark"] - WATERMARK}
     return rows, counts
 
 
@@ -128,9 +130,10 @@ def read_state(dt):
     known = dt.to_pyarrow_dataset().to_table(columns=["payment_id", "event_at"])
     latest = pc.max(known["event_at"]).as_py()
     if latest is None:
-        return {"seen": {}, "latest": None}
+        return {"seen": {}, "latest": None, "watermark": None}
     recent = known.filter(pc.field("event_at") >= pa.scalar(latest - 2 * WATERMARK, TS))
-    return {"seen": dict(zip(recent["payment_id"].to_pylist(), recent["event_at"].to_pylist())), "latest": latest}
+    return {"seen": dict(zip(recent["payment_id"].to_pylist(), recent["event_at"].to_pylist())), "latest": latest,
+            "watermark": latest - WATERMARK}
 
 
 def append(dt, rows):
@@ -147,7 +150,8 @@ def compact(dt):
 
 def process(consumer, dt, state, values):
     clock = [time.monotonic()]
-    rows, counts = failures(values, state)
+    # Un paquet plein : il reste du retard à lire.
+    rows, counts = failures(values, state, caught_up=len(values) < MAX_MESSAGES)
     clock.append(time.monotonic())
     if rows:
         append(dt, rows)
@@ -184,6 +188,8 @@ def main():
     # (45 s, vu à l'essai). Le groupe ne sert qu'à garder les offsets.
     assigned = start_positions(consumer, STARTING_OFFSETS)
     consumer.assign(assigned)
+    # Départ validé tout de suite : l'exporteur lit le lag d'une partition même avant son premier message.
+    consumer.commit(offsets=assigned, asynchronous=False)
     positions = {p.partition: p.offset for p in assigned}
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
