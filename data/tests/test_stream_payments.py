@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import pytest
 
 from events import make_event, to_bytes
+from payment_failures import failures
 from produce_orders import order_events
 from spark import checkpoint_interval, spark_session
 from stream_orders import append_batch
@@ -199,3 +200,20 @@ def test_stream_gives_exactly_the_refused_payments_and_peaks(spark, tmp_path, ca
     assert counts == {"lus": len(events), "rejetes": 0}
     found = {m["alert_id"]: m["failures"] for m in peaks(peak_rows).values() if m["alert_id"]}
     assert found == expected_peaks and stats["payment_replays"] > 0 and len(found) >= 1
+
+
+def test_consumer_raises_the_same_alerts_as_the_spark_query(spark, tmp_path):
+    events, stats = order_events(400, rate=2, seed=25, payments=True, duplicates=0.05, payment_replays=0.1,
+                                 failure_burst=(150, 40), now=START)
+    batches = [events[i:i + 200] for i in range(0, len(events), 200)]
+
+    expected, _ = run(spark, tmp_path, batches)
+    state, got = {"seen": {}, "latest": None}, []
+    for batch in batches:
+        got += failures([to_bytes(e) for e in batch], state)[0]
+
+    # Spark rend des heures UTC sans fuseau.
+    naive = [{k: v.replace(tzinfo=None) if isinstance(v, datetime) else v for k, v in r.items()} for r in got]
+    by_alert = lambda rows: sorted(rows, key=lambda r: r["alert_id"])
+    assert by_alert(naive) == by_alert([{k: v for k, v in r.items() if k != "updated_at"} for r in expected])
+    assert len(got) == stats["payments_failed"] > 0
