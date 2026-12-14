@@ -1,6 +1,6 @@
 """Alertes « échec de paiement » et « pic d'échecs de paiement » : alertes exactes malgré doublons, paiements republiés
-et arrêt brutal ; délai événement → API sans puis avec les réglages de latence, à 2 s, 1 s et 0,5 s par lot ; où passe
-le temps d'un lot ; temps de reprise ; débit.
+et arrêt brutal ; délai événement → API avec la requête Spark, sans puis avec les réglages de latence, puis avec le
+consommateur dédié (data/payment_failures.py) ; où passe le temps d'un lot ; temps de reprise ; débit.
 
 Lancer depuis la racine du dépôt : python data/validation/payment-alerts/validate.py
 Prérequis : Docker Desktop, JWT_SECRET, LAKE_API_SECRET et LAKE_STREAMING_SECRET dans l'environnement ou dans .env,
@@ -25,8 +25,8 @@ OUT = Path(__file__).resolve().parent
 STAMP = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 RUN = OUT / f"run-{STAMP}"
 
-JOB, PRODUCER, API, POLLER = "market-paiements-preuve", "market-producer-paiements-preuve", \
-    "market-api-paiements-preuve", "market-sondeur-paiements"
+JOB, PRODUCER, API, POLLER, CONSUMER = "market-paiements-preuve", "market-producer-paiements-preuve", \
+    "market-api-paiements-preuve", "market-sondeur-paiements", "market-refus-preuve"
 NETWORK = ["--network", "ecomapp_default"]
 PREFIX = f"consumption/preuve-paiements/{STAMP}"
 CHECKPOINTS = f"checkpoints/preuve-paiements/{STAMP}"
@@ -38,11 +38,12 @@ SETTINGS = ("PAYMENTS_CACHE_BATCH", "PAYMENTS_DELTA_CHECKPOINT_INTERVAL", "PAYME
 # « l'avant » même si les défauts du job changent.
 BEFORE = dict(zip(SETTINGS, ("false", "10", "50")))
 LEVERS = dict(zip(SETTINGS, ("true", "100", "200")))
-# Graines 73 à 75 prises par les minutes au seuil et la rafale de la dernière phase.
-PHASES = [{"nom": "ref-2000ms", "lot_s": 2, "graine": 71, "arret": False, "env": BEFORE},
-          {"nom": "leviers-2000ms", "lot_s": 2, "graine": 76, "arret": False, "env": LEVERS},
-          {"nom": "leviers-1000ms", "lot_s": 1, "graine": 77, "arret": False, "env": LEVERS},
-          {"nom": "leviers-500ms", "lot_s": 0.5, "graine": 72, "arret": True, "env": LEVERS}]
+# Graines 73 à 75 prises par les minutes au seuil et la rafale de la dernière phase. Avec le consommateur, le job
+# Spark garde les pics et écrit ses refus dans une table à part : un seul écrivain par table, et de quoi comparer.
+PHASES = [{"nom": "spark-ref", "refus": "spark", "lot_s": 2, "graine": 71, "arret": False, "env": BEFORE},
+          {"nom": "spark-leviers", "refus": "spark", "lot_s": 2, "graine": 76, "arret": False, "env": LEVERS},
+          {"nom": "consommateur", "refus": "consommateur", "lot_s": 2, "graine": 77, "arret": False, "env": {}},
+          {"nom": "consommateur-arret", "refus": "consommateur", "lot_s": 2, "graine": 72, "arret": True, "env": {}}]
 STREAMS = ("payment_failures", "payment_peaks")
 SLOW_BATCH_MS = 2000
 THROUGHPUT = {"count": 10000, "rate": 0, "seed": 75}
@@ -177,6 +178,7 @@ opts = {"AWS_ENDPOINT_URL": "http://minio:9000", "AWS_ACCESS_KEY_ID": os.environ
 s3 = fs.S3FileSystem(endpoint_override="minio:9000", scheme="http", access_key=os.environ["MINIO_ACCESS_KEY"],
                      secret_key=os.environ["MINIO_SECRET_KEY"], region="us-east-1")
 failures, peaks = (DeltaTable(uri, storage_options=opts) for uri in sys.argv[1:3])
+other = DeltaTable(sys.argv[3], storage_options=opts).to_pyarrow_table().to_pylist() if len(sys.argv) > 3 else None
 def journal(uri, table):
     log = s3.get_file_info(fs.FileSelector(uri.removeprefix("s3://") + "/_delta_log"))
     return {"versions": table.version() + 1, "operations": dict(Counter(h["operation"] for h in table.history())),
@@ -199,6 +201,8 @@ print(json.dumps({
     "gravites_refus": sorted({r["severity"] for r in refused}), "seuils_refus": sorted({str(r["threshold"]) for r in refused}),
     "minutes": minutes, "pics": alerts, "gravites_pics": sorted({r["severity"] for r in rows if r["alert_id"]}),
     "journal": {"payment_failures": journal(sys.argv[1], failures), "payment_peaks": journal(sys.argv[2], peaks)},
+    "refus_spark": None if other is None else {r["alert_id"]: r["value"] for r in other},
+    "lignes_refus_spark": None if other is None else len(other),
 }))
 """
 
@@ -240,9 +244,9 @@ def kafka_offsets():
     return {line.split(":")[1]: int(line.split(":")[2]) for line in out.split() if line.startswith("payments.events:")}
 
 
-def batches(stream, logs=None):
+def batches(stream, logs):
     found = []
-    for line in (logs if logs is not None else quiet(["docker", "logs", JOB])).splitlines():
+    for line in logs.splitlines():
         if line.startswith("batch=") and line.rstrip().endswith(f" stream={stream}"):
             fields = dict(p.split("=", 1) for p in line.split() if "=" in p)
             found.append({"batch": int(fields["batch"]), "input_rows": int(fields["input_rows"]),
@@ -252,16 +256,25 @@ def batches(stream, logs=None):
     return found
 
 
-def job_position():
-    logs = quiet(["docker", "logs", JOB])
-    done = [batches(s, logs) for s in STREAMS]
-    return min(d[-1]["offsets"] if d else 0 for d in done)
+def stream_logs(spec):
+    # Les refus se lisent dans le journal de celui qui écrit leur table.
+    job = quiet(["docker", "logs", JOB])
+    return {"payment_failures": quiet(["docker", "logs", CONSUMER]) if spec["refus"] == "consommateur" else job,
+            "payment_peaks": job}
 
 
-def wait_caught_up(timeout):
+def done_batches(spec):
+    return {s: batches(s, logs) for s, logs in stream_logs(spec).items()}
+
+
+def job_position(spec):
+    return min(d[-1]["offsets"] if d else 0 for d in done_batches(spec).values())
+
+
+def wait_caught_up(spec, timeout):
     deadline, caught_up = time.monotonic() + timeout, 0
     while caught_up < 3 and time.monotonic() < deadline:
-        caught_up = caught_up + 1 if job_position() >= sum(kafka_offsets().values()) else 0
+        caught_up = caught_up + 1 if job_position(spec) >= sum(kafka_offsets().values()) else 0
         time.sleep(0.5)
     return caught_up >= 3
 
@@ -303,34 +316,47 @@ def step_stats(done):
     worked = [b["detail"] for b in done if b["input_rows"]]
     if not worked:
         return None
-    add = [d.get("addBatch", 0) for d in worked]
-    return {"lots": len(worked), "addBatch_ms": {"p50": round(statistics.median(add)), "p90": percentile(add, 0.9),
+    # Spark : addBatch, état, journal et commit des offsets. Consommateur : écriture, compaction, validation des offsets.
+    add = [d.get("addBatch", d.get("ecriture", 0) + d.get("compaction", 0)) for d in worked]
+    return {"lots": len(worked), "ecriture_ms": {"p50": round(statistics.median(add)), "p90": percentile(add, 0.9),
                                                 "max": max(add)},
             "lots_lents": sum(a > SLOW_BATCH_MS for a in add),
-            "etat_ms_p50": round(statistics.median(d["etat"] for d in worked)),
-            "offsets_ms_p50": round(statistics.median(d.get("walCommit", 0) + d.get("commitOffsets", 0) for d in worked))}
+            "etat_ms_p50": round(statistics.median(d.get("etat", 0) for d in worked)),
+            "offsets_ms_p50": round(statistics.median(d.get("walCommit", 0) + d.get("commitOffsets", 0) + d.get("offsets", 0)
+                                                      for d in worked))}
 
 
 def phase(spec):
     tag = spec["nom"]
     prefix, checkpoints = f"{PREFIX}/{tag}", f"{CHECKPOINTS}/{tag}"
-    quiet(["docker", "rm", "-f", JOB, PRODUCER, API, POLLER])
+    dedicated = spec["refus"] == "consommateur"
+    engines = [JOB, CONSUMER] if dedicated else [JOB]
+    # Sous un chemin que le catalogue décrit déjà (consumption/preuve-paiements/*/payment_failures).
+    spark_failures = "spark/payment_failures" if dedicated else "payment_failures"
+    quiet(["docker", "rm", "-f", JOB, CONSUMER, PRODUCER, API, POLLER])
     run(f"table-alertes-{tag}", ["docker", "run", "--rm", *NETWORK, *STREAMING_ACCOUNT, "market-dashboard-api",
                                  "python", "-c", EMPTY_ALERTS, f"s3://{prefix}/alerts"])
     start = kafka_offsets()
     started = datetime.now(timezone.utc)
     run(f"job-{tag}", ["docker", "compose", "run", "-d", "--no-deps", "--name", JOB,
-                       "-e", f"PAYMENT_FAILURES_TABLE=s3a://{prefix}/payment_failures",
-                       "-e", f"PAYMENT_FAILURES_CHECKPOINT=s3a://{checkpoints}/payment_failures",
+                       "-e", f"PAYMENT_FAILURES_TABLE=s3a://{prefix}/{spark_failures}",
+                       "-e", f"PAYMENT_FAILURES_CHECKPOINT=s3a://{checkpoints}/{spark_failures}",
                        "-e", f"PAYMENT_PEAKS_TABLE=s3a://{prefix}/payment_peaks",
                        "-e", f"PAYMENT_PEAKS_CHECKPOINT=s3a://{checkpoints}/payment_peaks",
                        "-e", f"PAYMENTS_STARTING_OFFSETS={json.dumps({'payments.events': start})}",
                        "-e", f"PAYMENTS_TRIGGER_SECONDS={spec['lot_s']}",
                        *[arg for k, v in spec["env"].items() for arg in ("-e", f"{k}={v}")],
                        "-e", f"PAYMENT_FAILURE_PEAK_PER_MINUTE={THRESHOLD}", "spark-payments"])
+    if dedicated:
+        run(f"consommateur-{tag}", ["docker", "compose", "run", "-d", "--no-deps", "--name", CONSUMER,
+                                    "-e", f"PAYMENT_FAILURES_TABLE=s3://{prefix}/payment_failures",
+                                    "-e", f"PAYMENT_FAILURES_GROUP=preuve-paiements-{STAMP}-{tag}",
+                                    "-e", f"PAYMENT_FAILURES_STARTING_OFFSETS={json.dumps({'payments.events': start})}",
+                                    "spark-payments", "python", "payment_failures.py"])
     deadline = time.monotonic() + 180
-    while quiet(["docker", "logs", JOB]).count("query started") < 2:
-        if time.monotonic() > deadline or not running(JOB):
+    while quiet(["docker", "logs", JOB]).count("query started") < 2 or (
+            dedicated and "refus de paiement groupe=" not in quiet(["docker", "logs", CONSUMER])):
+        if time.monotonic() > deadline or not all(running(e) for e in engines):
             raise SystemExit(f"le job des paiements n'a pas démarré ({tag})")
         time.sleep(2)
     # Les tables de stock, d'entrepôts et de paniers n'existent pas sous ce préfixe : sources « indisponible ».
@@ -357,20 +383,20 @@ def phase(spec):
     while running(PRODUCER) or (spec["arret"] and restarted_at is None):
         elapsed = time.monotonic() - measure_started
         if spec["arret"] and killed_at is None and elapsed >= KILL_AFTER:
-            run(f"arret-brutal-{tag}", ["docker", "kill", JOB])
+            run(f"arret-brutal-{tag}", ["docker", "kill", *engines])
             killed_at, killed_mono = time.time() + offset, time.monotonic()
         if killed_at is not None and restarted_at is None and time.monotonic() - killed_mono >= OUTAGE:
-            run(f"relance-{tag}", ["docker", "start", JOB])
+            run(f"relance-{tag}", ["docker", "start", *engines])
             restarted_at = time.time() + offset
         if elapsed > MEASURE["count"] / MEASURE["rate"] + CATCH_UP_TIMEOUT:
             raise SystemExit(f"phase de mesure trop longue ({tag})")
         time.sleep(0.5)
     run(f"producteur-mesure-{tag}-logs", ["docker", "logs", PRODUCER])
     quiet(["docker", "rm", "-f", PRODUCER])
-    measure_caught_up = wait_caught_up(CATCH_UP_TIMEOUT)
+    measure_caught_up = wait_caught_up(spec, CATCH_UP_TIMEOUT)
     measure_end = time.time() + offset
     # Les lots du flux de mesure seulement : ceux de la rafale de débit, bien plus gros, fausseraient la comparaison.
-    measured = {s: len(batches(s)) for s in STREAMS}
+    measured = {s: len(done) for s, done in done_batches(spec).items()}
 
     throughput = burst_caught_up = None
     if spec["arret"]:
@@ -378,17 +404,17 @@ def phase(spec):
         for n, count in enumerate((THRESHOLD, THRESHOLD + 1)):
             next_minute(offset)
             produce(f"minute-{count}-refus", {"count": count, "rate": 0, "seed": 73 + n, "failure-burst": f"0:{count}"})
-        wait_caught_up(CATCH_UP_TIMEOUT)
+        wait_caught_up(spec, CATCH_UP_TIMEOUT)
         next_minute(offset)
         before_burst = sum(kafka_offsets().values())
-        burst_from = len(batches("payment_failures"))
+        burst_from = len(done_batches(spec)["payment_failures"])
         burst_start = time.monotonic()
         produce("rafale", THROUGHPUT)
         sent_s = time.monotonic() - burst_start
-        burst_caught_up = wait_caught_up(CATCH_UP_TIMEOUT)
+        burst_caught_up = wait_caught_up(spec, CATCH_UP_TIMEOUT)
         burst_s = time.monotonic() - burst_start
         burst_messages = sum(kafka_offsets().values()) - before_burst
-        burst_batches = [b for b in batches("payment_failures")[burst_from:] if b["input_rows"]]
+        burst_batches = [b for b in done_batches(spec)["payment_failures"][burst_from:] if b["input_rows"]]
         throughput = {
             "messages_rafale": burst_messages, "envoi_s": round(sent_s, 1), "rattrapage_s": round(burst_s, 1),
             "debit_bout_en_bout_msg_s": round(burst_messages / burst_s) if burst_s else None,
@@ -401,19 +427,23 @@ def phase(spec):
 
     end = kafka_offsets()
     job_logs = run(f"job-logs-{tag}", ["docker", "logs", JOB])
+    done = {"payment_failures": batches("payment_failures", run(f"consommateur-logs-{tag}", ["docker", "logs", CONSUMER])
+                                        if dedicated else job_logs),
+            "payment_peaks": batches("payment_peaks", job_logs)}
     oracle = last_json(run(f"reference-kafka-{tag}", ["docker", "compose", "run", "--rm", "--no-deps", "spark-payments",
                                                       "python", "-c", ORACLE, json.dumps(start), json.dumps(end),
                                                       str(THRESHOLD)]))
     table = last_json(run(f"tables-delta-{tag}", ["docker", "run", "--rm", *NETWORK, *API_ACCOUNT, "market-dashboard-api",
                                                   "python", "-c", TABLE_CHECK, f"s3://{prefix}/payment_failures",
-                                                  f"s3://{prefix}/payment_peaks"]))
-    quiet(["docker", "rm", "-f", JOB, API, POLLER])
-    return analyse(spec, oracle, table, polls, job_logs, killed_at, restarted_at, measure_end, measure_caught_up,
+                                                  f"s3://{prefix}/payment_peaks",
+                                                  *([f"s3://{prefix}/{spark_failures}"] if dedicated else [])]))
+    quiet(["docker", "rm", "-f", JOB, CONSUMER, API, POLLER])
+    return analyse(spec, oracle, table, polls, job_logs, done, killed_at, restarted_at, measure_end, measure_caught_up,
                    throughput, burst_caught_up, prefix, measured)
 
 
-def analyse(spec, oracle, table, polls, job_logs, killed_at, restarted_at, measure_end, measure_caught_up, throughput,
-            burst_caught_up, prefix, measured):
+def analyse(spec, oracle, table, polls, job_logs, done, killed_at, restarted_at, measure_end, measure_caught_up,
+            throughput, burst_caught_up, prefix, measured):
     lines = [json.loads(line) for line in polls.read_text(encoding="utf-8").splitlines() if line]
     calls = [s["appel_ms"] for s in lines if "appel_ms" in s]
     seen = [s for s in lines if "alert_id" in s]
@@ -453,16 +483,17 @@ def analyse(spec, oracle, table, polls, job_logs, killed_at, restarted_at, measu
     served_outside = {k: v for k, v in served.items()
                       if not (k.startswith("echec_paiement:") and oracle["refus_minutes"].get(k) == burst_minute)}
 
-    worked = [b for b in batches("payment_failures", job_logs) if b["input_rows"]]
+    worked = [b for b in done["payment_failures"] if b["input_rows"]]
     # Ligne de démarrage du job, une par démarrage : elle doit dire les réglages demandés à la phase.
     started = set(re.findall(r"cache=(\S+) checkpoint_delta=(\S+) compaction_min=(\S+)", job_logs))
     read = dict(zip(SETTINGS, started.pop())) if len(started) == 1 else {}
     asked = {k: str(v == "true") if k == SETTINGS[0] else v for k, v in spec["env"].items()}
     interval = spec["env"].get(SETTINGS[1])
     return {
-        "nom": spec["nom"], "lot_s": spec["lot_s"], "graine": spec["graine"], "prefixe": prefix,
-        "reglages_demandes": spec["env"], "reglages_lus": read,
-        "etapes_lots": {s: step_stats(batches(s, job_logs)[:measured[s]]) for s in STREAMS},
+        "nom": spec["nom"], "refus_ecrits_par": spec["refus"], "lot_s": spec["lot_s"], "graine": spec["graine"],
+        "prefixe": prefix, "reglages_demandes": spec["env"], "reglages_lus": read,
+        "etapes_lots": {s: step_stats(done[s][:measured[s]]) for s in STREAMS},
+        "lignes_refus_spark": table["lignes_refus_spark"],
         "journal_delta": table["journal"],
         "reference": {k: oracle[k] for k in ("messages_attendus", "messages_lus", "paiements", "refus_republies",
                                              "minutes_au_seuil")},
@@ -473,6 +504,8 @@ def analyse(spec, oracle, table, polls, job_logs, killed_at, restarted_at, measu
         "duree_lots_ms": stats([b["duration_ms"] for b in worked], 0), "reprise": recovery, "debit": throughput,
         "ok": {
             "kafka": oracle["messages_lus"] == oracle["messages_attendus"],
+            "egal_spark": table["refus_spark"] is None or (table["refus_spark"] == table["refus"]
+                                                          and table["lignes_refus_spark"] == table["lignes_refus"]),
             "reglages": bool(read) and all(read[k] == v for k, v in asked.items()) and (interval is None or all(
                 j["proprietes"].get("delta.checkpointInterval") == interval for j in table["journal"].values())),
             "refus": table["refus"] == oracle["refus"] and table["lignes_refus"] == len(oracle["refus"]),
@@ -523,6 +556,9 @@ def main():
             (f"{n} : scénario avec des refus republiés, un pic" + (" et une minute au seuil pile" if p["reprise"] else ""),
              p["ok"]["scenario"]),
         ]
+        if p["refus_ecrits_par"] == "consommateur":
+            checks.append((f"{n} : refus écrits par le consommateur = refus écrits à part par la requête Spark",
+                           p["ok"]["egal_spark"]))
         if p["reprise"]:
             checks += [(f"{n} : job tué pendant l'envoi puis relancé, tous les refus de la panne servis ensuite",
                         p["ok"]["reprise"]),
@@ -549,13 +585,14 @@ def write_report(r, checks):
     rows, steps, logs = [], [], []
     for p in phases:
         ev, kf = p["delai_evenement_api_s"], p["delai_envoi_kafka_api_s"]
-        rows.append(f"| {p['nom']} | {p['lot_s']} s | {ev['n']} | {ev['p50']} s | {ev['p95']} s | {ev['p99']} s | "
-                    f"{ev['max']} s | {kf['p99']} s | {p['duree_lots_ms']['p50']} ms | {verdict(ev['p99'], TARGET_P99_S)} |")
+        rows.append(f"| {p['nom']} | {ev['n']} | {ev['p50']} s | {ev['p95']} s | {ev['p99']} s | {ev['max']} s | "
+                    f"{kf['p99']} s | {p['duree_lots_ms']['p50']} ms | {p['appels_api_ms']['p50']} ms | "
+                    f"{p['appels_api_ms']['p95']} ms | {verdict(ev['p99'], TARGET_P99_S)} |")
         for stream in STREAMS:
             s, j = p["etapes_lots"][stream], p["journal_delta"][stream]
             if s:
-                steps.append(f"| {p['nom']} | {stream} | {s['lots']} | {s['addBatch_ms']['p50']} ms | "
-                             f"{s['addBatch_ms']['p90']} ms | {s['addBatch_ms']['max']} ms | {s['lots_lents']} | "
+                steps.append(f"| {p['nom']} | {stream} | {s['lots']} | {s['ecriture_ms']['p50']} ms | "
+                             f"{s['ecriture_ms']['p90']} ms | {s['ecriture_ms']['max']} ms | {s['lots_lents']} | "
                              f"{s['etat_ms_p50']} ms | {s['offsets_ms_p50']} ms |")
             logs.append(f"| {p['nom']} | {stream} | {j['versions']} | {j['operations'].get('WRITE', 0)} | "
                         f"{j['operations'].get('OPTIMIZE', 0)} | {j['checkpoints']} | {j['fichiers_actifs']} |")
@@ -569,16 +606,20 @@ def write_report(r, checks):
         f"republiés avec un nouvel event_id. Seuil du pic : {THRESHOLD} refus par minute (voir l'en-tête du script). "
         "Chaque phase a ses tables, ses checkpoints et son API.",
         "",
-        "Réglages lus dans la ligne de démarrage du job :",
+        "Qui écrit les alertes de refus, et les réglages lus dans la ligne de démarrage du job Spark. Avec le "
+        "consommateur (`data/payment_failures.py`), le job Spark garde les pics et écrit ses refus dans une table à "
+        "part, comparée à celle du consommateur.",
         "",
-        "| Phase | Lot | Lot gardé en mémoire | Checkpoint du journal Delta, en versions | Seuil de compaction, en fichiers |",
-        "|---|---|---|---|---|",
-        *[f"| {p['nom']} | {p['lot_s']} s | " + " | ".join(p["reglages_lus"].get(k, "illisible") for k in SETTINGS) + " |"
-          for p in phases],
+        "| Phase | Refus écrits par | Lot Spark | Lot gardé en mémoire | Checkpoint du journal Delta, en versions | "
+        "Seuil de compaction, en fichiers |",
+        "|---|---|---|---|---|---|",
+        *[f"| {p['nom']} | {p['refus_ecrits_par']} | {p['lot_s']} s | "
+          + " | ".join(p["reglages_lus"].get(k, "illisible") for k in SETTINGS) + " |" for p in phases],
         "",
-        f"Phase {last['nom']} : le job est tué (`docker kill`) {KILL_AFTER} s après le début de l'envoi, reste arrêté "
-        f"{OUTAGE} s et repart sur son checkpoint. Puis une minute de {THRESHOLD} refus, une de {THRESHOLD + 1}, et une "
-        f"rafale de {THROUGHPUT['count']} commandes envoyées sans limite pour le débit.",
+        f"Phase {last['nom']} : le job Spark et le consommateur sont tués (`docker kill`) {KILL_AFTER} s après le début "
+        f"de l'envoi, restent arrêtés {OUTAGE} s et repartent, l'un sur son checkpoint, l'autre sur ses offsets et sa "
+        f"table. Puis une minute de {THRESHOLD} refus, une de {THRESHOLD + 1}, et une rafale de {THROUGHPUT['count']} "
+        "commandes envoyées sans limite pour le débit.",
         "",
         "Référence indépendante : relecture de Kafka sur la plage exacte de chaque phase, doublons exacts retirés, un "
         "paiement par payment_id ; refus, paiements et refus par minute, pics au-dessus du seuil.",
@@ -596,19 +637,19 @@ def write_report(r, checks):
         "",
         "Refus du flux de mesure, hors arrêt du job ; sondeur toutes les 0,2 s depuis le réseau Docker.",
         "",
-        "| Phase | Lot | Refus | p50 | p95 | p99 | max | p99 depuis l'envoi Kafka | Durée médiane d'un lot | Cible |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Phase | Refus | p50 | p95 | p99 | max | p99 depuis l'envoi Kafka | Durée médiane d'un lot | Appel API p50 | "
+        "Appel API p95 | Cible |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
         *rows,
-        "",
-        f"Appels à l'API pendant la phase {last['nom']} : médiane {last['appels_api_ms']['p50']} ms, p95 "
-        f"{last['appels_api_ms']['p95']} ms.",
         "",
         "## Où passe le temps d'un lot",
         "",
-        "Lots non vides du flux de mesure, d'après le journal du job. addBatch : traitement et écriture Delta. Offsets : "
-        f"journal et commit des offsets du checkpoint du flux. Lots lents : addBatch au-dessus de {SLOW_BATCH_MS} ms.",
+        "Lots non vides du flux de mesure, d'après le journal de celui qui écrit la table. Écriture : traitement et "
+        "écriture Delta pour Spark (addBatch), écriture et compaction pour le consommateur. Offsets : journal et commit "
+        "des offsets du checkpoint pour Spark, validation des offsets Kafka pour le consommateur. Lots lents : écriture "
+        f"au-dessus de {SLOW_BATCH_MS} ms.",
         "",
-        "| Phase | Requête | Lots | addBatch p50 | addBatch p90 | addBatch max | Lots lents | État p50 | Offsets p50 |",
+        "| Phase | Requête | Lots | Écriture p50 | Écriture p90 | Écriture max | Lots lents | État p50 | Offsets p50 |",
         "|---|---|---|---|---|---|---|---|---|",
         *steps,
         "",
