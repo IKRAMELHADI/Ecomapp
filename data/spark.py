@@ -8,6 +8,7 @@ from pyspark.sql.streaming import StreamingQueryListener
 
 # Versions alignées sur pyspark 3.5.9 (Scala 2.12, Hadoop 3.3.4 embarqué) et delta-spark 3.3.3.
 AUTO_COMPACT = "delta.autoOptimize.autoCompact"
+CHECKPOINT_INTERVAL = "delta.checkpointInterval"
 
 PACKAGES = [
     "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.9",
@@ -54,6 +55,14 @@ def auto_compact(spark, path):
     if DeltaTable.isDeltaTable(spark, path):
         if DeltaTable.forPath(spark, path).detail().first().properties.get(AUTO_COMPACT) != "true":
             spark.sql(f"ALTER TABLE delta.`{path}` SET TBLPROPERTIES ('{AUTO_COMPACT}' = 'true')")
+
+
+def checkpoint_interval(spark, path, interval):
+    # Delta réécrit un checkpoint de son journal toutes les 10 écritures par défaut, et ce lot-là est le plus lent.
+    if not interval:
+        return
+    if DeltaTable.forPath(spark, path).detail().first().properties.get(CHECKPOINT_INTERVAL) != str(interval):
+        spark.sql(f"ALTER TABLE delta.`{path}` SET TBLPROPERTIES ('{CHECKPOINT_INTERVAL}' = '{interval}')")
 
 
 def offset_total(offsets):

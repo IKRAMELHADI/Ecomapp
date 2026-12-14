@@ -4,7 +4,7 @@ from delta.tables import DeltaTable
 from pyspark.sql import functions as F
 from pyspark.sql.types import IntegerType, LongType, StringType, StructField, StructType, TimestampType
 
-from spark import ProgressLog, auto_compact, serve_metrics, spark_session
+from spark import ProgressLog, auto_compact, checkpoint_interval, serve_metrics, spark_session
 from stream_orders import append_batch, errors_udf
 
 FAILURES_TABLE = os.environ.get("PAYMENT_FAILURES_TABLE", "s3a://consumption/payment_failures")
@@ -17,6 +17,11 @@ PEAK_PER_MINUTE = int(os.environ.get("PAYMENT_FAILURE_PEAK_PER_MINUTE", "20"))
 # (data/validation/payment-alerts) : un lot dure 1,4 à 1,6 s même presque vide ; à 0,5 s, les lots s'enchaînent sans
 # pause et le p99 passe de 4,0 à 5,3 s. D'où 2 s.
 TRIGGER = f"{round(float(os.environ.get('PAYMENTS_TRIGGER_SECONDS', '2')) * 1000)} milliseconds"
+# Leviers de latence, coupés par défaut tant que la preuve ne les a pas mesurés : lot gardé en mémoire, checkpoint
+# du journal Delta et compaction automatique moins fréquents.
+CACHE_BATCH = os.environ.get("PAYMENTS_CACHE_BATCH", "false").lower() == "true"
+DELTA_CHECKPOINT_INTERVAL = int(os.environ.get("PAYMENTS_DELTA_CHECKPOINT_INTERVAL") or 0) or None
+AUTOCOMPACT_MIN_FILES = int(os.environ.get("PAYMENTS_AUTOCOMPACT_MIN_FILES") or 0) or None
 # Durée de vie de l'état de déduplication (le « TTL sur l'état » de l'énoncé) : un paiement en retard de plus de
 # 2 min est écarté et compté.
 WATERMARK = "2 minutes"
@@ -166,6 +171,10 @@ def main():
     create_table(spark, PEAKS_TABLE, PEAKS_SCHEMA)
     auto_compact(spark, FAILURES_TABLE)
     auto_compact(spark, PEAKS_TABLE)
+    checkpoint_interval(spark, FAILURES_TABLE, DELTA_CHECKPOINT_INTERVAL)
+    checkpoint_interval(spark, PEAKS_TABLE, DELTA_CHECKPOINT_INTERVAL)
+    if AUTOCOMPACT_MIN_FILES:
+        spark.conf.set("spark.databricks.delta.autoCompact.minNumFiles", str(AUTOCOMPACT_MIN_FILES))
 
     def kafka():
         return (
@@ -181,7 +190,7 @@ def main():
         payment_failures(parse_payments(kafka()))
         .writeStream.queryName("payment_failures")
         .outputMode("append")
-        .foreachBatch(lambda df, batch_id: append_batch(FAILURES_TABLE, df, batch_id, "payment_failures"))
+        .foreachBatch(lambda df, batch_id: append_batch(FAILURES_TABLE, df, batch_id, "payment_failures", CACHE_BATCH))
         .option("checkpointLocation", FAILURES_CHECKPOINT)
         .trigger(processingTime=TRIGGER)
         .start()
@@ -190,13 +199,14 @@ def main():
         payment_peaks(parse_payments(kafka()), PEAK_PER_MINUTE)
         .writeStream.queryName("payment_peaks")
         .outputMode("update")
-        .foreachBatch(lambda df, batch_id: append_batch(PEAKS_TABLE, df, batch_id, "payment_peaks"))
+        .foreachBatch(lambda df, batch_id: append_batch(PEAKS_TABLE, df, batch_id, "payment_peaks", CACHE_BATCH))
         .option("checkpointLocation", PEAKS_CHECKPOINT)
         .trigger(processingTime=TRIGGER)
         .start()
     )
-    print(f"paiements seuil={PEAK_PER_MINUTE} refus par minute lot={TRIGGER} tables={FAILURES_TABLE},{PEAKS_TABLE}",
-          flush=True)
+    print(f"paiements seuil={PEAK_PER_MINUTE} refus par minute lot={TRIGGER} tables={FAILURES_TABLE},{PEAKS_TABLE} "
+          f"cache={CACHE_BATCH} checkpoint_delta={DELTA_CHECKPOINT_INTERVAL or 'defaut'} "
+          f"compaction_min={AUTOCOMPACT_MIN_FILES or 'defaut'}", flush=True)
     spark.streams.awaitAnyTermination()
 
 

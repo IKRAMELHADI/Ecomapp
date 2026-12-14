@@ -5,8 +5,9 @@ import pytest
 
 from events import make_event, to_bytes
 from produce_orders import order_events
-from spark import spark_session
+from spark import checkpoint_interval, spark_session
 from stream_orders import append_batch
+import stream_payments
 from stream_payments import (FAILURES_SCHEMA, PEAKS_SCHEMA, create_table, parse_payments, payment_failures,
                              payment_peaks)
 
@@ -33,7 +34,7 @@ def replay(event):
         event["event_time"].replace("Z", "+00:00")))
 
 
-def run(spark, tmp_path, batches, kind="failures", threshold=2):
+def run(spark, tmp_path, batches, kind="failures", threshold=2, cache=False):
     source, path = tmp_path / f"source-{kind}", str(tmp_path / kind)
     source.mkdir()
     for n, events in enumerate(batches):
@@ -49,7 +50,7 @@ def run(spark, tmp_path, batches, kind="failures", threshold=2):
         stream, mode = payment_peaks(payments, threshold), "update"
     query = (
         stream.writeStream.outputMode(mode)
-        .foreachBatch(lambda df, batch_id: append_batch(path, df, batch_id, kind))
+        .foreachBatch(lambda df, batch_id: append_batch(path, df, batch_id, kind, cache))
         .option("checkpointLocation", str(tmp_path / f"checkpoint-{kind}"))
         .trigger(availableNow=True)
         .start()
@@ -113,7 +114,8 @@ def test_peak_above_the_threshold_only(spark, tmp_path):
     assert minutes[datetime(2026, 11, 30, 12, 1)]["message"] == "3 paiements refusés en une minute sur 3, seuil 2"
 
 
-def test_replayed_batch_is_ignored(spark, tmp_path):
+@pytest.mark.parametrize("cache", [False, True])
+def test_replayed_batch_is_ignored(spark, tmp_path, cache):
     path = str(tmp_path / "failures")
     create_table(spark, path, FAILURES_SCHEMA)
     alert = lambda value: spark.createDataFrame(
@@ -123,13 +125,58 @@ def test_replayed_batch_is_ignored(spark, tmp_path):
         "window_end timestamp, value long, threshold long, reason string, message string, event_at timestamp",
     )
 
-    append_batch(path, alert(25000), 0, "failures")
-    append_batch(path, alert(1), 0, "failures")
+    append_batch(path, alert(25000), 0, "failures", cache)
+    append_batch(path, alert(1), 0, "failures", cache)
 
     assert [r.value for r in spark.read.format("delta").load(path).collect()] == [25000]
 
 
-def test_stream_gives_exactly_the_refused_payments_and_peaks(spark, tmp_path):
+class EmptyBatch:
+    def __init__(self):
+        self.calls = []
+
+    def persist(self):
+        self.calls.append("persist")
+        return self
+
+    def unpersist(self):
+        self.calls.append("unpersist")
+
+    def isEmpty(self):
+        self.calls.append("isEmpty")
+        return True
+
+
+def test_cached_batch_is_released_even_when_empty():
+    batch = EmptyBatch()
+    append_batch("inutilise", batch, 0, "failures", cache=True)
+    assert batch.calls == ["persist", "isEmpty", "unpersist"]
+
+    batch = EmptyBatch()
+    append_batch("inutilise", batch, 0, "failures")
+    assert batch.calls == ["isEmpty"]
+
+
+def test_delta_checkpoint_interval_is_set_only_when_asked(spark, tmp_path):
+    path = str(tmp_path / "failures")
+    create_table(spark, path, FAILURES_SCHEMA)
+    properties = lambda: spark.sql(f"DESCRIBE DETAIL delta.`{path}`").first().properties
+
+    checkpoint_interval(spark, path, None)
+    assert "delta.checkpointInterval" not in properties()
+
+    checkpoint_interval(spark, path, 100)
+    assert properties()["delta.checkpointInterval"] == "100"
+
+
+def test_latency_levers_are_off_by_default():
+    assert stream_payments.CACHE_BATCH is False
+    assert stream_payments.DELTA_CHECKPOINT_INTERVAL is None
+    assert stream_payments.AUTOCOMPACT_MIN_FILES is None
+
+
+@pytest.mark.parametrize("cache", [False, True])
+def test_stream_gives_exactly_the_refused_payments_and_peaks(spark, tmp_path, cache):
     events, stats = order_events(400, rate=2, seed=25, payments=True, duplicates=0.05, payment_replays=0.1,
                                  failure_burst=(150, 40), now=START)
     batches = [events[i:i + 200] for i in range(0, len(events), 200)]
@@ -144,8 +191,8 @@ def test_stream_gives_exactly_the_refused_payments_and_peaks(spark, tmp_path):
     expected_peaks = {f"pic_echecs_paiement:{m}Z": sum(ids.values()) for m, ids in minutes.items()
                       if sum(ids.values()) > 20}
 
-    failures, counts = run(spark, tmp_path, batches)
-    peak_rows, _ = run(spark, tmp_path, batches, kind="peaks", threshold=20)
+    failures, counts = run(spark, tmp_path, batches, cache=cache)
+    peak_rows, _ = run(spark, tmp_path, batches, kind="peaks", threshold=20, cache=cache)
 
     assert {r["alert_id"]: r["value"] for r in failures} == refused
     assert len(failures) == len(refused) == stats["payments_failed"]

@@ -99,20 +99,27 @@ def create_table(spark, path):
     DeltaTable.createIfNotExists(spark).location(path).addColumns(TABLE_SCHEMA).execute()
 
 
-def append_batch(path, batch_df, batch_id, app_id=APP_ID):
-    if batch_df.isEmpty():
-        return
-    # Ajout plutôt que MERGE : 0,3 s par lot au lieu de 2 à 3 s mesurées, le MERGE relisant et réécrivant la table.
-    # En mode update, chaque ligne porte la valeur complète de sa minute à cet instant.
-    # txnVersion : Delta ignore un lot déjà écrit, rejoué après une reprise.
-    (
-        batch_df.withColumn("updated_at", F.current_timestamp())
-        .write.format("delta")
-        .mode("append")
-        .option("txnAppId", app_id)
-        .option("txnVersion", batch_id)
-        .save(path)
-    )
+def append_batch(path, batch_df, batch_id, app_id=APP_ID, cache=False):
+    # Sans mise en mémoire, le test du lot vide puis l'écriture calculent le lot deux fois.
+    if cache:
+        batch_df.persist()
+    try:
+        if batch_df.isEmpty():
+            return
+        # Ajout plutôt que MERGE : 0,3 s par lot au lieu de 2 à 3 s mesurées, le MERGE relisant et réécrivant la table.
+        # En mode update, chaque ligne porte la valeur complète de sa minute à cet instant.
+        # txnVersion : Delta ignore un lot déjà écrit, rejoué après une reprise.
+        (
+            batch_df.withColumn("updated_at", F.current_timestamp())
+            .write.format("delta")
+            .mode("append")
+            .option("txnAppId", app_id)
+            .option("txnVersion", batch_id)
+            .save(path)
+        )
+    finally:
+        if cache:
+            batch_df.unpersist()
 
 
 def current_windows(table_df):
