@@ -4,6 +4,16 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Lundi 14 décembre
 
+### Un consommateur dédié aux refus de paiement
+
+Les réglages n'ayant pas suffi, je sors l'alerte par refus de Spark. Avant d'écrire quoi que ce soit, j'ai mesuré un ajout Delta sans Spark, avec la bibliothèque `deltalake` que l'API utilise déjà : 32 ms en médiane sur MinIO, contre 1,3 s pour un micro-lot Spark. Le revers : un fichier par ajout, et relire 300 petits fichiers prend 0,6 s. Le consommateur doit donc compacter lui-même.
+
+`data/payment_failures.py` (`0344100`) lit `payments.events` par paquets de 500 messages ou de 0,1 s, applique les règles de la requête Spark et ajoute les alertes à la même table : même contrôle des messages, déduplication par `payment_id`, retards de plus de 2 min écartés, mêmes colonnes. Il valide les offsets après l'écriture. S'il tombe entre les deux, le paquet est relu et la déduplication l'écarte, car l'état est relu dans la table au démarrage. Au-delà de 20 fichiers, il compacte. 17 tests sans Spark, en 0,4 s, plus un qui vérifie que le consommateur et la requête Spark donnent les mêmes lignes sur le même flux. Les 33 mutations sont détectées. L'image s'est reconstruite en 100 s avec les deux nouvelles dépendances.
+
+L'essai sur la pile a trouvé un défaut que les tests ne pouvaient pas voir. Après un `docker kill`, le consommateur relancé attendait que Kafka oublie l'ancien membre du groupe : 45 s, plus que la cible de reprise. Il prend maintenant ses partitions d'office, sans rejoindre le groupe, qui ne sert plus qu'à garder les offsets. C'est cohérent avec la règle d'un seul écrivain par table. Second essai : 411 refus annoncés par le producteur, 411 lignes dans la table, aucune en double malgré l'arrêt, et une reprise en 0,7 s. Un paquet s'écrit en 20 à 40 ms, la compaction de 20 fichiers prend 50 ms.
+
+Une différence avec Spark, à connaître : un paiement en retard est écarté dès le paquet suivant, alors que Spark attend deux lots. Rien n'est encore branché dans le compose : la requête Spark écrit toujours la vraie table.
+
 ### Les réglages de latence des paiements
 
 La cible p99 < 2 s du rôle service_account est manquée depuis hier (4,04 s). Avant de sortir ce cas de Spark, j'ai voulu savoir où part le temps d'un lot. Le journal des lots le dit : presque tout est dans `addBatch`, le traitement et l'écriture Delta, 1,3 s en médiane pour 5 lignes. Le checkpoint du flux ne pèse que 50 ms. Un lot sur dix dépasse 2 s, au rythme du checkpoint que Delta écrit dans son journal toutes les 10 versions.
