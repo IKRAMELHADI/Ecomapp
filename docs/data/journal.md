@@ -4,6 +4,18 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Lundi 14 décembre
 
+### La bascule des refus sur le consommateur
+
+La preuve ayant tenu la cible, j'ai branché le consommateur (`7b9d61e`). Le compose a un service `payment-failures`, et `spark-payments` ne garde que les pics : la requête des refus, sa fonction et ses tests sont retirés. L'exporteur lit le lag des refus dans les offsets du groupe Kafka, sous la même métrique et les mêmes libellés. Le consommateur valide ses positions de départ dès son démarrage, pour que ce lag existe avant le premier message. La table, ses colonnes, les routes de l'API et les noms de métriques ne changent pas.
+
+Sur ma pile, j'ai placé le groupe là où la requête Spark s'était arrêtée, puis démarré le service. Et là, un vrai défaut : en rattrapant les 53 404 messages accumulés depuis la veille, le consommateur a écarté 7 916 paiements comme tardifs. Un retard se relit partition par partition, par gros blocs, donc dans le désordre, et mon watermark avançait à chaque paquet. Spark n'a pas ce défaut : il lit tout le retard dans un seul lot. Correction (`802277c`) : le watermark n'avance que lorsque le consommateur est à jour, c'est-à-dire quand un paquet n'est pas plein. Vérifié sur le même retard, dans une table d'essai : 27 326 alertes pour 27 326 paiements refusés distincts comptés à part dans Kafka, aucun écarté.
+
+La vraie table a donc contenu un résultat faux pendant une dizaine de minutes. Je l'ai remise à sa dernière version écrite par Spark (1 163 lignes), puis j'ai refait la bascule avec le code corrigé : 28 489 lignes, toutes distinctes, lag nul. La preuve, avec sa panne de 10 s, ne pouvait pas voir ce défaut ; il faut un retard plus long que le watermark.
+
+Autre erreur de ma part : un test des pics que je venais de réécrire choisissait la ligne courante d'une minute par le nombre de refus seulement. Il passait ou non selon l'ordre de lecture. Il compare maintenant paiements et refus.
+
+Tout rejoué ensuite. La preuve des paiements passe par le service du compose (`70973fc`, `run-20261214T174421Z`) : p99 de 0,41 s puis 0,39 s, 359 sur 359 puis 5 739 sur 5 739, reprise en 0,66 s. Droits du lake : 558 tentatives conformes. Métriques : 12 contrôles sur 12. 273 tests data, dont 1 ignoré, et 103 pour l'API.
+
 ### La preuve du consommateur
 
 J'ai ajouté le consommateur à la preuve des paiements (`c15d371`). Quatre phases : la requête Spark en référence, la requête Spark avec ses réglages, le consommateur, puis le consommateur avec l'arrêt brutal, les minutes au seuil et la rafale. Dans les deux dernières, le job Spark garde les pics et écrit ses refus dans une table à part : un seul écrivain par table, et de quoi comparer les deux sur le vrai flux.
