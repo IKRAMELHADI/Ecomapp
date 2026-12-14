@@ -1,5 +1,6 @@
 """Alertes « échec de paiement » et « pic d'échecs de paiement » : alertes exactes malgré doublons, paiements republiés
-et arrêt brutal ; délai événement → API ; où passe le temps d'un lot ; temps de reprise ; débit. Les refus sont écrits
+et arrêt brutal, court puis plus long que le watermark ; délai événement → API ; où passe le temps d'un lot ; temps de
+reprise ; débit. Les refus sont écrits
 par le consommateur data/payment_failures.py, les pics par le job Spark data/stream_payments.py.
 La comparaison avec l'ancienne requête Spark des refus et ses réglages de latence est dans le script du commit
 c15d371 (run-20261214T165804Z).
@@ -34,13 +35,20 @@ CHECKPOINTS = f"checkpoints/preuve-paiements/{STAMP}"
 THRESHOLD = 100
 # 240 commandes refusées d'affilée à 2/s couvrent forcément une minute entière : 120 refus, un pic garanti.
 MEASURE = {"count": 480, "rate": 2, "failure-burst": "150:240"}
-# Graines 73 à 75 prises par les minutes au seuil et la rafale de la dernière phase.
-PHASES = [{"nom": "sans-arret", "graine": 71, "arret": False}, {"nom": "arret-brutal", "graine": 72, "arret": True}]
+# Panne plus longue que le watermark de 2 min, avec plus d'un paquet de 500 messages à rattraper sur trois partitions :
+# si le watermark du consommateur avançait pendant le rattrapage, des paiements de la panne seraient écartés comme
+# tardifs (vu le 14/12). À 5/s, moins de 500 refus pendant la panne : l'API n'en sert pas plus à la fois.
+LONG = {"count": 1500, "rate": 5}
+# arret : secondes avant l'arrêt brutal, puis durée de la panne. Graines 73 à 75 prises par les minutes au seuil et la
+# rafale.
+PHASES = [{"nom": "sans-arret", "graine": 71, "mesure": MEASURE, "arret": None, "rafale": False},
+          {"nom": "arret-brutal", "graine": 72, "mesure": MEASURE, "arret": (100, 10), "rafale": True},
+          {"nom": "panne-longue", "graine": 76, "mesure": LONG, "arret": (30, 150), "rafale": False}]
 STREAMS = ("payment_failures", "payment_peaks")
 SLOW_BATCH_MS = 2000
 THROUGHPUT = {"count": 10000, "rate": 0, "seed": 75}
 DUPLICATES, REPLAYS = 0.05, 0.05
-KILL_AFTER, OUTAGE, CATCH_UP_TIMEOUT = 100, 10, 300
+CATCH_UP_TIMEOUT = 300
 # Les mesures de délai écartent les refus envoyés autour de l'arrêt du job, avec cette marge.
 MARGIN_S = 5
 POLL_EVERY = 0.2
@@ -241,6 +249,7 @@ def batches(stream, logs):
             found.append({"batch": int(fields["batch"]), "input_rows": int(fields["input_rows"]),
                           "duration_ms": int(fields["duration_ms"]), "offsets": int(fields["offsets"]),
                           "processed_rate": float(fields["processed_rate"].removesuffix("/s")),
+                          "dropped_late": int(fields["dropped_late"]),
                           "detail": {k: int(v) for k, v in (s.split(":") for s in fields["detail"].split(","))}})
     return found
 
@@ -354,17 +363,19 @@ def phase(spec):
     offset = clock_offset()
 
     measure_started = time.monotonic()
-    produce(f"mesure-{tag}", {**MEASURE, "seed": spec["graine"]}, detach=True)
+    flow = spec["mesure"]
+    kill_after, outage = spec["arret"] or (None, None)
+    produce(f"mesure-{tag}", {**flow, "seed": spec["graine"]}, detach=True)
     killed_at = restarted_at = None
     while running(PRODUCER) or (spec["arret"] and restarted_at is None):
         elapsed = time.monotonic() - measure_started
-        if spec["arret"] and killed_at is None and elapsed >= KILL_AFTER:
+        if spec["arret"] and killed_at is None and elapsed >= kill_after:
             run(f"arret-brutal-{tag}", ["docker", "kill", *engines])
             killed_at, killed_mono = time.time() + offset, time.monotonic()
-        if killed_at is not None and restarted_at is None and time.monotonic() - killed_mono >= OUTAGE:
+        if killed_at is not None and restarted_at is None and time.monotonic() - killed_mono >= outage:
             run(f"relance-{tag}", ["docker", "start", *engines])
             restarted_at = time.time() + offset
-        if elapsed > MEASURE["count"] / MEASURE["rate"] + CATCH_UP_TIMEOUT:
+        if elapsed > flow["count"] / flow["rate"] + CATCH_UP_TIMEOUT:
             raise SystemExit(f"phase de mesure trop longue ({tag})")
         time.sleep(0.5)
     run(f"producteur-mesure-{tag}-logs", ["docker", "logs", PRODUCER])
@@ -375,7 +386,7 @@ def phase(spec):
     measured = {s: len(done) for s, done in done_batches().items()}
 
     throughput = burst_caught_up = None
-    if spec["arret"]:
+    if spec["rafale"]:
         # Une minute de refus au seuil pile, puis une juste au-dessus : la contre-épreuve « ≥ » a de quoi échouer.
         for n, count in enumerate((THRESHOLD, THRESHOLD + 1)):
             next_minute(offset)
@@ -458,7 +469,9 @@ def analyse(spec, oracle, table, polls, done, killed_at, restarted_at, measure_e
 
     worked = [b for b in done["payment_failures"] if b["input_rows"]]
     return {
-        "nom": spec["nom"], "graine": spec["graine"], "prefixe": prefix,
+        "nom": spec["nom"], "graine": spec["graine"], "prefixe": prefix, "mesure": spec["mesure"],
+        "arret": spec["arret"] and dict(zip(("tue_apres_s", "panne_s"), spec["arret"])),
+        "retards_ecartes": sum(b["dropped_late"] for b in done["payment_failures"]),
         "etapes_lots": {s: step_stats(done[s][:measured[s]]) for s in STREAMS},
         "journal_delta": table["journal"],
         "reference": {k: oracle[k] for k in ("messages_attendus", "messages_lus", "paiements", "refus_republies",
@@ -478,9 +491,10 @@ def analyse(spec, oracle, table, polls, done, killed_at, restarted_at, measure_e
             "reprise": killed_at is None or (restarted_at is not None and measure_caught_up and recovered_at is not None),
             "rafale": throughput is None or bool(burst_caught_up),
             "contre_epreuves": oracle["contre_event_id"] != {m: v["refus"] for m, v in table["minutes"].items() if v["refus"]}
-                               and (not spec["arret"] or oracle["contre_seuil"] != table["pics"]),
+                               and (not spec["rafale"] or oracle["contre_seuil"] != table["pics"]),
             "scenario": oracle["refus_republies"] > 0 and bool(oracle["pics"])
-                        and (not spec["arret"] or oracle["minutes_au_seuil"] > 0),
+                        and (not spec["rafale"] or oracle["minutes_au_seuil"] > 0),
+            "sans_retard": not any(b["dropped_late"] for b in done["payment_failures"]),
         },
     }
 
@@ -512,19 +526,19 @@ def main():
             (f"{n} : l'API sert les mêmes alertes que les tables"
              + (" (hors refus de la minute de la rafale de débit)" if p["debit"] else ""), p["ok"]["api"]),
             (f"{n} : contre-épreuve, référence dédoublonnée par event_id"
-             + (" et référence « ≥ seuil »" if p["reprise"] else "") + " différentes des tables", p["ok"]["contre_epreuves"]),
-            (f"{n} : scénario avec des refus republiés, un pic" + (" et une minute au seuil pile" if p["reprise"] else ""),
+             + (" et référence « ≥ seuil »" if p["debit"] else "") + " différentes des tables", p["ok"]["contre_epreuves"]),
+            (f"{n} : scénario avec des refus republiés, un pic" + (" et une minute au seuil pile" if p["debit"] else ""),
              p["ok"]["scenario"]),
+            (f"{n} : aucun paiement écarté comme tardif par le consommateur", p["ok"]["sans_retard"]),
         ]
         if p["reprise"]:
-            checks += [(f"{n} : job et consommateur tués pendant l'envoi puis relancés, tous les refus de la panne "
-                        "servis ensuite",
-                        p["ok"]["reprise"]),
-                       (f"{n} : rafale de débit entièrement rattrapée", p["ok"]["rafale"])]
+            checks.append((f"{n} : job et consommateur tués pendant l'envoi, relancés après {p['arret']['panne_s']} s, "
+                           "tous les refus de la panne servis ensuite", p["ok"]["reprise"]))
+        if p["debit"]:
+            checks.append((f"{n} : rafale de débit entièrement rattrapée", p["ok"]["rafale"]))
     results = {
-        "execution_utc": STAMP, "seuil_par_minute": THRESHOLD, "mesure": MEASURE, "rafale": THROUGHPUT,
-        "doublons": DUPLICATES, "paiements_republies": REPLAYS, "arret_apres_s": KILL_AFTER, "duree_panne_s": OUTAGE,
-        "sondeur_s": POLL_EVERY, "phases": phases,
+        "execution_utc": STAMP, "seuil_par_minute": THRESHOLD, "rafale": THROUGHPUT, "doublons": DUPLICATES,
+        "paiements_republies": REPLAYS, "sondeur_s": POLL_EVERY, "phases": phases,
         "verifications": [{"verification": c, "ok": ok} for c, ok in checks], "etapes": STEPS,
     }
     results["statut"] = "OK" if all(ok for _, ok in checks) else "ECHEC"
@@ -538,10 +552,18 @@ def main():
 
 def write_report(r, checks):
     phases = r["phases"]
-    last = next(p for p in phases if p["reprise"])
-    rec, thr = last["reprise"], last["debit"]
-    rows, steps, logs = [], [], []
+    burst = next(p for p in phases if p["debit"])
+    thr = burst["debit"]
+    rows, steps, logs, flows, recoveries = [], [], [], [], []
     for p in phases:
+        stop, rec = p["arret"], p["reprise"]
+        flows.append(f"| {p['nom']} | {p['mesure']['count']} à {p['mesure']['rate']}/s | "
+                     + (f"tués après {stop['tue_apres_s']} s, arrêtés {stop['panne_s']} s" if stop else "non") + " | "
+                     + ("minutes au seuil, puis rafale" if p["debit"] else "rien") + " |")
+        if rec:
+            recoveries.append(f"| {p['nom']} | {stop['panne_s']} s | {rec['refus_pendant_la_panne']} | {rec['reprise_s']} s | "
+                              f"{rec['interruption_s']} s | {p['retards_ecartes']} | "
+                              f"{verdict(rec['reprise_s'], TARGET_RECOVERY_S)} |")
         ev, kf = p["delai_evenement_api_s"], p["delai_envoi_kafka_api_s"]
         rows.append(f"| {p['nom']} | {ev['n']} | {ev['p50']} s | {ev['p95']} s | {ev['p99']} s | {ev['max']} s | "
                     f"{kf['p99']} s | {p['duree_lots_ms']['p50']} ms | {p['appels_api_ms']['p50']} ms | "
@@ -559,18 +581,22 @@ def write_report(r, checks):
         "",
         f"Exécution UTC : {r['execution_utc']}. Statut : **{r['statut']}**.",
         "",
-        f"Scénario, une fois par phase : {MEASURE['count']} commandes avec leur paiement à {MEASURE['rate']}/s, dont 240 "
-        f"refusées d'affilée (pic), {int(DUPLICATES * 100)} % de doublons et {int(REPLAYS * 100)} % de paiements "
-        f"republiés avec un nouvel event_id. Seuil du pic : {THRESHOLD} refus par minute (voir l'en-tête du script). "
-        "Chaque phase a ses tables, ses checkpoints et son API.",
+        f"Scénario de chaque phase : des commandes avec leur paiement, {int(DUPLICATES * 100)} % de doublons et "
+        f"{int(REPLAYS * 100)} % de paiements republiés avec un nouvel event_id. À {MEASURE['rate']}/s, 240 commandes "
+        f"refusées d'affilée font un pic ; à {LONG['rate']}/s, chaque minute en est un. Seuil du pic : {THRESHOLD} refus "
+        "par minute (voir l'en-tête du script). Chaque phase a ses tables, ses checkpoints et son API.",
         "",
         "Les refus sont écrits par le consommateur `data/payment_failures.py`, les pics par le job Spark "
-        "`data/stream_payments.py`, avec leurs réglages par défaut.",
+        "`data/stream_payments.py`, avec leurs réglages par défaut. À l'arrêt brutal (`docker kill`), les deux sont "
+        "tués ensemble, puis repartent, l'un sur son checkpoint, l'autre sur ses offsets et sa table.",
         "",
-        f"Phase {last['nom']} : le job Spark et le consommateur sont tués (`docker kill`) {KILL_AFTER} s après le début "
-        f"de l'envoi, restent arrêtés {OUTAGE} s et repartent, l'un sur son checkpoint, l'autre sur ses offsets et sa "
-        f"table. Puis une minute de {THRESHOLD} refus, une de {THRESHOLD + 1}, et une rafale de {THROUGHPUT['count']} "
-        "commandes envoyées sans limite pour le débit.",
+        "| Phase | Commandes | Job Spark et consommateur | Après le flux de mesure |",
+        "|---|---|---|---|",
+        *flows,
+        "",
+        f"Minutes au seuil : une minute de {THRESHOLD} refus, puis une de {THRESHOLD + 1}. Rafale : "
+        f"{THROUGHPUT['count']} commandes envoyées sans limite, pour le débit. La panne de la phase panne-longue dépasse "
+        "le watermark de 2 min du consommateur, et laisse plus d'un paquet de 500 messages à rattraper.",
         "",
         "Référence indépendante : relecture de Kafka sur la plage exacte de chaque phase, doublons exacts retirés, un "
         "paiement par payment_id ; refus, paiements et refus par minute, pics au-dessus du seuil.",
@@ -604,7 +630,7 @@ def write_report(r, checks):
         "|---|---|---|---|---|---|---|---|---|",
         *steps,
         "",
-        "Journal Delta de chaque table en fin de phase (minutes au seuil et rafale comprises pour la dernière) :",
+        f"Journal Delta de chaque table en fin de phase (minutes au seuil et rafale comprises pour {burst['nom']}) :",
         "",
         "| Phase | Table | Versions | Écritures | Compactions | Checkpoints du journal | Fichiers actifs |",
         "|---|---|---|---|---|---|---|",
@@ -612,9 +638,12 @@ def write_report(r, checks):
         "",
         f"## Reprise après l'arrêt brutal (cible < {TARGET_RECOVERY_S} s)",
         "",
-        f"{rec['refus_pendant_la_panne']} refus envoyés pendant la panne. Tous servis par l'API {rec['reprise_s']} s après "
-        f"la relance, soit {rec['interruption_s']} s après l'arrêt : cible "
-        f"{verdict(rec['reprise_s'], TARGET_RECOVERY_S)}.",
+        "Reprise : délai entre la relance et le moment où l'API sert tous les refus envoyés pendant la panne.",
+        "",
+        "| Phase | Panne | Refus envoyés pendant la panne | Reprise | Interruption depuis l'arrêt | "
+        "Paiements écartés comme tardifs | Cible |",
+        "|---|---|---|---|---|---|---|",
+        *recoveries,
         "",
         "## Débit",
         "",
