@@ -4,6 +4,18 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Lundi 14 décembre
 
+### Les réglages de latence des paiements
+
+La cible p99 < 2 s du rôle service_account est manquée depuis hier (4,04 s). Avant de sortir ce cas de Spark, j'ai voulu savoir où part le temps d'un lot. Le journal des lots le dit : presque tout est dans `addBatch`, le traitement et l'écriture Delta, 1,3 s en médiane pour 5 lignes. Le checkpoint du flux ne pèse que 50 ms. Un lot sur dix dépasse 2 s, au rythme du checkpoint que Delta écrit dans son journal toutes les 10 versions.
+
+J'ai donc ajouté trois réglages à `spark-payments`, coupés par défaut (`63fd095`) : le lot gardé en mémoire, pour ne pas le calculer deux fois entre le test « lot vide » et l'écriture ; un checkpoint du journal Delta plus espacé ; un seuil de compaction automatique plus haut. Le contrôle des messages en UDF Python, mesuré à part, ne coûte qu'environ 0,12 s par lot : je n'y touche pas. 5 tests de plus, et les 8 mutations sont détectées.
+
+La preuve compare maintenant quatre phases (`5dc83cf`) : la référence, puis les trois réglages avec des lots de 2 s, 1 s et 0,5 s. Elle lit le détail de chaque lot et le journal Delta de chaque table, et vérifie que le job a bien lu les réglages de sa phase. Le premier run ne vaut rien, pour une raison sans rapport avec le code : l'ordinateur était en mode eco-silent, et tout était deux fois plus lent, avec un p99 de 9,35 s en référence (`run-20261214T141043Z`, à ne pas comparer). En mode Performance, la référence retrouve les chiffres d'hier : 3,85 s. Je mesure désormais dans ce mode, sur secteur.
+
+Le résultat est net : aucune phase n'atteint 2 s (3,55 s, 3,93 s et 3,93 s). Le checkpoint espacé fait ce qu'on attend, 1 checkpoint au lieu de 11 et un p90 d'écriture de 1,3 s au lieu de 1,9 s. Mais la médiane bouge à peine, 5 à 7 % avec le lot en mémoire, et des lots plus courts ne changent rien. Et l'API paie : avec plus de fichiers et moins de checkpoints à lire, le p95 d'un appel passe de 209 à 488 ms. Je laisse donc les trois réglages coupés (décision 105). Le plancher est le coût fixe d'un lot, environ 1,3 s : un refus attend la fin du lot en cours, puis le sien.
+
+Une chose apprise au passage : après une relance du job, la compaction automatique tourne après presque chaque écriture. La phase où le job est relancé compte 55 compactions pour 126 écritures, contre 4 pour 113 en référence : sur une table neuve, elle attend 50 petits fichiers.
+
 ### Le panier abandonné
 
 Dernier cas temps réel cité par l'énoncé pour Overview, et le rôle analyst : « fenêtre de session de 30 min », micro-lots de 30 s à 1 min, fraîcheur < 60 s, API p95 < 500 ms, taille moyenne des fichiers Delta et part des événements tardifs écartés. Je sers une alerte par panier abandonné et le taux d'abandon du jour (décision 104).
