@@ -9,6 +9,7 @@ import pyarrow as pa
 import pytest
 from deltalake import write_deltalake
 
+from app.clients import inventory as stock_client
 from app.core import config
 from app.repositories import lake
 from app.services import summary
@@ -77,6 +78,8 @@ def inventory(monkeypatch):
     server.handle_error = lambda *args: None
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr(config, "INVENTORY_URL", f"http://127.0.0.1:{server.server_port}")
+    # La pause après un échec est gardée par le module : chaque test repart sans pause.
+    monkeypatch.setattr(stock_client, "_retry_at", 0.0)
     yield Inventory
     server.shutdown()
     server.server_close()
@@ -208,6 +211,71 @@ def test_a_stopped_stock_container_does_not_hold_the_summary(table, monkeypatch)
 
     assert time.monotonic() - started < 2.5
     assert (s["orders"], s["stockout_rate_pct"], s["sources"]["stock"]["status"]) == (2, None, "indisponible")
+
+    started = time.monotonic()
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert time.monotonic() - started < 0.5
+    assert (s["orders"], s["stockout_rate_pct"], s["sources"]["stock"]["status"]) == (2, None, "indisponible")
+
+
+def test_after_a_failure_stock_is_not_called_again_during_the_pause(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    summary.build(date(2026, 12, 2), now=NOW)
+    inventory.status, inventory.body = 200, [line(101, 1, 0)]
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert inventory.paths == ["/v1/inventory"]
+    assert (s["orders"], s["stockout_rate_pct"], s["low_stock"]) == (2, None, None)
+    assert s["sources"]["stock"] == {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None,
+                                     "low_stock_lines": None}
+
+
+def test_stock_is_read_again_once_the_pause_is_over(table, inventory, monkeypatch):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    monkeypatch.setattr(config, "INVENTORY_PAUSE_SECONDS", 0.2)
+    summary.build(date(2026, 12, 2), now=NOW)
+    inventory.status, inventory.body = 200, [line(101, 1, 0)]
+    time.sleep(0.3)
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert len(inventory.paths) == 2
+    assert (s["stockout_rate_pct"], s["sources"]["stock"]["status"]) == (100.0, "ok")
+
+
+def test_a_slow_stock_service_starts_the_pause(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body, inventory.delay = 200, [line(101, 1, 0)], 3
+    summary.build(date(2026, 12, 2), now=NOW)
+    inventory.delay = 0
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (len(inventory.paths), s["sources"]["stock"]["status"]) == (1, "indisponible")
+
+
+def test_a_stock_that_answers_is_read_at_each_summary(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = 200, [line(101, 1, 3)]
+    summary.build(date(2026, 12, 2), now=NOW)
+    inventory.body = [line(101, 1, 0)]
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (len(inventory.paths), s["stockout_rate_pct"]) == (2, 100.0)
+
+
+def test_no_pause_when_it_is_set_to_zero(table, inventory, monkeypatch):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    monkeypatch.setattr(config, "INVENTORY_PAUSE_SECONDS", 0)
+    summary.build(date(2026, 12, 2), now=NOW)
+    inventory.status, inventory.body = 200, [line(101, 1, 0)]
+
+    s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (len(inventory.paths), s["sources"]["stock"]["status"]) == (2, "ok")
 
 
 def test_stock_is_not_read_for_another_day(table, inventory):

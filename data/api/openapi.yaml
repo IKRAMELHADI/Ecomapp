@@ -228,7 +228,8 @@ components:
           description: >
             Part des produits connus du service Stock dont la quantité disponible (physique moins réservée),
             additionnée sur tous les entrepôts, est nulle ; en %, à une décimale. État présent lu à l'appel
-            (GET /v1/inventory) : null pour un autre jour que celui en cours, si Stock ne répond pas en 2 s
+            (GET /v1/inventory) : null pour un autre jour que celui en cours, si Stock ne répond pas en 2 s,
+            pendant les 10 s qui suivent un appel en échec (Stock n'est pas rappelé, INVENTORY_PAUSE_SECONDS)
             ou s'il ne connaît aucun produit.
           example: 12.5
         low_stock:

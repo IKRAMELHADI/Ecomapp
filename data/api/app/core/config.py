@@ -15,6 +15,9 @@ FEATURES_TABLE = os.environ.get("FEATURES_TABLE", "s3://consumption/features/aqu
 CATALOG_TABLE = os.environ.get("CATALOG_TABLE", "s3://consumption/reco/aquasave_catalog")
 # Service Stock d'Ameni, appelé sur le réseau interne pour le taux de rupture (pas via la gateway).
 INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://inventory:8081")
+# Après un appel en échec, Stock n'est pas rappelé pendant cette durée : le taux de rupture revient au plus
+# ce délai après le retour du service. 0 le rappelle à chaque résumé.
+INVENTORY_PAUSE_SECONDS = float(os.environ.get("INVENTORY_PAUSE_SECONDS", "10"))
 # Même seuil que l'alerte rupture proche de Spark : une ligne listée dans le résumé est aussi en alerte.
 LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
 JWT_SECRET = os.environ.get("JWT_SECRET", "")

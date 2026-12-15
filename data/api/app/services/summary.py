@@ -25,8 +25,8 @@ def stockout(day, now):
             # entrepôt a du stock (le taux de rupture, lui, ne la compte pas).
             if line["available_quantity"] <= config.LOW_STOCK_THRESHOLD:
                 low.append({k: line[k] for k in ("product_id", "warehouse_id", "available_quantity")})
-    except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError):
-        # Service arrêté, lent ou réponse hors contrat : le résumé reste servi, sans taux.
+    except (httpx.HTTPError, TimeoutError, inventory.Paused, ValueError, KeyError, TypeError):
+        # Service arrêté, lent, en pause après un échec ou réponse hors contrat : le résumé reste servi, sans taux.
         return None, None, {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None,
                             "low_stock_lines": None}
     # Un produit est en rupture quand aucun entrepôt n'en a de disponible : le stock déjà réservé ne compte pas.
