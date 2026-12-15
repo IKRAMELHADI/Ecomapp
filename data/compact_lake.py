@@ -13,7 +13,7 @@ from pyspark.sql import functions as F
 
 from build_catalog import lake_tables
 from load_olist_raw import minio_client
-from spark import AUTO_COMPACT, spark_session
+from spark import AUTO_COMPACT, clear_delta_cache, spark_session
 
 OUT_DIR = Path(os.environ.get("COMPACT_OUT", "/out"))
 # En dessous, la réécriture coûte plus qu'elle ne rapporte.
@@ -182,6 +182,8 @@ def main():
     compacted, skipped = [], []
     start = time.perf_counter()
     for table in sorted(lake_tables(client)):
+        # En tête de boucle : l'état de la table précédente est libéré quelle que soit sa sortie.
+        clear_delta_cache(spark)
         uri = f"s3a://{table}"
         detail = DeltaTable.forPath(spark, uri).detail().first()
         reason = skip_reason(detail.properties, detail.numFiles, detail.sizeInBytes)
@@ -206,6 +208,7 @@ def main():
     vacuumed = []
     start = time.perf_counter()
     for table in sorted(lake_tables(client)):
+        clear_delta_cache(spark)
         v = vacuum(spark, f"s3a://{table}", lambda: object_sizes(client, table))
         vacuumed.append({"table": table, **v})
         print(f"vacuum {table} non_references={v['non_references']} supprimes={v['supprimes']}", flush=True)

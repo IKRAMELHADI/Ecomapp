@@ -48,6 +48,12 @@ def spark_session(app):
     )
 
 
+def clear_delta_cache(spark):
+    # Delta garde en mémoire l'état de chaque table ouverte, environ 7 Mo par table mesurés le 15/12. Un job qui
+    # parcourt tout le lake remplissait ainsi son tas de 1 Go vers la 127e table : il vide ce cache à chaque table.
+    spark._jvm.org.apache.spark.sql.delta.DeltaLog.clearCache()
+
+
 def auto_compact(spark, path):
     # Le LogStore S3 ne protège qu'un seul écrivain : le flux compacte lui-même sa table.
     # Le réglage par défaut couvre une table créée au premier lot.

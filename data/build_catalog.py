@@ -8,7 +8,7 @@ from pathlib import Path
 from delta.tables import DeltaTable
 
 from load_olist_raw import manifests, minio_client
-from spark import spark_session
+from spark import clear_delta_cache, spark_session
 
 CATALOG_FILE = Path(__file__).with_name("catalog.json")
 CATALOG_TABLE = os.environ.get("DATA_CATALOG_TABLE", "consumption/data_catalog")
@@ -61,7 +61,7 @@ def delta_metadata(spark, uri):
     detail = table.detail().first()
     last = table.history(1).first()
     df = spark.read.format("delta").load(uri)
-    return {
+    meta = {
         "lignes": df.count(),
         "version": last.version,
         "derniere_ecriture": last.timestamp,
@@ -71,6 +71,8 @@ def delta_metadata(spark, uri):
         "partitions": list(detail.partitionColumns),
         "schema": [f"{f.name} {f.dataType.simpleString()}" for f in df.schema.fields],
     }
+    clear_delta_cache(spark)
+    return meta
 
 
 def csv_metadata(found_manifests):

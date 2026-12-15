@@ -2,6 +2,7 @@ from datetime import datetime
 
 import pytest
 
+import build_catalog
 from build_catalog import (
     FIELDS,
     checks,
@@ -88,6 +89,30 @@ def test_delta_metadata_reads_the_real_table(spark, tmp_path):
     assert meta["partitions"] == ["day"]
     assert meta["fichiers"] >= 2 and meta["octets"] > 0
     assert meta["schema"] == ["order_id string", "item int", "day string"]
+
+
+def test_delta_metadata_sees_a_write_made_since_the_last_read(spark, tmp_path):
+    uri = str(tmp_path / "orders")
+    df = spark.createDataFrame([("o1", 1)], "order_id string, item int")
+    df.write.format("delta").save(uri)
+    assert delta_metadata(spark, uri)["lignes"] == 1
+
+    df.write.format("delta").mode("append").save(uri)
+
+    meta = delta_metadata(spark, uri)
+    assert (meta["lignes"], meta["version"]) == (2, 1)
+
+
+def test_delta_metadata_frees_the_table_state_each_time(spark, tmp_path, monkeypatch):
+    uri = str(tmp_path / "orders")
+    spark.createDataFrame([("o1", 1)], "order_id string, item int").write.format("delta").save(uri)
+    freed = []
+    monkeypatch.setattr(build_catalog, "clear_delta_cache", freed.append)
+
+    delta_metadata(spark, uri)
+    delta_metadata(spark, uri)
+
+    assert freed == [spark, spark]
 
 
 def test_csv_metadata_uses_the_latest_deposit_of_each_file():
