@@ -1,6 +1,7 @@
 """Sonde de la preuve de réplication Kafka. Lancée par validate.py dans l'image market-data.
 
-send  <bootstrap> <topic> <partitions> <débit/s> <durée s> <abandon s> : messages numérotés, une ligne JSON par issue.
+send  <bootstrap> <topic> <partitions> <débit/s> <durée s> <abandon s> [acks] : messages numérotés, une ligne JSON
+      par issue.
 read  <bootstrap> <topic> : relit le topic en entier et compte chaque numéro.
 watch <bootstrap> <topic,topic> <intervalle s> : chef et réplicas synchronisés de chaque partition, une ligne par mesure.
 """
@@ -12,9 +13,10 @@ from confluent_kafka import OFFSET_BEGINNING, Consumer, KafkaException, Producer
 from confluent_kafka.admin import AdminClient
 
 
-def send(bootstrap, topic, partitions, rate, seconds, give_up):
+def send(bootstrap, topic, partitions, rate, seconds, give_up, acks="all"):
     # Réglages de produce_orders.send, plus un délai d'abandon : une écriture qui n'aboutit pas doit finir en erreur.
-    producer = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": True, "acks": "all",
+    # L'idempotence exige acks=all : elle est coupée pour la contre-épreuve en acks=1.
+    producer = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": acks == "all", "acks": acks,
                          "message.timeout.ms": int(give_up * 1000)})
     sent = {}
 
@@ -74,7 +76,7 @@ def watch(bootstrap, topics, every):
 if __name__ == "__main__":
     mode, bootstrap, *args = sys.argv[1:]
     if mode == "send":
-        send(bootstrap, args[0], int(args[1]), float(args[2]), float(args[3]), float(args[4]))
+        send(bootstrap, args[0], int(args[1]), float(args[2]), float(args[3]), float(args[4]), *args[5:])
     elif mode == "read":
         read(bootstrap, args[0])
     else:
