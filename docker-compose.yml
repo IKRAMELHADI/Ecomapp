@@ -298,6 +298,8 @@ services:
       MINIO_ACCESS_KEY: lake-maintenance
       MINIO_SECRET_KEY: ${LAKE_MAINTENANCE_SECRET}
       CATALOG_OUT: /out
+      # Cinq fois le pic mesuré le 15/12 : 283 Mo pour 267 tables, cache vidé à chaque table.
+      SPARK_DRIVER_MEMORY: 1536m
     volumes:
       - ./data/validation/catalogue:/out
 
@@ -316,6 +318,7 @@ services:
       MINIO_ACCESS_KEY: lake-maintenance
       MINIO_SECRET_KEY: ${LAKE_MAINTENANCE_SECRET}
       COMPACT_OUT: /out
+      SPARK_DRIVER_MEMORY: 1536m
     volumes:
       - ./data/validation/compaction:/out
 

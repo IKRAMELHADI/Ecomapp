@@ -31,6 +31,8 @@ def spark_session(app):
     return (
         SparkSession.builder.appName(app)
         .master(os.environ.get("SPARK_MASTER", "local[*]"))
+        # 1 Go, la valeur par défaut de Spark ; le compose en donne plus aux jobs qui parcourent tout le lake.
+        .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "1g"))
         .config("spark.jars.packages", ",".join(PACKAGES))
         .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
         .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
