@@ -218,3 +218,15 @@ def test_trigger_interval_comes_from_the_environment(monkeypatch):
     assert importlib.reload(stream_orders).TRIGGER == "10 seconds"
     monkeypatch.delenv("ORDERS_TRIGGER_SECONDS")
     assert importlib.reload(stream_orders).TRIGGER == "2 seconds"
+
+
+def test_kafka_timeout_is_off_unless_asked(monkeypatch):
+    import stream_orders
+
+    monkeypatch.setenv("ORDERS_KAFKA_TIMEOUT_MS", "10000")
+    assert importlib.reload(stream_orders).KAFKA_OPTIONS == {
+        "kafka.request.timeout.ms": "10000", "kafka.default.api.timeout.ms": "10000", "fetchOffset.numRetries": "5"}
+    monkeypatch.setenv("ORDERS_KAFKA_TIMEOUT_MS", "")
+    assert importlib.reload(stream_orders).KAFKA_OPTIONS == {}
+    monkeypatch.delenv("ORDERS_KAFKA_TIMEOUT_MS")
+    assert importlib.reload(stream_orders).KAFKA_OPTIONS == {}

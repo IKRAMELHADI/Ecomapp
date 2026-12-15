@@ -17,6 +17,12 @@ APP_ID = "orders_per_minute"
 # Un autre topic sert aux preuves qui comparent des nombres de partitions.
 TOPIC = os.environ.get("ORDERS_TOPIC", "orders.events")
 WATERMARK = "10 minutes"
+# Coupé par défaut. À la perte d'un broker, la lecture des fins de partition reste adressée à l'ancien chef jusqu'au
+# délai du client Kafka, 60 s par défaut, et le KPI ne bouge plus (data/validation/kafka-replication, 15/12). Ce délai
+# en ms l'abrège ; 5 tentatives au lieu de 3 laissent au nouveau chef le temps d'être élu sans arrêter la requête.
+KAFKA_TIMEOUT_MS = int(os.environ.get("ORDERS_KAFKA_TIMEOUT_MS") or 0) or None
+KAFKA_OPTIONS = {"kafka.request.timeout.ms": str(KAFKA_TIMEOUT_MS), "kafka.default.api.timeout.ms": str(KAFKA_TIMEOUT_MS),
+                 "fetchOffset.numRetries": "5"} if KAFKA_TIMEOUT_MS else {}
 # Le KPI est en euros : une autre devise, ou une devise absente, est écartée et comptée (autre_devise).
 CURRENCY = "EUR"
 
@@ -142,6 +148,7 @@ def main():
         .option("kafka.bootstrap.servers", os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092"))
         .option("subscribe", TOPIC)
         .option("startingOffsets", STARTING_OFFSETS)
+        .options(**KAFKA_OPTIONS)
         .load()
     )
     query = (
