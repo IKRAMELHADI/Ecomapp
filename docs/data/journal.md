@@ -4,6 +4,22 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Mardi 15 décembre
 
+### Le catalogue ne passait plus : 7 Mo par table ouverte
+
+En voulant vérifier l'entrée de catalogue de la preuve de réplication, `build-catalog` est sorti en erreur : `java.lang.OutOfMemoryError: Java heap space`, deux fois de suite. Le dernier catalogue réussi datait du 8 décembre, avec 82 tables. Le lake en compte 267, dont 227 tables de preuve : chaque run d'une preuve crée les siennes.
+
+J'ai d'abord mesuré, sans rien changer : la boucle du job rejouée avec ses propres fonctions, table par table, sans écrire dans le lake, en notant la mémoire occupée après nettoyage. Elle monte d'environ 7 Mo par table ouverte, même vide : 146 Mo à la 3ᵉ table, 551 à la 60ᵉ, 825 à la 101ᵉ, et l'échec à la 127ᵉ, sur un tas de 1 024 Mo. Aucune table n'est lourde en elle-même : la plus grosse, la géolocalisation Olist avec 738 305 lignes, passe au début. C'est l'état que Delta garde en mémoire pour chaque table ouverte.
+
+Vérifié avant de coder : la même mesure en vidant ce cache après chaque table. Les 267 tables passent en 344 s, et la mémoire oscille entre 127 et 282 Mo sans tendance à monter.
+
+Le correctif (`ae80bee`) : une fonction `clear_delta_cache` dans `spark.py`, appelée à la fin de `delta_metadata` dans `build_catalog.py`, et en tête des deux boucles de `compact_lake.py`, qui parcourt lui aussi tout le lake. Sa boucle de lecture, mesurée de la même façon, cassait à la 184ᵉ table sans le vidage et finit à 278 Mo avec. Je n'ai pas lancé `compact-lake` lui-même, qui compacte et passe `VACUUM`. Deux tests de plus : une écriture faite entre deux lectures est bien vue, et la libération est appelée à chaque lecture.
+
+Le vrai job passe de nouveau : 267 tables toutes décrites, 78 entrées, trois contrôles OK (`run-20261215T153714Z`). J'ai aussi donné 1,5 Go à ces deux jobs dans le compose (`3b5140b`), cinq fois le pic mesuré ; les autres jobs gardent 1 Go, la valeur par défaut de Spark, vérifié sur `spark-orders`. Ce n'est pas la réparation, seulement une marge : avec le cache vidé, 1 Go suffisait déjà.
+
+Une erreur de ma part à noter : j'avais lu « 267 ouvertures pour 265 tables » comme un double comptage. Le lake avait simplement reçu deux tables entre mes deux relevés.
+
+276 tests data, dont 1 ignoré. Il reste à purger les anciennes tables de preuve avant le rendu : c'est une suppression de données, à décider à part.
+
 ### Kafka à trois brokers : ce que la réplication tient, et ce que Spark en fait
 
 L'ADR-005 disait qu'un vrai déploiement se règle avec trois brokers, trois copies, `min.insync.replicas=2` et `acks=all`, sans rien pour le montrer. C'était aussi mon point le plus mince pour C1.4. J'ai donc monté une preuve à part, `data/validation/kafka-replication` : un compose complémentaire avec trois brokers Kafka 3.9 en KRaft, chacun broker et contrôleur, lancé par-dessus le compose racine pour partager son réseau. Le compose racine garde son broker unique et n'est pas modifié. Toutes les mesures du jour sont en mode eco-silent : les comptages n'en dépendent pas, les durées sont à refaire en mode Performance.
