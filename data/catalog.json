@@ -694,6 +694,21 @@
       "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
+      "chemin": "consumption/preuve-replication/*/orders_per_minute",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Tables de preuve du KPI calculé sur un cluster Kafka à trois brokers pendant la perte d'un broker, une par run.",
+      "origine": "Commandes de test envoyées dans orders.events sur le cluster de la preuve par data/validation/kafka-replication/validate.py.",
+      "responsable": "Idriss",
+      "frequence": "Une table à chaque run de la preuve de réplication.",
+      "produit_par": "data/validation/kafka-replication/validate.py",
+      "transformations": "Mêmes traitements que consumption/orders_per_minute.",
+      "cle": ["window_start"],
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lue par l'API Dashboard (lake-api) et le compte analyst.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
+    },
+    {
       "chemin": "raw/preuve-raw-staging/*/kafka_events",
       "zone": "raw",
       "format": "delta",

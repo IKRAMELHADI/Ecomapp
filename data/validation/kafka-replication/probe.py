@@ -4,6 +4,7 @@ send  <bootstrap> <topic> <partitions> <débit/s> <durée s> <abandon s> [acks] 
       par issue.
 read  <bootstrap> <topic> : relit le topic en entier et compte chaque numéro.
 watch <bootstrap> <topic,topic> <intervalle s> : chef et réplicas synchronisés de chaque partition, une ligne par mesure.
+ends  <bootstrap> <topic> <intervalle s> : nombre de messages dans le topic, une ligne par mesure.
 """
 import json
 import sys
@@ -73,11 +74,28 @@ def watch(bootstrap, topics, every):
         time.sleep(max(0.0, every - (time.time() - t)))
 
 
+def ends(bootstrap, topic, every):
+    consumer = Consumer({"bootstrap.servers": bootstrap, "group.id": "preuve-replication-fins", "enable.auto.commit": False})
+    parts = sorted(consumer.list_topics(topic, timeout=10).topics[topic].partitions)
+    while True:
+        t = time.time()
+        try:
+            highs = [consumer.get_watermark_offsets(TopicPartition(topic, p), timeout=1) for p in parts]
+            # Pendant la bascule, une partition sans chef ne répond pas : la mesure est sautée.
+            if all(highs):
+                print(json.dumps({"t": t, "end": sum(high for _, high in highs)}), flush=True)
+        except KafkaException:
+            pass
+        time.sleep(max(0.0, every - (time.time() - t)))
+
+
 if __name__ == "__main__":
     mode, bootstrap, *args = sys.argv[1:]
     if mode == "send":
         send(bootstrap, args[0], int(args[1]), float(args[2]), float(args[3]), float(args[4]), *args[5:])
     elif mode == "read":
         read(bootstrap, args[0])
+    elif mode == "ends":
+        ends(bootstrap, args[0], float(args[1]))
     else:
         watch(bootstrap, args[0].split(","), float(args[1]))

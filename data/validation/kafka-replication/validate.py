@@ -1,12 +1,15 @@
-"""Réplication Kafka à trois brokers : un broker tué pendant l'envoi, puis deux sur trois (C1.4).
+"""Réplication Kafka à trois brokers : un broker tué pendant l'envoi, puis deux sur trois, puis le job des KPI
+sur le cluster pendant la perte d'un broker (C1.4).
 
 Lancer depuis la racine du dépôt : python data/validation/kafka-replication/validate.py
-Prérequis : Docker Desktop. Python standard uniquement côté hôte.
+Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET dans l'environnement ou dans .env.
 Le cluster de la preuve (compose.yml de ce dossier) est créé puis supprimé par le run : le Kafka de la plateforme
 n'est pas touché.
 """
 import json
+import os
 import re
+import statistics
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -42,14 +45,85 @@ LOST, LOST_BEFORE, LOST_OUTAGE, LOST_AFTER = (2, 3), 10, 30, 30
 PATIENT, GIVE_UP = 120, 15
 # Un acquittement déjà en route au moment de l'arrêt arrive dans les millisecondes qui suivent.
 MARGIN = 1
+# Le job des KPI sur le cluster : la charge de T09, le contrôleur actif tué pendant l'envoi, Spark laissé en marche.
+JOB, PRODUCER, ENDS = "market-replication-kpi", "market-replication-producteur", "market-replication-fins"
+ORDERS_TOPIC = "orders.events"
+TABLE = f"s3a://consumption/preuve-replication/{STAMP}/orders_per_minute"
+CHECKPOINT = f"s3a://checkpoints/preuve-replication/{STAMP}"
+ORDERS, ORDER_RATE, DUPLICATES, REPLAYS, SEED = 3000, 25, 0.1, 0.05, 9
+KPI_BEFORE, KPI_OUTAGE, CATCH_UP_TIMEOUT = 30, 45, 300
 
+ORACLE = """
+import json, os
+from confluent_kafka import Consumer, TopicPartition
+from events import check_event, from_bytes
+consumer = Consumer({"bootstrap.servers": os.environ["KAFKA_BOOTSTRAP"], "group.id": "preuve-replication-reference",
+                     "enable.auto.commit": False})
+parts = sorted(consumer.list_topics("orders.events", timeout=10).topics["orders.events"].partitions)
+end = {p: consumer.get_watermark_offsets(TopicPartition("orders.events", p), timeout=10)[1] for p in parts}
+consumer.assign([TopicPartition("orders.events", p, 0) for p in parts])
+todo = sum(end.values())
+orders, created, failed, read, invalid = {}, set(), set(), 0, 0
+while read < todo:
+    msg = consumer.poll(10)
+    if msg is None:
+        break
+    if msg.error() or msg.offset() >= end[msg.partition()]:
+        continue
+    read += 1
+    event = from_bytes(msg.value())
+    if check_event(event):
+        invalid += 1
+        continue
+    order_id = event["payload"]["order_id"]
+    if event["event_type"] == "order_created":
+        created.add(order_id)
+    elif event["event_type"] == "order_failed":
+        failed.add(order_id)
+    elif event["event_type"] == "order_confirmed" and event["payload"].get("currency") == "EUR":
+        orders[order_id] = event["payload"]["total_cents"]
+consumer.close()
+print(json.dumps({"messages_attendus": todo, "messages_lus": read, "invalides": invalid, "creees": len(created),
+                  "refusees": len(failed), "commandes": len(orders), "ca_cents": sum(orders.values())}))
+"""
+
+TABLE_CHECK = """
+import json, sys
+from pyspark.sql import functions as F
+from spark import spark_session
+from stream_orders import current_windows
+spark = spark_session("preuve-replication-lecture")
+spark.sparkContext.setLogLevel("ERROR")
+path = sys.argv[1]
+totals = current_windows(spark.read.format("delta").load(path)).agg(
+    F.sum("orders").alias("orders"), F.sum("revenue_cents").alias("revenue"), F.count("*").alias("windows")).first()
+log = spark.read.json(path + "/_delta_log/*.json")
+versions = [r.version for r in log.where("txn is not null").select("txn.version").collect()] if "txn" in log.columns else []
+print(json.dumps({"commandes": totals.orders, "ca_cents": totals.revenue, "fenetres": totals.windows,
+                  "lots_ecrits": len(versions), "lots_distincts": len(set(versions))}))
+"""
+
+ENV = dict(os.environ)
+if (ROOT / ".env").exists():
+    for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition("=")
+        if key and not key.startswith("#"):
+            ENV.setdefault(key.strip(), value.strip())
+SECRETS = [v for k, v in ENV.items() if v and (k == "MINIO_ROOT_PASSWORD" or k.startswith("LAKE_"))]
 STEPS = []
 
 
+def redact(text):
+    for secret in SECRETS:
+        text = text.replace(secret, "<secret masqué>")
+    return text
+
+
 def run(key, cmd, check=True):
-    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    p = subprocess.run(cmd, cwd=ROOT, env=ENV, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    shown = redact(" ".join(c if len(c) < 200 else "<script python>" for c in cmd))
     (RUN / f"{len(STEPS) + 1:02d}-{key}.log").write_text(
-        f"Commande : {' '.join(cmd)}\nCode : {p.returncode}\nSTDOUT :\n{p.stdout}\nSTDERR :\n{p.stderr}", encoding="utf-8")
+        f"Commande : {shown}\nCode : {p.returncode}\nSTDOUT :\n{redact(p.stdout)}\nSTDERR :\n{redact(p.stderr)}", encoding="utf-8")
     STEPS.append({"etape": key, "code": p.returncode})
     print(f"{key} : code {p.returncode}", flush=True)
     if check and p.returncode != 0:
@@ -58,11 +132,15 @@ def run(key, cmd, check=True):
 
 
 def quiet(cmd):
-    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    return subprocess.run(cmd, cwd=ROOT, env=ENV, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
 
 
 def kafka_cli(tool, *args):
     return ["docker", "exec", NODES[1], f"/opt/kafka/bin/{tool}", "--bootstrap-server", "localhost:9092", *args]
+
+
+def active_controller():
+    return int(re.search(r"LeaderId:\s+(\d+)", run("quorum", kafka_cli("kafka-metadata-quorum.sh", "describe", "--status")))[1])
 
 
 def probe(*args, name=None):
@@ -75,9 +153,20 @@ def lines(name):
     return [json.loads(line) for line in quiet(["docker", "logs", name]).splitlines() if line.startswith("{")]
 
 
-def docker_time(name, field):
-    value = quiet(["docker", "inspect", "-f", f"{{{{.State.{field}}}}}", name]).strip()
+def parse_time(value):
     return datetime.fromisoformat(value[:26].rstrip("Z") + "+00:00").timestamp()
+
+
+def docker_time(name, field):
+    return parse_time(quiet(["docker", "inspect", "-f", f"{{{{.State.{field}}}}}", name]).strip())
+
+
+def running(name):
+    return quiet(["docker", "inspect", "-f", "{{.State.Running}}", name]).strip() == "true"
+
+
+def last_json(text):
+    return json.loads([line for line in text.splitlines() if line.startswith("{")][-1])
 
 
 def wait_for(what, done, timeout):
@@ -121,8 +210,7 @@ def outage(senders, victims, seconds, before, down):
         run(f"sonde-{topic}", probe("send", BOOTSTRAP, topic, PARTITIONS, RATE, seconds, give_up, acks, name=SENDERS[topic]))
     wait_for("premiers acquittements", lambda: all(lines(SENDERS[topic]) for topic in topics), 60)
     started = time.monotonic()
-    victims = victims or [int(re.search(r"LeaderId:\s+(\d+)",
-                                        run("quorum", kafka_cli("kafka-metadata-quorum.sh", "describe", "--status")))[1])]
+    victims = victims or [active_controller()]
     names = [NODES[v] for v in victims]
     time.sleep(max(0.0, before - (time.monotonic() - started)))
     state = {"avant": states()[-1]["topics"]}
@@ -259,29 +347,143 @@ def two_brokers_lost():
     ]
 
 
+def batches():
+    rows = []
+    for line in quiet(["docker", "logs", "--timestamps", JOB]).splitlines():
+        ts, _, text = line.partition(" ")
+        if text.startswith("batch="):
+            fields = dict(part.split("=", 1) for part in text.split() if "=" in part)
+            rows.append({"ts": parse_time(ts), "detail": fields["detail"],
+                         **{k: int(fields[k]) for k in ("batch", "input_rows", "offsets", "duration_ms")}})
+    return rows
+
+
+def kpi_on_cluster():
+    cluster = ["-e", f"KAFKA_BOOTSTRAP={BOOTSTRAP}"]
+    run(f"topic-{ORDERS_TOPIC}", kafka_cli("kafka-topics.sh", "--create", "--topic", ORDERS_TOPIC, *THREE_COPIES))
+    # Le service spark-orders du compose racine, tel quel : seule l'adresse de Kafka change.
+    run("job", COMPOSE + ["run", "-d", "--no-deps", "--name", JOB, *cluster, "-e", f"ORDERS_PER_MINUTE_TABLE={TABLE}",
+                          "-e", f"ORDERS_PER_MINUTE_CHECKPOINT={CHECKPOINT}", "spark-orders"])
+    wait_for("démarrage du job des KPI", lambda: "query started" in quiet(["docker", "logs", JOB]), 240)
+    job_started = docker_time(JOB, "StartedAt")
+    run("producteur", COMPOSE + ["run", "-d", "--no-deps", "--name", PRODUCER, *cluster, "spark-orders",
+                                 "python", "produce_orders.py", "--count", str(ORDERS), "--rate", str(ORDER_RATE),
+                                 "--seed", str(SEED), "--duplicates", str(DUPLICATES), "--replays", str(REPLAYS)])
+    # Fin des partitions relevée chaque seconde par un client à part : le lag se calcule après coup, sans rien bloquer.
+    run("fins", probe("ends", BOOTSTRAP, ORDERS_TOPIC, 1, name=ENDS))
+    wait_for("premiers messages", lambda: any(e["end"] for e in lines(ENDS)), 60)
+    t0 = time.monotonic()
+    victim = active_controller()
+    time.sleep(max(0.0, KPI_BEFORE - (time.monotonic() - t0)))
+    state = {"avant": states()[-1]["topics"][ORDERS_TOPIC]}
+    run("arret-brutal", ["docker", "kill", NODES[victim]])
+    quiet(["docker", "wait", NODES[victim]])
+    killed = docker_time(NODES[victim], "FinishedAt")
+    time.sleep(KPI_OUTAGE)
+    state["pendant"] = states()[-1]["topics"][ORDERS_TOPIC]
+    run("relance", ["docker", "start", NODES[victim]])
+    restarted = docker_time(NODES[victim], "StartedAt")
+
+    caught_up, deadline = 0, time.monotonic() + CATCH_UP_TIMEOUT
+    while caught_up < 2 and time.monotonic() < deadline:
+        seen, done = lines(ENDS), batches()
+        caught_up = caught_up + 1 if not running(PRODUCER) and seen and done and done[-1]["offsets"] == seen[-1]["end"] else 0
+        time.sleep(2)
+    wait_for("retour à trois réplicas synchronisés", lambda: in_sync(states()[-1]["topics"][ORDERS_TOPIC]), 180)
+    state["apres"] = states()[-1]["topics"][ORDERS_TOPIC]
+
+    sent = dict(line.split(" : ", 1) for line in run("producteur-logs", ["docker", "logs", PRODUCER]).splitlines()
+                if " : " in line)
+    seen, done = lines(ENDS), batches()
+    untouched = running(JOB) and docker_time(JOB, "StartedAt") == job_started
+    run("job-logs", ["docker", "logs", JOB])
+    warnings = subprocess.run(["docker", "logs", JOB], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    failed_reads = [line.split("Exception: ")[-1] for line in
+                    re.findall(r"Error in attempt \d+ getting Kafka offsets:[^\n]*\n([^\n]+)", warnings)]
+    lag_rows, processed, later = [], 0, list(done)
+    for e in seen:
+        while later and later[0]["ts"] <= e["t"]:
+            processed = later.pop(0)["offsets"]
+        lag_rows.append((round(e["t"] - killed, 1), e["end"], processed, e["end"] - processed))
+    with (RUN / "lag-pipeline.csv").open("w", encoding="utf-8") as f:
+        f.write("s_depuis_l_arret,messages_dans_kafka,lus_par_spark,lag\n")
+        f.writelines(",".join(map(str, row)) + "\n" for row in lag_rows)
+    oracle = last_json(run("reference-kafka", COMPOSE + ["run", "--rm", "--no-deps", *cluster, "spark-orders", "python", "-c",
+                                                          ORACLE]))
+    table = last_json(run("table-delta", COMPOSE + ["run", "--rm", "--no-deps", "spark-orders", "python", "-c",
+                                                     TABLE_CHECK, TABLE]))
+
+    # Le KPI avance quand un lot lit des lignes : l'intervalle entre deux de ces lots est le temps où il est resté figé.
+    worked = [b for b in done if b["input_rows"]]
+    gaps = [(b["ts"] - a["ts"], b["ts"]) for a, b in zip(worked, worked[1:])]
+    usual = [gap for gap, ts in gaps if ts < killed]
+    frozen, resumed = max(((gap, ts) for gap, ts in gaps if ts > killed), default=(0.0, killed))
+    slowest = max((b for b in done if b["ts"] > killed), key=lambda b: b["duration_ms"])
+    steps = {name: int(ms) for name, ms in (part.split(":") for part in slowest["detail"].split(","))}
+    c = {
+        "broker_arrete": victim, "arret_utc": datetime.fromtimestamp(killed, timezone.utc).isoformat(),
+        "panne_s": round(restarted - killed, 1), "etat": {when: {ORDERS_TOPIC: found} for when, found in state.items()},
+        "table": TABLE, "checkpoint": CHECKPOINT,
+        "producteur": {"commandes": ORDERS, "messages_envoyes": int(sent["Messages envoyés"]),
+                       "erreurs_envoi": int(sent["Erreurs d'envoi"]), "confirmees": int(sent["Commandes confirmées"])},
+        "reference_kafka": oracle, "table_delta": table,
+        "lots": len(done), "lots_avec_lignes": len(worked),
+        "intervalle_median_avant_s": round(statistics.median(usual), 1) if usual else None,
+        "kpi_fige_s": round(frozen, 1), "kpi_a_jour_apres_l_arret_s": round(resumed - killed, 1),
+        "lot_le_plus_long": {"lot": slowest["batch"], "duree_ms": slowest["duration_ms"], "lignes": slowest["input_rows"],
+                             "etapes_ms": steps},
+        "lectures_des_offsets_en_echec": failed_reads,
+        "lag_max": max(row[3] for row in lag_rows), "lag_final": lag_rows[-1][3],
+        "job_ni_arrete_ni_relance": untouched,
+    }
+    return c, [
+        ("Pipeline : le producteur termine sans erreur d'envoi", c["producteur"]["erreurs_envoi"] == 0),
+        ("Pipeline : les messages relus dans Kafka sont ceux que le producteur a envoyés",
+         oracle["messages_lus"] == oracle["messages_attendus"] == c["producteur"]["messages_envoyes"]),
+        ("Pipeline : toute commande créée est confirmée ou refusée", oracle["creees"] == oracle["commandes"] + oracle["refusees"]),
+        ("Pipeline : pendant la panne, deux réplicas synchronisés par partition, sans le broker arrêté",
+         all(len(p["isr"]) == 2 and victim not in p["isr"] for p in state["pendant"].values())),
+        ("Pipeline : aucune commande perdue ni comptée deux fois", table["commandes"] == oracle["commandes"]),
+        ("Pipeline : chiffre d'affaires identique à la référence", table["ca_cents"] == oracle["ca_cents"]),
+        ("Pipeline : aucun lot écrit deux fois dans Delta", table["lots_ecrits"] == table["lots_distincts"]),
+        ("Pipeline : le job des KPI n'a été ni arrêté ni relancé", untouched),
+        ("Pipeline : retard entièrement rattrapé", c["lag_final"] == 0),
+    ]
+
+
 def cleanup():
-    quiet(["docker", "rm", "-f", WATCHER, *SENDERS.values()])
+    quiet(["docker", "rm", "-f", WATCHER, JOB, PRODUCER, ENDS, *SENDERS.values()])
     quiet(COMPOSE + ["rm", "-sfv", *SERVICES])
     quiet(["docker", "volume", "rm", *VOLUMES])
 
 
 def main():
+    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "LAKE_STREAMING_SECRET") if not ENV.get(k)]
+    if missing:
+        raise SystemExit(f"variables manquantes (environnement ou .env) : {', '.join(missing)}")
     RUN.mkdir(parents=True)
     cleanup()
+    minio_was_up = bool(quiet(COMPOSE + ["ps", "-q", "minio"]).strip())
     try:
         run("build", COMPOSE + ["build", "spark-orders"])
         run("cluster", COMPOSE + ["up", "-d", "--wait", *SERVICES])
-        run("veille", probe("watch", BOOTSTRAP, ",".join(TOPICS), 0.5, name=WATCHER))
+        run("minio", COMPOSE + ["up", "-d", "minio", "minio-init"])
+        if run("comptes-minio", ["docker", "wait", "market-minio-init"]).strip() != "0":
+            raise SystemExit(f"minio-init en échec, voir docker logs market-minio-init et {RUN}")
+        run("veille", probe("watch", BOOTSTRAP, ",".join([*TOPICS, ORDERS_TOPIC]), 0.5, name=WATCHER))
         a, checks_a = one_broker_lost()
         b, checks_b = two_brokers_lost()
+        c, checks_c = kpi_on_cluster()
         run("topics-fin", kafka_cli("kafka-topics.sh", "--describe"))
         (RUN / "etat-topics.jsonl").write_text("\n".join(json.dumps(s) for s in lines(WATCHER)) + "\n", encoding="utf-8")
     finally:
         for node, name in NODES.items():
             (RUN / f"broker-{node}.log").write_text(quiet(["docker", "logs", name]), encoding="utf-8")
         cleanup()
+        if not minio_was_up:
+            quiet(COMPOSE + ["stop", "minio"])
 
-    checks = checks_a + checks_b
+    checks = checks_a + checks_b + checks_c
     three = "3 copies, min.insync.replicas=2"
     results = {
         "execution_utc": STAMP,
@@ -291,9 +493,13 @@ def main():
                        "deux_brokers_perdus": {"avant_s": LOST_BEFORE, "panne_s": LOST_OUTAGE, "apres_s": LOST_AFTER,
                                                "topics": {ALL: f"{three}, producteur acks=all, abandon après {PATIENT} s",
                                                           QUIT: f"{three}, producteur acks=all, abandon après {GIVE_UP} s",
-                                                          ONE: f"{three}, producteur acks=1, abandon après {GIVE_UP} s"}}},
+                                                          ONE: f"{three}, producteur acks=1, abandon après {GIVE_UP} s"}},
+                       "pipeline": {"topic": f"{ORDERS_TOPIC}, {three}", "commandes": ORDERS, "debit_par_s": ORDER_RATE,
+                                    "doublons": DUPLICATES, "republiees": REPLAYS, "graine": SEED,
+                                    "arret_apres_s": KPI_BEFORE, "panne_s": KPI_OUTAGE}},
         "un_broker_perdu": a,
         "deux_brokers_perdus": b,
+        "pipeline": c,
         "verifications": [{"verification": name, "ok": bool(ok)} for name, ok in checks],
         "statut": "OK" if all(ok for _, ok in checks) else "ECHEC",
         "etapes": STEPS,
@@ -346,8 +552,10 @@ def state_table(phase, columns):
 
 
 def write_report(r):
-    p, a, b = r["parametres"], r["un_broker_perdu"], r["deux_brokers_perdus"]
-    pa, pb = p["un_broker_perdu"], p["deux_brokers_perdus"]
+    p, a, b, c = r["parametres"], r["un_broker_perdu"], r["deux_brokers_perdus"], r["pipeline"]
+    pa, pb, pc = p["un_broker_perdu"], p["deux_brokers_perdus"], p["pipeline"]
+    o, t, slow = c["reference_kafka"], c["table_delta"], c["lot_le_plus_long"]
+    step = max(slow["etapes_ms"], key=slow["etapes_ms"].get)
     victim, touched = a["brokers_arretes"][0], a["partition_touchee"]
     lost, kept = " et ".join(map(str, b["brokers_arretes"])), b["partition_du_broker_restant"]
     report = [
@@ -434,12 +642,63 @@ def write_report(r):
         "",
         f"Trois réplicas de nouveau synchronisés {b['resynchronisation_s']} s après la relance.",
         "",
+        "## Le job des KPI sur le cluster, pendant la perte d'un broker",
+        "",
+        f"Le service `spark-orders` et `produce_orders.py` du dépôt, sans changement de code : seule l'adresse de Kafka "
+        f"désigne les trois brokers. `{ORDERS_TOPIC}` a 3 copies et `min.insync.replicas=2`. {pc['commandes']} commandes "
+        f"à {pc['debit_par_s']}/s, chacune suivie de sa confirmation ou de son refus de paiement, avec "
+        f"{int(pc['doublons'] * 100)} % de doublons et {int(pc['republiees'] * 100)} % de confirmations republiées "
+        f"(graine {pc['graine']}, la charge de T09). {pc['arret_apres_s']} s après le début de l'envoi, le broker "
+        f"{c['broker_arrete']}, contrôleur actif, est tué ; il reste arrêté {c['panne_s']} s pendant que l'envoi "
+        "continue, puis est relancé. Le job Spark, lui, n'est pas arrêté.",
+        "",
+        f"Table : `{c['table']}`. Checkpoint : `{c['checkpoint']}`. Référence : relecture directe de "
+        f"`{ORDERS_TOPIC}` sur le cluster, une commande confirmée par `order_id` distinct.",
+        "",
+        "| Mesure | Producteur | Référence Kafka | Table Delta |",
+        "|---|---|---|---|",
+        f"| Messages | {c['producteur']['messages_envoyes']} envoyés, {c['producteur']['erreurs_envoi']} erreur "
+        f"| {o['messages_lus']} lus sur {o['messages_attendus']} | — |",
+        f"| Commandes créées | {c['producteur']['commandes']} | {o['creees']} | — |",
+        f"| Commandes refusées au paiement | — | {o['refusees']} | — |",
+        f"| Commandes confirmées distinctes | {c['producteur']['confirmees']} | {o['commandes']} | {t['commandes']} |",
+        f"| Chiffre d'affaires (centimes) | — | {o['ca_cents']} | {t['ca_cents']} |",
+        f"| Lots écrits dans Delta | — | — | {t['lots_ecrits']} ({t['lots_distincts']} distincts) |",
+        "",
+        "| Effet de la perte du broker sur le job | Valeur |",
+        "|---|---|",
+        f"| Intervalle médian entre deux lots qui lisent des lignes, avant la panne | {c['intervalle_median_avant_s']} s |",
+        f"| Plus long intervalle après l'arrêt du broker : le KPI est resté figé | {c['kpi_fige_s']} s |",
+        f"| KPI de nouveau à jour | {c['kpi_a_jour_apres_l_arret_s']} s après l'arrêt du broker, "
+        f"{round(c['kpi_a_jour_apres_l_arret_s'] - c['panne_s'], 1)} s après sa relance |",
+        f"| Lot le plus long après l'arrêt | lot {slow['lot']}, {slow['duree_ms']} ms pour {slow['lignes']} lignes |",
+        f"| Étape la plus longue de ce lot | `{step}`, {slow['etapes_ms'][step]} ms |",
+        f"| Lectures des offsets en échec dans le journal du job | {len(c['lectures_des_offsets_en_echec'])} |",
+        f"| Lag maximal (messages) | {c['lag_max']} |",
+        f"| Lag final | {c['lag_final']} |",
+        f"| Lots terminés | {c['lots']}, dont {c['lots_avec_lignes']} avec des lignes |",
+        "",
+        "Kafka, lui, se rétablit comme dans la première partie : le producteur n'a aucune erreur et ses messages "
+        "continuent d'arriver pendant la panne. Le temps du lot le plus long se lit dans son détail : à l'étape "
+        "`latestOffset`, Spark demande la fin de chaque partition avec le client Java de Kafka, dont le délai par "
+        "défaut est de 60 s (`default.api.timeout.ms`).",
+        *([f"Le journal du job porte {len(c['lectures_des_offsets_en_echec'])} lecture(s) en échec : "
+           f"« {c['lectures_des_offsets_en_echec'][0]} ». Quand ce message nomme le broker arrêté, la demande est restée "
+           "adressée à l'ancien chef de la partition jusqu'à ce délai, puis Spark l'a refaite et elle a abouti."]
+          if c["lectures_des_offsets_en_echec"] else
+          ["Aucune lecture en échec dans le journal du job : la demande a abouti avant ce délai."]),
+        "",
+        "Le lag est la fin des partitions, relevée chaque seconde par un client à part, moins les offsets du dernier "
+        "lot terminé (`lag-pipeline.csv`).",
+        "",
+        *state_table(c, {ORDERS_TOPIC: f"`{ORDERS_TOPIC}`"}),
+        "",
         "L'état des partitions est relevé toutes les 0,5 s auprès d'un broker joignable : les délais de bascule sont "
         "lus à cette précision.",
         "",
         "Fichiers : `acquittements-<topic>.jsonl` (une ligne par message : envoi, issue, erreur), `etat-topics.jsonl` "
-        "(chef et réplicas synchronisés de chaque partition), `broker-<n>.log`, un `.log` par commande lancée, dont "
-        "le journal de partition, `results.json`.",
+        "(chef et réplicas synchronisés de chaque partition), `lag-pipeline.csv`, `broker-<n>.log`, un `.log` par "
+        "commande lancée, dont le journal de partition et les journaux du job, `results.json`.",
     ]
     (RUN / "rapport.md").write_text("\n".join(report) + "\n", encoding="utf-8")
 
