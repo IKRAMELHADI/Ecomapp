@@ -2,6 +2,7 @@
 
 Lancer depuis la racine du dépôt : python data/validation/streaming/validate.py
 Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET, JWT_SECRET dans l'environnement ou dans .env.
+Stock n'est pas lancé : INVENTORY_URL pointe vers un port fermé, le résumé répond sans attendre son délai de 2 s.
 """
 import json
 import os
@@ -174,7 +175,7 @@ def measure(trigger):
         time.sleep(2)
     network = ["--network", "ecomapp_default"]
     run(f"api-{trigger}s", ["docker", "run", "-d", "--name", API, *network, "-e", "MINIO_ENDPOINT=http://minio:9000",
-                            *API_ACCOUNT, "-e", "JWT_SECRET",
+                            *API_ACCOUNT, "-e", "JWT_SECRET", "-e", "INVENTORY_URL=http://127.0.0.1:9",
                             "-e", f"ORDERS_PER_MINUTE_TABLE=s3://{table}", "market-dashboard-api"])
     polls = RUN / f"sondes-{trigger}s.jsonl"
     polls.touch()
@@ -212,6 +213,7 @@ def measure(trigger):
     events = oracle["heures"]
     delays, from_kafka = visibility(samples, events), visibility(samples, oracle["envois"])
     worked = [b for b in batches(job_logs) if b["input_rows"]]
+    calls = [s["t"] - s["demande"] for s in samples]
     return {
         "intervalle_s": trigger,
         "table": table,
@@ -220,6 +222,8 @@ def measure(trigger):
         "commandes": len(events),
         "commandes_vues_par_l_api": max((s["orders"] for s in samples), default=0),
         "sondages": len(samples),
+        "appel_api_p50_ms": round(1000 * statistics.median(calls)) if calls else None,
+        "appel_api_p95_ms": round(1000 * percentile(calls, 0.95)) if calls else None,
         "delai_p50_s": round(statistics.median(delays), 2) if delays else None,
         "delai_p95_s": round(percentile(delays, 0.95), 2) if delays else None,
         "delai_max_s": round(max(delays), 2) if delays else None,
@@ -250,6 +254,9 @@ def main():
     checks = [(f"{r['intervalle_s']} s : toutes les commandes de Kafka vues par l'API",
                r["messages"] == r["messages_attendus"] and r["commandes_vues_par_l_api"] == r["commandes"]) for r in results]
     checks += [(f"{r['intervalle_s']} s : retard rattrapé", r["lag_final"] == 0) for r in results]
+    # Un appel plus long que le pas du sondeur espace les sondages et s'ajoute à chaque délai : la mesure serait faussée.
+    checks += [(f"{r['intervalle_s']} s : appel à l'API plus court que le pas du sondeur ({POLL_EVERY} s) au p95",
+                r["appel_api_p95_ms"] is not None and r["appel_api_p95_ms"] < 1000 * POLL_EVERY) for r in results]
     state = "OK" if all(ok for _, ok in checks) else "ECHEC"
     payload = {"execution_utc": STAMP, "charge": LOAD, "sondage_s": POLL_EVERY, "mesures": results,
                "verifications": [{"verification": c, "ok": ok} for c, ok in checks], "statut": state, "etapes": STEPS}
@@ -262,6 +269,8 @@ def main():
         ("Délai envoi Kafka → API, p50", "depuis_kafka_p50_s", "s"),
         ("Délai envoi Kafka → API, p95", "depuis_kafka_p95_s", "s"),
         ("Écart médian heure d'événement → envoi Kafka", "ecart_envoi_median_s", "s"),
+        ("Durée d'un appel à l'API, p50", "appel_api_p50_ms", "ms"),
+        ("Durée d'un appel à l'API, p95", "appel_api_p95_ms", "ms"),
         ("Lots avec données", "lots_avec_donnees", ""),
         ("Durée d'un lot, médiane", "duree_lot_mediane_ms", "ms"),
         ("Durée d'un lot, max", "duree_lot_max_ms", "ms"),
@@ -300,7 +309,8 @@ def main():
         "",
         f"Le sondage toutes les {POLL_EVERY} s ajoute jusqu'à {POLL_EVERY} s à chaque délai mesuré. Le producteur de test date "
         "ses commandes avant de se connecter à Kafka : l'écart entre l'heure d'événement et l'envoi réel est mesuré à part, "
-        "et la cible est jugée sur le délai depuis l'envoi Kafka (horodatage du message).",
+        "et la cible est jugée sur le délai depuis l'envoi Kafka (horodatage du message). Le service Stock ne fait pas "
+        "partie de cette preuve : l'API reçoit une adresse qui refuse la connexion, pour ne pas mesurer son attente de 2 s.",
     ]
     (RUN / "rapport.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"streaming : {state} ({RUN.name})")

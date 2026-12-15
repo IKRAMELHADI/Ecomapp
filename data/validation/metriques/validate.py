@@ -298,6 +298,7 @@ def measure(compose):
 
     while time.monotonic() - t0 < BEFORE:
         rate = sample("avant")["debit"]
+    usual_lag = max((r["lag"] or 0) for r in rows)
     run("arret", ["docker", "kill", JOB])
     killed = time.monotonic()
     finished = finished_at(JOB)
@@ -313,6 +314,10 @@ def measure(compose):
         row = sample("reprise")
         if row["up"] == 1:
             times.setdefault("cible_revenue", time.monotonic() - started)
+        # Le retard de la panne est rattrapé quand le lag retrouve son niveau d'avant la panne. « lag_nul » attend en
+        # plus la fin de l'envoi, soit au moins AFTER secondes après la relance : il ne mesure pas la reprise.
+        if row["lag"] is not None and row["lag"] <= usual_lag:
+            times.setdefault("lag_rattrape", row["t_s"] - (started - t0))
         if row["lag"] == 0 and not running(PRODUCER):
             times.setdefault("lag_nul", time.monotonic() - started)
         if "lag_nul" in times and not firing("DataServiceDown", instance="spark-orders:9108") \
@@ -354,7 +359,9 @@ def measure(compose):
         (f"panne de 60 s du job des KPI détectée par alerte en moins de {TARGET_ALERT_S} s",
          down_delay is not None and down_delay < TARGET_ALERT_S),
         (f"lag visible pendant la panne, alerte au-delà de {TARGET_LAG}", outage_lag > TARGET_LAG and lag_delay is not None),
-        ("après relance : lag revenu à 0 et alertes levées", "alertes_levees" in times),
+        (f"après relance : lag revenu à son niveau d'avant la panne ({usual_lag:.0f} messages au plus)",
+         "lag_rattrape" in times),
+        ("après relance : lag revenu à 0 une fois l'envoi terminé et alertes levées", "alertes_levees" in times),
         (f"âge du KPI sous {TARGET_AGE_S} s après la reprise", age is not None and age < TARGET_AGE_S),
     ]
     state = "OK" if all(ok for _, ok in checks) else "ECHEC"
@@ -362,10 +369,11 @@ def measure(compose):
     results = {
         "lance_le": STAMP, "etat": state, "controles": [{"controle": c, "ok": ok} for c, ok in checks],
         "detection": {"par_cible": summary(failures), "pannes": failures},
-        "charge": {"commandes": COUNT, "debit_envoye": RATE, "avant_s": BEFORE, "panne_s": OUTAGE},
+        "charge": {"commandes": COUNT, "debit_envoye": RATE, "avant_s": BEFORE, "panne_s": OUTAGE, "apres_s": AFTER},
         "metriques_absentes": missing, "messages_exportes": exported, "messages_kafka": in_kafka,
         "debit_mesure": r2(rate), "appels_401_comptes": api_401,
         "alerte_panne_s": r2(down_delay), "alerte_lag_s": r2(lag_delay), "lag_max_panne": outage_lag,
+        "lag_max_avant_panne": usual_lag,
         "reprise": {k: r2(v) for k, v in times.items()}, "relance_automatique_par_docker": restarted_alone,
         "age_kpi_s": r2(age), "api_prete": ready, "duree_lot_p95_s": r2(batch_p95), "etapes": STEPS,
     }
@@ -426,7 +434,9 @@ def write_report(r, checks):
         f"| Panne de 60 s : délai jusqu'à `KafkaLagHigh` | {r['alerte_lag_s']} s |",
         f"| Lag maximal pendant la panne | {r['lag_max_panne']} messages |",
         f"| Après relance : cible de nouveau collectée | {rep.get('cible_revenue')} s |",
-        f"| Après relance : lag revenu à 0 | {rep.get('lag_nul')} s |",
+        f"| Lag maximal avant la panne | {r['lag_max_avant_panne']:.0f} messages |",
+        f"| Après relance : lag revenu à son niveau d'avant la panne | {rep.get('lag_rattrape')} s |",
+        f"| Après relance : lag à 0, envoi terminé | {rep.get('lag_nul')} s |",
         f"| Après relance : alertes levées | {rep.get('alertes_levees')} s |",
         f"| Âge du KPI après la reprise | {r['age_kpi_s']} s |",
         f"| Durée d'un lot, p95 (histogramme) | {r['duree_lot_p95_s']} s |",
@@ -436,6 +446,10 @@ def write_report(r, checks):
         "La colonne « collecte échouée » est la plus longue collecte de la cible dans les 30 s : un conteneur arrêté "
         "sort du DNS de Docker et la collecte attend jusqu'à son délai. `KafkaLagHigh` attend en plus 15 s au-delà "
         "de 1 000 messages ; il est relevé par sondage.",
+        "",
+        "La reprise se lit sur le retour du lag à son niveau d'avant la panne : le retard accumulé est alors rattrapé. "
+        f"L'envoi continue {r['charge']['apres_s']} s après la relance : le lag ne peut pas rester à 0 avant sa fin, et "
+        "« lag à 0, envoi terminé » dépasse toujours cette durée. Le lag est collecté toutes les 3 s et relevé chaque seconde.",
         "",
         "Fichiers : `pannes.csv` (une ligne par panne), `serie.csv` (lag, débit et état de la cible chaque seconde), "
         "`prometheus-avant/` (configuration comparée), un `.log` par commande, `results.json`.",
