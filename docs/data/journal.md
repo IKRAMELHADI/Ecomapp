@@ -2,6 +2,22 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Mardi 15 décembre
+
+### Le chantier B : deux mesures à corriger, aucun réglage
+
+Hier soir, en mode Performance et sur secteur, j'ai rejoué sans rien changer les trois preuves du chantier B. Le lag tient déjà : 559 messages au plus à 150 messages/s, jamais au-dessus de 1 000 (`run-20261214T220810Z`). Les deux autres chiffres restaient mauvais, 6,2 s de délai et 35,0 s de reprise, mais aucun des deux ne venait du job.
+
+Le délai d'abord. Dans la preuve, chaque appel au résumé durait 2,02 s : depuis le 13/12, l'API interroge le service Stock, absent de cette preuve, et attend sa borne de 2 s. Le sondeur passait donc toutes les 2 s au lieu de 0,5 s, et 2 s s'ajoutaient à chaque délai. La preuve donne maintenant à l'API une adresse de Stock qui refuse la connexion, comme la preuve du panier. Elle mesure aussi la durée d'un appel, et échoue si elle dépasse le pas du sondeur. Résultat (`run-20261215T004849Z`) : p95 de 3,41 s depuis l'envoi dans Kafka avec un lot toutes les 2 s, pour une cible de 5 s. Un appel dure 57 ms au p95.
+
+La reprise ensuite. La preuve des métriques notait le moment où le lag vaut 0 et où le producteur a fini. Or il envoie encore 30 s après la relance : ce chiffre ne peut pas passer sous 30 s. Elle mesure maintenant le retour du lag à son niveau d'avant la panne, et garde l'ancien chiffre à côté. Résultat (`run-20261215T005419Z`) : 12,3 s, pour une cible de 30 s. Les journaux du job disent la même chose : 8,7 s de démarrage, puis un lot de 3 572 messages en 3,3 s. Sur la série de la veille, le même calcul donne 17,1 s.
+
+Le bilan des objectifs passe de 7 à 9 sur 9 (`run-20261215T010050Z`). Je n'ai donc touché ni à `spark-orders` ni au démarrage de Spark (décision 107) : les réglages prévus pour la suite du chantier ne sont plus justifiés.
+
+Un vrai défaut est sorti de cette mesure : tant que Stock est arrêté ou absent du compose, chaque résumé prenait 2 s, et l'onglet Overview avec lui. Après un appel en échec, l'API ne rappelle plus Stock pendant 10 s (décision 108). Vérifié sur l'API du compose, sans Stock : 2 appels sur 18 prennent 2 s, les autres 8 à 12 ms. 108 tests pour l'API, dont 5 nouveaux, et 11 mutations sur 11 repérées. Côté data, 273 tests, dont 1 ignoré.
+
+Une erreur de ma part à noter : j'avais retenu « 1 024 pour 1 000 » pour le lag, un chiffre du 04/12. Le run du 12/12 donnait déjà 538.
+
 ## Lundi 14 décembre
 
 ### La panne longue, et la clôture du chantier A
