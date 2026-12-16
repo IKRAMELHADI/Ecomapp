@@ -4,6 +4,20 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Mercredi 16 décembre
 
+### Les producteurs de test sur le catalogue AquaSave (`b8e17db`, `28ffbea`)
+
+Depuis ce matin, les services d'Ameni publient les formats attendus, mais mes preuves tournaient encore sur dix produits à des prix que j'avais posés en attendant. J'ai aligné les producteurs, sans attendre la fusion : le jour où ses services entreront dans le compose, un écart de chiffres ne pourra plus venir de mon jeu de test.
+
+Le catalogue d'abord. `data/seed/aquasave_catalog.json` est le fichier qu'Ameni charge dans Catalog et Inventory. Je l'ai copié depuis sa branche, à l'identique et au même chemin : git ne verra pas de conflit tant qu'elle n'y touche pas. `produce_orders.py` y lit ses prix, 24 produits actifs de 290 à 8 990 centimes, et il n'y a plus de prix écrit en dur. Les lignes de commande portent `warehouse_id`, un entrepôt par commande, et un refus porte `reason` à `payment_failed`, comme son service Orders.
+
+Ce que je n'avais pas vu venir : à ces prix, presque plus rien ne dépasse 200 €. Le taux de refus passe de 52 % à 8,9 %, et la rafale de refus, deux fois le produit 1004, ne refusait plus rien : 13,80 €. Elle commande maintenant le produit le plus cher, autant de fois qu'il faut pour dépasser la limite. Trois tests de plus, 278 en tout.
+
+Deux preuves supposaient l'ancien catalogue (`28ffbea`). `payment-alerts` montait le seuil du pic à 100 refus par minute, parce que la moitié du flux était refusée ; avec 9 %, sa phase de panne longue n'aurait plus eu aucun pic. Elle tourne maintenant au seuil par défaut du job, 20, ce qui est plus honnête : c'est le réglage réel qui est prouvé. `stock-alerts` écrivait « 20 lignes » en dur dans son rapport : le nombre est compté dans Kafka, 48.
+
+Puis j'ai tout rejoué. Les preuves d'exactitude d'abord : `T09` (2 755 commandes confirmées et 19 846 140 centimes, comme dans Kafka), `raw-staging` et `curated-events`, toutes OK. Les chronométrées ensuite, en mode Performance sur secteur, à la suite : `stock-alerts`, `warehouse-fill`, `payment-alerts`, `cart-abandonment`, `alerts`, `streaming`, `lag` et `metriques`, toutes OK, puis `objectifs`, 9 sur 9. La preuve de réplication à trois brokers repasse aussi, 26 contrôles sur 26, avec les mêmes constats : KPI exact, figé 49,2 s à la perte du contrôleur. Les délais ne bougent pas : 3,5 s au p95 pour la rupture proche, 3,22 s pour la saturation, 0,43 s au p99 pour un refus de paiement, 3,23 s pour le KPI. C'était attendu, le catalogue ne change pas la charge. Ces runs valident au passage six des sept scripts dont j'avais changé le jeton ce matin sans les rejouer.
+
+Ce qui reste vrai : ce sont mes producteurs, pas ses services. Je n'ai pas repris sa commande à un seul produit, parce que la règle des lignes et les co-achats ont besoin de paniers ; je ne produis pas le refus de stock ; la preuve `stock`, qui appelle le vrai Inventory, attend la fusion. À dire à Ameni : sans panier à plusieurs produits, les recommandations n'auront pas de co-achat sur AquaSave (décision 114).
+
 ### Le rôle `customer` côté API : le jeton et les recommandations
 
 L'enseignant a ajouté un sixième rôle, `customer` : un client consulte le site et le catalogue sans se connecter, commande, et ne lit que ses commandes. Pour ma partie, cela touche l'API Dashboard à deux endroits.

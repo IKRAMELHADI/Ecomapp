@@ -78,7 +78,12 @@ Trois détails, sans urgence :
 - la création d'un stock initial (`POST /v1/inventory`) publie l'état de l'entrepôt, mais pas de mouvement pour la ligne. Le disponible d'une ligne neuve n'arrive donc dans Kafka qu'à son premier mouvement ;
 - tes lignes de `order_created` portent maintenant `warehouse_id`, comme dans l'exemple ci-dessus.
 
-Ce qu'il me reste à faire de mon côté : mes preuves chronométrées des alertes de rupture proche et de saturation tournent encore sur `data/produce_stock.py`. Je dois les rejouer sur tes événements, et passer mes producteurs de test sur ton catalogue et tes prix. Ta recette n'a pas appelé `/v1/dashboard/warehouses` : les quatre états d'entrepôt sont arrivés dans le lake, leur affichage reste à vérifier ensemble.
+Fait de mon côté le 16/12 : mes producteurs de test lisent ton `data/seed/aquasave_catalog.json`, que j'ai copié à l'identique sur ma branche, au même chemin. Ils publient tes 24 produits à tes prix, `warehouse_id` dans les lignes et `reason` à `payment_failed` sur un refus, et mes preuves sont rejouées dessus. Trois choses à savoir :
+- si tu modifies ce fichier avant la fusion, dis-le-moi : git y verra un conflit, à régler en prenant ta version ;
+- à tes prix, 9 % des commandes de mon producteur dépassent 200 €, contre la moitié avant ;
+- ton service ne prend qu'un produit par commande, mon producteur garde des paniers de 1 à 3 produits. Sans panier à plusieurs produits, les recommandations n'auront pas de co-achat à compter sur AquaSave : à voir ensemble.
+
+Ce qu'il me reste : rejouer mes preuves d'alertes sur tes services eux-mêmes, à la fusion. Ta recette n'a pas appelé `/v1/dashboard/warehouses` : les quatre états d'entrepôt sont arrivés dans le lake, leur affichage reste à vérifier ensemble.
 
 Aucune donnée personnelle dans les événements : pas d'email, de nom ni d'adresse. Un `customer_id` technique suffit.
 
