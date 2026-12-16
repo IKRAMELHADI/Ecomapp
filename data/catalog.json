@@ -349,6 +349,21 @@
       "conservation": "Recalculée en entier à chaque lancement depuis staging/events : suit sa conservation (1 an) ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
+      "chemin": "curated/events/products",
+      "zone": "curated",
+      "format": "delta",
+      "description": "Produits du catalogue AquaSave, référence des lignes de commande : référence, nom, catégorie, prix du jour, devise et statut.",
+      "origine": "staging/catalog_products",
+      "responsable": "Idriss",
+      "frequence": "Batch à la demande, avec curate-events, après stage-catalog.",
+      "produit_par": "data/curate_events.py (service curate-events)",
+      "transformations": "product_id en texte, comme dans les lignes de commande. Table vide si le catalogue n'a pas encore été chargé en staging.",
+      "cle": ["product_id"],
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Équipe data : lecture par le compte analyst ; pas d'API.",
+      "conservation": "Recalculée en entier à chaque lancement depuis staging/catalog_products ; versions précédentes gardées 7 jours pour le time travel."
+    },
+    {
       "chemin": "curated/events/payments",
       "zone": "curated",
       "format": "delta",
@@ -844,6 +859,21 @@
       "conservation": "Sans limite : agrégat sans donnée personnelle ; versions précédentes gardées 7 jours pour le time travel."
     },
     {
+      "chemin": "consumption/sales_daily_category",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Ventes AquaSave par jour de l'issue (UTC), catégorie et devise : commandes, unités et chiffre d'affaires. Croise les événements de commande et le catalogue par product_id.",
+      "origine": "curated/events/orders, curated/events/order_items et curated/events/products",
+      "responsable": "Idriss",
+      "frequence": "Batch à la demande, avec curate-events.",
+      "produit_par": "data/curate_events.py (service curate-events)",
+      "transformations": "Lignes des commandes confirmées, rangées au jour de leur issue comme sales_daily ; catégorie lue dans le catalogue, unknown si le produit n'y est pas ; une commande sur deux catégories compte dans chacune. La somme des catégories d'un jour égale le chiffre d'affaires de sales_daily (contrôlé à chaque lancement).",
+      "cle": ["sales_date", "category", "currency"],
+      "donnees_personnelles": "Aucune (agrégat).",
+      "exposition": "Exposable : lisible par l'API Dashboard (lake-api) et le compte analyst ; servie par aucune route.",
+      "conservation": "Sans limite : agrégat sans donnée personnelle ; versions précédentes gardées 7 jours pour le time travel."
+    },
+    {
       "chemin": "consumption/features/olist_products",
       "zone": "consumption",
       "format": "delta",
@@ -1009,6 +1039,21 @@
       "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
     },
     {
+      "chemin": "curated/preuve-curated-events/*/products",
+      "zone": "curated",
+      "format": "delta",
+      "description": "Tables products de la preuve de la zone curated des événements, une par run.",
+      "origine": "staging/catalog_products.",
+      "responsable": "Idriss",
+      "frequence": "À chaque run de la preuve.",
+      "produit_par": "data/validation/curated-events/validate.py",
+      "transformations": "Mêmes traitements que curated/events/products.",
+      "cle": ["product_id"],
+      "donnees_personnelles": "Aucune.",
+      "exposition": "Équipe data : lecture par le compte analyst ; pas d'API.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
+    },
+    {
       "chemin": "curated/preuve-curated-events/*/payments",
       "zone": "curated",
       "format": "delta",
@@ -1079,6 +1124,21 @@
       "produit_par": "data/validation/curated-events/validate.py",
       "transformations": "Mêmes traitements que consumption/sales_daily.",
       "cle": ["sales_date", "currency"],
+      "donnees_personnelles": "Aucune (données de test).",
+      "exposition": "Exposable : lisible par l'API Dashboard (lake-api) et le compte analyst ; servie par aucune route.",
+      "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."
+    },
+    {
+      "chemin": "consumption/preuve-curated-events/*/sales_daily_category",
+      "zone": "consumption",
+      "format": "delta",
+      "description": "Tables des ventes par jour et catégorie de la preuve de la zone curated, une par run.",
+      "origine": "curated/preuve-curated-events/*/orders, order_items et products du même run.",
+      "responsable": "Idriss",
+      "frequence": "À chaque run de la preuve.",
+      "produit_par": "data/validation/curated-events/validate.py",
+      "transformations": "Mêmes traitements que consumption/sales_daily_category.",
+      "cle": ["sales_date", "category", "currency"],
       "donnees_personnelles": "Aucune (données de test).",
       "exposition": "Exposable : lisible par l'API Dashboard (lake-api) et le compte analyst ; servie par aucune route.",
       "conservation": "Le temps du projet : supprimée au rendu avec les autres tables de preuve."

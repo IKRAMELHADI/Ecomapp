@@ -2,6 +2,7 @@ import os
 import sys
 from datetime import datetime, timezone
 
+from delta.tables import DeltaTable
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import ArrayType, LongType, StringType, StructField, StructType
@@ -11,6 +12,12 @@ from spark import spark_session
 STAGING_TABLE = os.environ.get("STAGING_EVENTS_TABLE", "s3a://staging/events")
 CURATED_ROOT = os.environ.get("CURATED_EVENTS_ROOT", "s3a://curated/events")
 DAILY_TABLE = os.environ.get("SALES_DAILY_TABLE", "s3a://consumption/sales_daily")
+CATEGORY_TABLE = os.environ.get("SALES_DAILY_CATEGORY_TABLE", "s3a://consumption/sales_daily_category")
+CATALOG_TABLE = os.environ.get("CATALOG_PRODUCTS_TABLE", "s3a://staging/catalog_products")
+CATALOG_SCHEMA = ("product_id long, sku string, name string, category string, price_cents long, currency string, "
+                  "status string")
+# Produit absent du catalogue : rangé à part, jamais écarté.
+UNKNOWN = "unknown"
 
 ORDER_TYPES = ["order_created", "order_confirmed", "order_failed"]
 PAYMENT_TYPES = ["payment_succeeded", "payment_failed"]
@@ -200,6 +207,48 @@ def sales_daily(orders):
     )
 
 
+def products(catalog):
+    # Identifiant en texte, comme dans les lignes de commande.
+    return catalog.select(F.col("product_id").cast("string").alias("product_id"), "sku", "name", "category",
+                          "price_cents", "currency", "status")
+
+
+def sales_daily_category(orders, items, products):
+    # Mêmes commandes et même jour que sales_daily : la somme des catégories d'un jour redonne son chiffre d'affaires.
+    confirmed = orders.where(F.col("status") == "confirmee").select(
+        "order_id", "currency", F.to_date("outcome_at").alias("sales_date"))
+    return (
+        items.join(confirmed, "order_id").join(products.select("product_id", "category"), "product_id", "left")
+        .withColumn("category", F.coalesce("category", F.lit(UNKNOWN)))
+        .groupBy("sales_date", "category", "currency")
+        # Une commande sur deux catégories compte dans chacune : orders ne s'additionne pas entre catégories.
+        .agg(F.countDistinct("order_id").alias("orders"), F.sum("quantity").alias("quantity"),
+             F.sum("line_cents").alias("revenue_cents"))
+    )
+
+
+def catalog_gaps(items, products):
+    priced = items.join(products.select("product_id", "price_cents"), "product_id", "left")
+    row = priced.agg(
+        F.count(F.when(F.col("price_cents").isNull(), True)).alias("unknown"),
+        # Le catalogue donne le prix du jour, la commande celui de l'achat : compté, pas rejeté.
+        F.count(F.when(F.col("price_cents") != F.col("unit_price_cents"), True)).alias("other_price"),
+    ).first()
+    return row.unknown, row.other_price
+
+
+def category_checks(products, daily, by_category):
+    per_day = by_category.groupBy("sales_date", "currency").agg(F.sum("revenue_cents").alias("category_cents"))
+    gaps = daily.join(per_day, ["sales_date", "currency"], "full").where(
+        F.coalesce("revenue_cents", F.lit(0)) != F.coalesce("category_cents", F.lit(0))).count()
+    return [
+        ("clé product_id unique dans products", products.select("product_id").distinct().count(), products.count()),
+        ("clé (date, catégorie, devise) unique dans sales_daily_category",
+         by_category.select("sales_date", "category", "currency").distinct().count(), by_category.count()),
+        ("jours dont le chiffre d'affaires par catégorie diffère de sales_daily", gaps, 0),
+    ]
+
+
 def curate(events):
     orders, orders_q, known = split_orders(events)
     payments, payments_q = split_payments(events, orders, known)
@@ -263,8 +312,22 @@ def main():
         "overwriteSchema", "true").save(DAILY_TABLE)
     daily = spark.read.format("delta").load(DAILY_TABLE)
 
+    if DeltaTable.isDeltaTable(spark, CATALOG_TABLE):
+        catalog = spark.read.format("delta").load(CATALOG_TABLE)
+    else:
+        # Sans stage-catalog, le job garde ses tables : toutes les ventes tombent en catégorie inconnue.
+        print("curated catalogue absent : lancer load-catalog puis stage-catalog", flush=True)
+        catalog = spark.createDataFrame([], CATALOG_SCHEMA)
+    products(catalog).select("*", *lineage).write.format("delta").mode("overwrite").option(
+        "overwriteSchema", "true").save(f"{CURATED_ROOT}/products")
+    curated["products"] = spark.read.format("delta").load(f"{CURATED_ROOT}/products")
+    sales_daily_category(curated["orders"], curated["order_items"], curated["products"]).select(
+        "*", *lineage).write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(CATEGORY_TABLE)
+    by_category = spark.read.format("delta").load(CATEGORY_TABLE)
+
     failed = 0
-    for label, value, expected in checks(events, curated, daily):
+    results = checks(events, curated, daily) + category_checks(curated["products"], daily, by_category)
+    for label, value, expected in results:
         state = "OK" if value == expected else "ALERTE"
         failed += state == "ALERTE"
         print(f"curated {state} {label} valeur={value} attendu={expected}", flush=True)
@@ -275,6 +338,9 @@ def main():
         print(f"curated quarantaine motif={r.motif} n={r['count']}", flush=True)
     for r in curated["orders"].groupBy("status").count().orderBy("status").collect():
         print(f"curated commandes statut={r.status} n={r['count']}", flush=True)
+    unknown, other_price = catalog_gaps(curated["order_items"], curated["products"])
+    print(f"curated catalogue produits={curated['products'].count()} lignes_sans_produit={unknown} "
+          f"lignes_prix_different={other_price} sales_daily_category lignes={by_category.count()}", flush=True)
     seconds = (datetime.now(timezone.utc) - started).total_seconds()
     print(f"curated staging lignes={events.count()} duree_s={seconds:.1f} sales_daily lignes={daily.count()}", flush=True)
     spark.stop()

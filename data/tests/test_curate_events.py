@@ -5,10 +5,13 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 
-from curate_events import checks, curate, sales_daily
+from curate_events import (CATALOG_SCHEMA, UNKNOWN, catalog_gaps, category_checks, checks, curate, products,
+                           sales_daily, sales_daily_category)
 from events import TOPICS, make_event
 from produce_orders import order_events, payment_event
+from load_catalog import SOURCE_FILE
 from spark import spark_session
+from stage_catalog import read_products, split
 from stage_events import EVENTS_SCHEMA
 
 NOW = datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc)
@@ -264,3 +267,105 @@ def test_checks_balance_read_events_with_kept_and_quarantined(spark):
 
     assert [label for label, value, expected in results if value != expected] == []
     assert len(curated["quarantine"].collect()) > 0
+
+
+CATALOG = ((1001, "robinetterie", 790), (1003, "douche", 2490), (1008, "jardin", 1990))
+
+
+def catalog(spark, rows=CATALOG):
+    # (product_id, catégorie, prix), au format de la table de staging.
+    staged_products = [(p, f"SKU-{p}", f"Produit {p}", category, price, "EUR", "active") for p, category, price in rows]
+    return products(spark.createDataFrame(staged_products, CATALOG_SCHEMA))
+
+
+def by_category(spark, events, rows=CATALOG):
+    curated = curate(staged(spark, events))
+    table = sales_daily_category(curated["orders"], curated["order_items"], catalog(spark, rows))
+    return curated, {(r.sales_date, r.category): (r.orders, r.quantity, r.revenue_cents) for r in table.collect()}
+
+
+def test_an_order_on_two_categories_counts_in_each(spark):
+    first = order(1, items=((1001, 2, 790), (1003, 1, 2490)))
+    second = order(2, items=((1001, 1, 790),))
+
+    _, table = by_category(spark, [first, outcome(first), second, outcome(second)])
+
+    assert table == {(date(2026, 12, 13), "robinetterie"): (2, 3, 2370), (date(2026, 12, 13), "douche"): (1, 1, 2490)}
+
+
+def test_only_confirmed_orders_are_sold(spark):
+    paid, refused, pending = order(1, items=((1001, 1, 790),)), order(2, items=((1003, 1, 2490),)), order(3)
+    events = [paid, outcome(paid), refused, outcome(refused, "order_failed", "payment_failed"), pending]
+
+    _, table = by_category(spark, events)
+
+    assert table == {(date(2026, 12, 13), "robinetterie"): (1, 1, 790)}
+
+
+def test_a_sale_is_dated_by_its_outcome_like_sales_daily(spark):
+    late = order(1, items=((1008, 1, 1990),), at=NOW.replace(hour=23, minute=59))
+    confirmed = outcome(late, at=NOW.replace(hour=23, minute=59) + timedelta(minutes=2))
+
+    curated, table = by_category(spark, [late, confirmed])
+
+    assert table == {(date(2026, 12, 14), "jardin"): (1, 1, 1990)}
+    assert [d.sales_date for d in sales_daily(curated["orders"]).collect()] == [date(2026, 12, 14)]
+
+
+def test_a_product_missing_from_the_catalog_is_kept_as_unknown(spark):
+    created = order(1, items=((1001, 1, 790), (9999, 2, 500)))
+
+    curated, table = by_category(spark, [created, outcome(created)])
+
+    assert table == {(date(2026, 12, 13), "robinetterie"): (1, 1, 790), (date(2026, 12, 13), UNKNOWN): (1, 2, 1000)}
+    assert catalog_gaps(curated["order_items"], catalog(spark)) == (1, 0)
+
+
+def test_a_price_that_differs_from_the_catalog_is_counted_not_rejected(spark):
+    created = order(1, items=((1001, 1, 4990),))
+
+    curated, table = by_category(spark, [created, outcome(created)])
+
+    assert table == {(date(2026, 12, 13), "robinetterie"): (1, 1, 4990)}
+    assert catalog_gaps(curated["order_items"], catalog(spark)) == (0, 1)
+
+
+def test_without_a_catalog_every_sale_is_unknown_and_nothing_is_lost(spark):
+    created = order(1, items=((1001, 2, 790), (1003, 1, 2490)))
+
+    curated, table = by_category(spark, [created, outcome(created)], rows=())
+
+    assert table == {(date(2026, 12, 13), UNKNOWN): (1, 3, 4070)}
+    assert sales_daily(curated["orders"]).first().revenue_cents == 4070
+
+
+def test_categories_of_the_seed_catalog_add_up_to_sales_daily(spark):
+    day_one, one = order_events(150, rate=0, seed=31, replays=0.2, duplicates=0.1, payments=True, now=NOW)
+    day_two, two = order_events(100, rate=0, seed=32, payments=True, now=NOW + timedelta(days=1))
+    seed_products = products(split(read_products(spark, str(SOURCE_FILE)))[0])
+
+    curated = curate(staged(spark, day_one + day_two))
+    daily = sales_daily(curated["orders"])
+    table = sales_daily_category(curated["orders"], curated["order_items"], seed_products)
+
+    revenue = {}
+    for r in table.collect():
+        revenue[r.sales_date] = revenue.get(r.sales_date, 0) + r.revenue_cents
+    assert revenue == {date(2026, 12, 13): one["revenue_cents"], date(2026, 12, 14): two["revenue_cents"]}
+    assert UNKNOWN not in {r.category for r in table.collect()}
+    # Le producteur de test vend les produits du catalogue, à leur prix.
+    assert catalog_gaps(curated["order_items"], seed_products) == (0, 0)
+    assert all(value == expected for _, value, expected in category_checks(seed_products, daily, table))
+
+
+def test_category_checks_catch_a_catalog_with_a_repeated_product(spark):
+    created = order(1, items=((1001, 1, 790),))
+    curated = curate(staged(spark, [created, outcome(created)]))
+    twice = catalog(spark, CATALOG + ((1001, "douche", 790),))
+
+    table = sales_daily_category(curated["orders"], curated["order_items"], twice)
+    failed = [label for label, value, expected in category_checks(twice, sales_daily(curated["orders"]), table)
+              if value != expected]
+
+    assert failed == ["clé product_id unique dans products",
+                      "jours dont le chiffre d'affaires par catégorie diffère de sales_daily"]
