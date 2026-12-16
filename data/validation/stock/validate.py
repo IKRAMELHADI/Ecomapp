@@ -4,8 +4,10 @@ chaque mouvement, null si Stock tombe.
 Lancer depuis la racine du dépôt : python data/validation/stock/validate.py
 Prérequis : AQUASAVE_JWT_SECRET et LAKE_API_SECRET dans l'environnement ou dans .env, MinIO démarré avec ses comptes,
 et le service Inventory d'Ameni démarré
-depuis sa branche avec son compose d'intégration (conteneur aquasave-integration-inventory, port 18081) :
+depuis sa branche avec son compose d'intégration (conteneur aquasave-integration-inventory, port 18081), avec la
+même AQUASAVE_JWT_SECRET dans son environnement :
   docker compose -f docker-compose.integration.yml -p aquasave-integration up -d postgres inventory
+Inventory vérifie le jeton : le scénario s'y présente en admin, et l'API Dashboard avec son compte technique.
 Le script relie Inventory au réseau du compose racine sous le nom `inventory`, comme après la fusion, puis le détache.
 Le stock d'Inventory n'est jamais lu en base : l'oracle passe par sa route produit par produit.
 """
@@ -54,18 +56,23 @@ def b64(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-def token():
+def token(role="logistics"):
     header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    claims = b64(json.dumps({"iss": "aquasave-gateway", "aud": "aquasave-api", "sub": "preuve-stock", "roles": ["logistics"],
-                             "exp": int(time.time()) + 900}).encode())
+    # iat, et 900 s au plus : Inventory refuse un jeton sans date d'émission ou plus long.
+    now = int(time.time())
+    claims = b64(json.dumps({"iss": "aquasave-gateway", "aud": "aquasave-api", "sub": "preuve-stock", "roles": [role],
+                             "iat": now, "exp": now + 900}).encode())
     signature = hmac.new(ENV["AQUASAVE_JWT_SECRET"].encode(), f"{header}.{claims}".encode(), hashlib.sha256).digest()
     return f"{header}.{claims}.{b64(signature)}"
 
 
 def call(method, url, body=None, headers=None):
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(url, data=data, method=method,
-                                     headers={"Content-Type": "application/json", **(headers or {})})
+    headers = {"Content-Type": "application/json", **(headers or {})}
+    if url.startswith(INVENTORY):
+        # Le scénario crée des entrepôts, du stock et des réservations : seul admin a tous ces droits.
+        headers["Authorization"] = f"Bearer {token('admin')}"
+    request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=10) as r:
             return r.status, json.loads(r.read() or b"null")
