@@ -48,6 +48,7 @@ SERVICES = {
     "dashboard-api": "lake-api",
     "data-exporter": "lake-exporter", "compact-lake": "lake-maintenance", "build-catalog": "lake-maintenance",
     "purge-lake": "lake-maintenance", "features-olist": "lake-features", "reco-olist": "lake-features",
+    "reco-aquasave": "lake-features",
 }
 
 API_CHECK = """

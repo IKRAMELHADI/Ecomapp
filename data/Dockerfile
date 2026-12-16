@@ -14,4 +14,11 @@ RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-c
 COPY spark.py .
 RUN python -c "from spark import spark_session; spark_session('build').stop()"
 
+# Modèle d'embedding des fiches produit, pour reco_aquasave.py. Installé après les jars pour ne pas les retélécharger,
+# et pris pendant la construction comme eux : le job tourne sans réseau.
+ENV EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 EMBEDDING_MODEL_DIR=/opt/models
+RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-check fastembed==0.10.0 \
+    && python -c "import os; from fastembed import TextEmbedding; TextEmbedding(os.environ['EMBEDDING_MODEL'], cache_dir=os.environ['EMBEDDING_MODEL_DIR'])"
+ENV HF_HUB_OFFLINE=1
+
 COPY . .

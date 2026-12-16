@@ -33,8 +33,10 @@ def months_later(day, months):
     return date(day.year + index // 12, index % 12 + 1, 1)
 
 
-def recommend(anchors, products, pairs, window, model, k=K_REPORT):
+def recommend(anchors, products, pairs, window, model, k=K_REPORT, pair_reason=REASONS[0], strength="orders"):
     # anchors : (as_of, product_id, category), product_id vide pour un visiteur sans produit consulté.
+    # pair_reason et strength : nom de la première étape et colonne qui classe ses paires. reco_aquasave.py y met
+    # la similarité des fiches, faute de co-achat.
     # Chaque étape garde 2k+1 produits : assez pour remplir k places malgré le produit consulté et les doublons.
     depth = 2 * k + 1
     scored = products.select("as_of", "product_id", "category", F.col(f"orders_{window}d").alias("score"), "orders_total")
@@ -44,7 +46,7 @@ def recommend(anchors, products, pairs, window, model, k=K_REPORT):
     if "co_achat" in MODELS[model]:
         others = scored.select("as_of", F.col("product_id").alias("other_product_id"), "score", "orders_total")
         by_pair = Window.partitionBy("as_of", "product_id").orderBy(
-            F.desc("orders"), F.desc("score"), F.desc("orders_total"), "other_product_id")
+            F.desc(strength), F.desc("score"), F.desc("orders_total"), "other_product_id")
         steps.append(
             pairs.join(others, ["as_of", "other_product_id"])
             .withColumn("pos", F.row_number().over(by_pair)).where(F.col("pos") <= k)
@@ -77,7 +79,7 @@ def recommend(anchors, products, pairs, window, model, k=K_REPORT):
         .withColumn("n", F.row_number().over(first)).where("n = 1")
         .withColumn("rank", F.row_number().over(ranked)).where(F.col("rank") <= k)
         .select("as_of", "product_id", "rank", "recommended_id",
-                F.element_at(F.array(*[F.lit(r) for r in REASONS]), F.col("step") + 1).alias("reason"))
+                F.element_at(F.array(*[F.lit(r) for r in [pair_reason, *REASONS[1:]]]), F.col("step") + 1).alias("reason"))
     )
 
 
