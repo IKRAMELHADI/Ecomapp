@@ -221,10 +221,12 @@ def token(subject,roles,**over):
 def orders(subject,roles,method="GET",**over):
     return authorize([token(subject,roles,**over)],"orders",method)
 assert orders("u",["admin"]) is None and orders("u",["admin"],"POST") is None
-for role in (["analyst"],["logistics"],["catalog_manager"],["customer"]):
+for role in (["analyst"],["logistics"]):
+    assert orders("u",role) is None and orders("u",role,"POST")==403
+for role in (["catalog_manager"],["customer"]):
     assert orders("u",role)==403 and orders("u",role,"POST")==403
-assert orders("orders",["service_account"]) is None
-assert orders("orders",["service_account"],"POST") is None
+assert orders("orders",["service_account"])==403
+assert orders("orders",["service_account"],"POST")==403
 assert authorize([token("orders",["service_account"])],"payments","POST") is None
 assert authorize([token("dashboard",["service_account"])],"orders","GET")==403
 assert authorize([token("dashboard",["service_account"])],"payments","POST")==403
@@ -232,6 +234,13 @@ assert authorize([token("random-service",["service_account"])],"orders","GET")==
 for legacy in (["order_operator"],["payment_operator"],["logistics_operator"],["orders_service"],["viewer"],["data_service"]):
     assert orders("u",legacy)==401
 assert orders("u",[])==401
+assert orders("u",["customer","admin"])==403
+assert orders("u",["admin","invalid"])==401
+assert orders("u",["analyst","admin"]) is None
+for sub in ("orders","dashboard"):
+    assert orders(sub,["admin"])==403
+    assert authorize([token(sub,["admin","service_account"])],"payments","POST")==403
+    assert authorize([token(sub,["service_account"])],"payments","GET")==403
 assert orders("u",["admin"],iss="wrong")==401
 assert orders("u",["admin"],aud="wrong")==401
 now=int(time.time())

@@ -1,4 +1,5 @@
 """Shared Gateway contract and bounded Prometheus labels for Orders and Payments."""
+import logging
 import os
 import time
 import jwt
@@ -11,12 +12,12 @@ TECHNICAL_SUBJECTS = frozenset({"orders", "dashboard"})
 SCOPES = {
     "admin": {"orders:read", "orders:write", "payments:read", "payments:write"},
     "catalog_manager": set(),
-    "analyst": set(),
-    "logistics": set(),
+    "analyst": {"orders:read"},
+    "logistics": {"orders:read"},
     "customer": set(),
 }
 TECHNICAL_SCOPES = {
-    "orders": {"orders:read", "orders:write", "payments:read", "payments:write"},
+    "orders": {"payments:write"},
     "dashboard": set(),
 }
 
@@ -35,6 +36,13 @@ def bearer(subject, roles, **overrides):
 
 
 def authorize(headers, service, method):
+    status = _authorize(headers, service, method)
+    if status:
+        logging.getLogger("aquasave.auth").warning("access_denied service=%s method=%s status=%s", service, method, status)
+    return status
+
+
+def _authorize(headers, service, method):
     key = signing_key()
     if not key:
         return 503
@@ -50,17 +58,20 @@ def authorize(headers, service, method):
         subject = claims["sub"]
         known = [role for role in raw_roles if isinstance(role, str) and role in OFFICIAL_ROLES] \
             if isinstance(raw_roles, list) else []
-        if (not known or not subject or not isinstance(subject, str)
+        if (not known or len(known) != len(raw_roles) or "role" in claims
+                or not isinstance(subject, str) or not subject.strip()
                 or type(claims["iat"]) is not int or type(claims["exp"]) is not int
                 or not 0 < claims["exp"] - claims["iat"] <= 900):
             return 401
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
         return 401
     if "service_account" in known:
-        if subject not in TECHNICAL_SUBJECTS:
+        if subject not in TECHNICAL_SUBJECTS or len(raw_roles) != 1:
             return 403
         scopes = TECHNICAL_SCOPES[subject]
     else:
+        if subject in TECHNICAL_SUBJECTS or "customer" in known:
+            return 403
         scopes = set().union(*(SCOPES.get(role, set()) for role in known))
     permission = "read" if method in ("GET", "HEAD") else "write"
     return None if f"{service}:{permission}" in scopes else 403

@@ -65,7 +65,7 @@ USER 10001
     for n in (1, 2):
         run(*dc, "run", "--rm", "--no-deps", "loader", output=f"load{n}.json")
     run(*dc, "up", "-d", "--wait", "--wait-timeout", "180",
-        "inventory", "payments", "orders", "catalog", "gateway", "inventory-reader",
+        "inventory", "payments", "orders", "catalog", "gateway",
         "inventory-relay", "orders-relay", "payments-relay", "spark-orders",
         "dashboard-api", "ingest-raw", "spark-alerts", "stage-events")
     run(*dc, "ps", "--format", "{{.Service}} {{.State}} {{.Health}}", output="state.txt")

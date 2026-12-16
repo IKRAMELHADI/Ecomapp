@@ -15,6 +15,18 @@ spec.loader.exec_module(seed)
 
 
 class CatalogTests(unittest.TestCase):
+    def test_inventory_token_required_and_not_forwarded_on_redirect(self):
+        with patch.dict(seed.os.environ, {}, clear=True), patch.object(seed.urllib.request, "urlopen") as send:
+            with self.assertRaises(ValueError):
+                seed.api("http://inventory", "/v1/warehouses")
+            send.assert_not_called()
+            seed.os.environ["AQUASAVE_INVENTORY_TOKEN"] = "test"
+            send.return_value.__enter__.return_value.read.return_value = b"[]"
+            self.assertEqual(seed.api("http://inventory", "/v1/warehouses"), [])
+            request = send.call_args.args[0]
+            self.assertEqual(request.get_header("Authorization"), "Bearer test")
+            self.assertNotIn("Authorization", request.headers)
+
     def setUp(self):
         self.data = json.loads(seed.DATA.read_text(encoding="utf-8"))
 

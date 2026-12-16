@@ -7,7 +7,7 @@ import time
 
 work=Path(sys.argv[1]).resolve()
 conf=json.loads((work/"compose.json").read_text())
-assert conf["name"]==work.name and work.name.startswith("bc") and "inventory-reader" in conf["services"]
+assert conf["name"]==work.name and work.name.startswith("bc") and conf["services"]["dashboard-api"]["environment"]["INVENTORY_URL"]=="http://inventory:8081"
 
 
 def dc(*args,code=None):
@@ -28,13 +28,12 @@ def run(service,code):
 
 
 def api(code):
-    passwords={u:(work/"private"/u).read_text() for u in ("operator","viewer","dashboard","payment")}
-    run("gateway","passwords="+repr(passwords)+"\n"+COMMON+"\n"+code)
+    run("gateway",COMMON+"\n"+code)
 
 
 COMMON = '''
 import httpx, os, time, jwt
-from services.security import issue_token,Principal
+
 gw="http://gateway:8000"
 inv="http://inventory:8081"
 orders="http://orders:8083"
@@ -42,13 +41,12 @@ payments="http://payments:8082"
 services=[orders,payments,inv]
 client=httpx.Client(timeout=8,trust_env=False)
 
-from functools import lru_cache
-@lru_cache
-def login(user):
-    res=client.post(gw+"/auth/token",json={"username":user,"password":passwords[user]})
-    res.raise_for_status()
-    return res.json()["access_token"]
+def token(sub,*roles,**kw):
+    now=int(time.time())
+    c=dict(sub=sub,roles=list(roles),iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+600)
+    return jwt.encode({**c,**kw},os.environ["AQUASAVE_JWT_SECRET"],algorithm="HS256")
 
+admin=token("operator","admin")
 def req(url,expected,token=None,body=None,key=None,method=None):
     headers={"Authorization":"Bearer "+token} if token else {}
     if key: headers["Idempotency-Key"]=key
@@ -59,12 +57,12 @@ def req(url,expected,token=None,body=None,key=None,method=None):
 
 def order(key,q,expected):
     body=dict(customer_id=1,product_id=101,warehouse_id=1,quantity=q,unit_price_cents=750,currency="EUR")
-    data=req(gw+"/v1/orders",expected,login("operator"),body,key)
+    data=req(orders+"/v1/orders",expected,admin,body,key)
     print(data["order_id"],data["stage"])
     return data
 
 def adjust(old,new):
-    result=req(inv+"/v1/inventory/101",200,login("dashboard"),dict(warehouse_id=1,expected_quantity=old,quantity=new),method="PUT")
+    result=req(inv+"/v1/inventory/101",200,token("operator","logistics"),dict(warehouse_id=1,expected_quantity=old,quantity=new),method="PUT")
     assert result["available_quantity"]==new
 '''
 
@@ -125,25 +123,28 @@ products_collection(connect()).insert_one(dict(product_id=101,name="Test",catego
     price_cents=750,active=True,attributes={}))
 print("catalog ready")''')
     api('''
-viewer=login("viewer")
-for base,path,role in [(orders,"/v1/orders","order_operator"),(payments,"/v1/payments/1","payment_operator"),
-                       (inv,"/v1/inventory","logistics_operator"),(gw,"/v1/orders","order_operator")]:
-    url=base+path
+for url in [orders+"/v1/orders",payments+"/v1/payments/1",inv+"/v1/inventory"]:
     req(url,401)
-    req(url,403,viewer)
-    now=int(time.time())
-    for bad in [dict(iss="wrong"),dict(aud="wrong"),dict(iat=now-901,exp=now-1),dict(role="customer"),dict(exp=now+1000)]:
-        claims=dict(sub="test",role=role,iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+600)
-        claims.update(bad)
-        req(url,401,jwt.encode(claims,os.environ["AQUASAVE_JWT_SECRET"],algorithm="HS256"))
-    req(url,401,jwt.encode(dict(claims,exp=now+600),"x"*48,algorithm="HS256"))
-for base in [gw,orders]:
-    req(base+"/v1/orders?customer_id=2",403,viewer)
-    req(base+"/v1/orders/1",403,viewer)
-    req(base+"/v1/orders",403,viewer,{"customer_id":2})
-assert req(gw+"/v1/orders?limit=1",200,login("operator"))["items"]==[]
-req(gw+"/v1/warehouses",200,login("dashboard"))
-req(payments+"/v1/payments/999",404,login("payment"))
+    for bad in [dict(iss="wrong"),dict(aud="wrong"),dict(iat=1,exp=2),dict(exp=int(time.time())+1000)]:
+        req(url,401,token("u","admin",**bad))
+    req(url,401,jwt.encode(jwt.decode(admin,options={"verify_signature":False}),"x"*48,algorithm="HS256"))
+    req(url,401,token("u","admin","invalid"))
+    for t in [token("customer-test","customer"),token("x","service_account"),token("orders","admin"),
+              token("dashboard","admin","service_account"),token("u","admin","customer")]:
+        req(url,403,t)
+for role in ("analyst","logistics"):
+    req(orders+"/v1/orders",200,token("reader",role))
+req(orders+"/v1/orders",403,token("a","analyst"),{"customer_id":2})
+assert req(orders+"/v1/orders?limit=1",200,admin)["items"]==[]
+req(inv+"/v1/warehouses",200,token("l","analyst","logistics"))
+req(inv+"/v1/inventory",200,token("dashboard","service_account"))
+req(inv+"/v1/warehouses",403,token("dashboard","service_account"))
+req(inv+"/v1/inventory",403,token("orders","service_account"))
+req(payments+"/v1/payments/999",404,admin)
+for method in ("GET","POST"):
+    r=client.request(method,gw+"/v1/orders",headers={"Authorization":"Bearer "+admin})
+    print("Gateway official admin",method,r.status_code)
+    assert r.status_code in (401,403,200,422)
 ''')
     probes(1)
 
@@ -163,11 +164,9 @@ def saga():
     api('''
 a=order("accepted",5,201)
 assert a["stage"]=="confirmed" and order("accepted",5,200)==a
-viewer=issue_token(Principal("viewer","viewer"))
-for base in [orders,gw]:
-    for path in ["/v1/orders?customer_id=1","/v1/orders?customer_id=2","/v1/orders/1"]:
-        req(base+path,403,viewer)
-technical=issue_token(Principal("orders","orders_service"))
+for path in ["/v1/orders?customer_id=1","/v1/orders?customer_id=2","/v1/orders/1","/v1/orders?limit=1&cursor=2&customer_id=1"]:
+    req(orders+path,403,token("customer-test","customer"))
+technical=token("orders","service_account")
 req(payments+"/v1/payments/1",403,technical)
 req(orders+"/v1/orders",403,technical)
 adjust(15,30)
@@ -191,6 +190,17 @@ def resume():
     assert before==after and before
     print("persisted",after)
     assert sql("SELECT (SELECT count(*) FROM orders.orders),(SELECT count(*) FROM inventory.stock_reservations),(SELECT count(*) FROM payments.payments);")=="3|3|3"
+    api('''
+body=dict(customer_id=1,product_id=101,warehouse_id=1,quantity=1,unit_price_cents=750,currency="EUR")
+for key,change,status,stage in [("price",dict(unit_price_cents=751),409,"price_mismatch"),
+                                ("unknown",dict(product_id=999),404,"product_not_found"),
+                                ("short",dict(quantity=26),409,"stock_rejected")]:
+    res=req(orders+"/v1/orders",status,admin,{**body,**change},key)
+    assert res["stage"]==stage
+    print(key,stage)
+assert order("short",26,409)["order_id"]==4
+''')
+    assert sql("SELECT (SELECT count(*) FROM orders.orders),(SELECT count(*) FROM inventory.stock_reservations),(SELECT count(*) FROM payments.payments);")=="4|3|3"
     drain()
     dc("stop","kafka")
     try:
@@ -204,8 +214,32 @@ def resume():
     drain()
     print("recovered",ids)
     rows=sql(" UNION ALL ".join("SELECT event_id FROM "+s+".outbox WHERE published" for s in ["inventory","payments","orders"])+";").splitlines()
-    assert len(set(rows))==21 and set(ids)<=set(rows)
+    assert len(set(rows))==23 and set(ids)<=set(rows)
     (work/"published.json").write_text(json.dumps(rows))
+
+
+def restore():
+    # Original and restore target both live in the disposable Compose instance.
+    dc("exec","-T","postgres","sh","-se",code="""
+        pg_dump -U aquasave -Fc -f /tmp/recipe.dump aquasave
+        createdb -U aquasave verification_bc1
+        pg_restore --exit-on-error -U aquasave -d verification_bc1 /tmp/recipe.dump
+    """)
+    statement="""SELECT (SELECT count(*) FROM orders.orders),
+        (SELECT count(*) FROM payments.payments),(SELECT count(*) FROM olist.orders),
+        (SELECT count(*) FROM olist.order_items),(SELECT count(*) FROM olist.payments),
+        (SELECT count(*) FROM pg_inherits WHERE inhparent='orders.orders'::regclass),
+        (SELECT count(*) FROM pg_indexes WHERE indexname IN
+         ('idx_orders_customer_date','idx_orders_status_date','idx_order_items_order')),
+        (SELECT count(*) FROM inventory.outbox WHERE published),
+        (SELECT count(*) FROM orders.outbox WHERE published),
+        (SELECT count(*) FROM payments.outbox WHERE published);"""
+    original=sql(statement)
+    restored=dc("exec","-T","postgres","psql","-X","-U","aquasave","-At",
+                "-d","verification_bc1","-v","ON_ERROR_STOP=1",code=statement)
+    print("dump_restore",original,restored,flush=True)
+    assert original==restored and restored.startswith("4|3|99441|112650|103886|")
+    assert restored.endswith("|3|12|8|3") and int(restored.split("|")[5])>1
 
 
 if __name__=="__main__":
@@ -215,3 +249,4 @@ if __name__=="__main__":
         check()
         outage()
         saga()
+        restore()

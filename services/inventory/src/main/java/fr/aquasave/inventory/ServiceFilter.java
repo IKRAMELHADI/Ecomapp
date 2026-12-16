@@ -88,12 +88,15 @@ public class ServiceFilter extends OncePerRequestFilter {
                     || issued < 0 || issued > now || expires <= now || expires-issued > 900
                     || !"aquasave-gateway".equals(claims.getIssuer())
                     || !claims.getAudience().contains("aquasave-api")
-                    || claims.getSubject()==null || claims.getSubject().isEmpty()
+                    || claims.getSubject()==null || claims.getSubject().isBlank()
                     || claims.getNotBeforeTime()!=null && claims.getNotBeforeTime().toInstant().isAfter(Instant.now()))
                 return 401;
             Set<String> roles = roles(raw);
-            if (roles.stream().noneMatch(KNOWN_ROLES::contains)) return 401;
-            if (roles.contains("service_account") && !TECHNICAL_SUBJECTS.contains(claims.getSubject())) return 403;
+            if (raw.containsKey("role") || roles.isEmpty()) return 401;
+            boolean technical = roles.contains("service_account");
+            if (technical != TECHNICAL_SUBJECTS.contains(claims.getSubject())
+                    || technical && ((List<?>)raw.get("roles")).size() != 1
+                    || roles.contains("customer")) return 403;
             return permitted(roles, claims.getSubject(), request.getMethod(), request.getRequestURI()) ? 0 : 403;
         } catch (Exception invalid) {
             return 401;
@@ -104,7 +107,8 @@ public class ServiceFilter extends OncePerRequestFilter {
         Set<String> roles = new HashSet<>();
         if (raw.get("roles") instanceof List<?> list) {
             for (Object entry : list) {
-                if (entry instanceof String value && !value.isBlank()) roles.add(value);
+                if (!(entry instanceof String value) || !KNOWN_ROLES.contains(value)) return Set.of();
+                roles.add(value);
             }
         }
         return roles;
@@ -119,7 +123,7 @@ public class ServiceFilter extends OncePerRequestFilter {
                 || path.matches("/v1/reservations/[^/]+/(confirm|release)"));
         if (roles.contains("service_account")) {
             if ("dashboard".equals(subject)) return inventoryRead;
-            return inventoryRead || reservation;
+            return reservation;
         }
         boolean reader = roles.contains("analyst") || roles.contains("logistics");
         if ("GET".equals(method) && ("/v1/inventory".equals(path) || "/v1/warehouses".equals(path))) return reader;
@@ -162,6 +166,7 @@ public class ServiceFilter extends OncePerRequestFilter {
             int error = authorize(req);
             if (error == 0) chain.doFilter(req,res);
             else {
+                org.slf4j.LoggerFactory.getLogger(ServiceFilter.class).warn("access_denied method={} status={}", req.getMethod(), error);
                 if (error==401) res.setHeader("WWW-Authenticate","Bearer");
                 res.setStatus(error);
                 res.setContentType("application/json");

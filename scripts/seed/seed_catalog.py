@@ -71,9 +71,13 @@ def validate(data):
 
 
 def api(base, path, body=None):
+    token = os.environ.get("AQUASAVE_INVENTORY_TOKEN", "").strip()
+    if not token:
+        raise ValueError("Jeton Inventory requis")
     request = urllib.request.Request(base.rstrip("/") + path,
         data=json.dumps(body).encode("utf-8") if body is not None else None,
         headers={"Content-Type": "application/json"})
+    request.add_unredirected_header("Authorization", "Bearer " + token)
     with urllib.request.urlopen(request, timeout=10) as response:
         return json.load(response)
 
@@ -149,12 +153,12 @@ def main(argv=None):
         if not args.apply:
             print("Aucune écriture. Utiliser --apply pour charger les données de démonstration.")
             return 0
+        api(args.inventory_url, "/v1/warehouses")
         # Reuse the repository's tested literal .env reader without executing its validator.
         spec = importlib.util.spec_from_file_location("settings_reader", ROOT / "artifacts/validation/PG-T06/verify_development.py")
         reader = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(reader)
         settings = reader.load_settings(ROOT / ".env")
-        api(args.inventory_url, "/v1/warehouses")  # Preflight before MongoDB writes.
         print("MongoDB :", insert_mongo(data, settings))
         print("Inventory :", initialize_inventory(data, args.inventory_url))
         return 0

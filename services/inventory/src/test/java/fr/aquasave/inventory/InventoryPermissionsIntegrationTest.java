@@ -207,7 +207,7 @@ class InventoryPermissionsIntegrationTest {
                 .statusCode()).isEqualTo(403);
 
         String orders = authSubject("orders", Map.of("roles", List.of("service_account")));
-        assertThat(call("GET", "/v1/inventory", orders, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/v1/inventory", orders, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", "/v1/warehouses", orders, null).statusCode()).isEqualTo(403);
         assertThat(call("POST", "/v1/inventory", orders, "{}").statusCode()).isEqualTo(403);
         assertThat(call("PUT", "/v1/inventory/101", orders, "{}").statusCode()).isEqualTo(403);
@@ -224,6 +224,24 @@ class InventoryPermissionsIntegrationTest {
         assertThat(call("GET", "/v1/inventory", authSubject("", Map.of("roles", List.of("service_account"))), null)
                 .statusCode()).isEqualTo(401);
         assertStockUnchanged();
+    }
+
+    @Test
+    void mixedRolesCannotExtendTechnicalAccounts() throws Exception {
+        for (String subject : List.of("dashboard", "orders", "unknown")) {
+            for (var roles : List.of(List.of("admin", "service_account"), List.of("service_account", "logistics"))) {
+                String token = authSubject(subject, Map.of("roles", roles));
+                assertThat(call("POST", "/v1/inventory", token, "{}").statusCode()).isEqualTo(403);
+            }
+        }
+        for (String subject : List.of("dashboard", "orders")) {
+            assertThat(call("GET", "/v1/warehouses", authSubject(subject, Map.of("roles", List.of("admin"))), null)
+                    .statusCode()).isEqualTo(403);
+        }
+        assertThat(call("GET", "/v1/inventory", authClaims(Map.of("roles", List.of("analyst","logistics"))), null)
+                .statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/v1/inventory", authClaims(Map.of("roles", List.of("invalid","admin"))), null)
+                .statusCode()).isEqualTo(401);
     }
 
     @Test

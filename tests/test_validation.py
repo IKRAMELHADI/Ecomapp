@@ -21,6 +21,13 @@ def load_script(path):
 
 
 class ValidationTests(unittest.TestCase):
+    def mock_private_config(self):
+        # Failure simulations must also run in archives without private configuration.
+        read_bytes = Path.read_bytes
+        mock = patch.object(Path, "read_bytes", lambda p: b"fixture" if p.name == ".env" else read_bytes(p))
+        mock.start()
+        self.addCleanup(mock.stop)
+
     def test_benchmark_rejects_empty_results_and_missing_index(self):
         module = load_script(ROOT / "scripts/seed/benchmark_postgres.py")
         plan = {"Plan": {"Node Type": "Seq Scan", "Actual Rows": 0,
@@ -115,6 +122,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_missing_image_reports_unexecuted_checks_and_nonzero_exit(self):
         module = load_script(VALIDATION / "validate.py")
+        self.mock_private_config()
         with tempfile.TemporaryDirectory() as tmp:
             with patch.object(module.shutil, "which", return_value="psql"), \
                     patch.object(module.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "image unavailable")), \
@@ -127,6 +135,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_cleanup_still_attempted_after_sql_and_revocation_failure(self):
         module = load_script(VALIDATION / "validate.py")
+        self.mock_private_config()
         calls = []
 
         def command(args, **kwargs):

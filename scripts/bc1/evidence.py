@@ -25,11 +25,14 @@ c.close()
 print(json.dumps(rows))
 '''))
 ids=json.loads((work/"published.json").read_text())
-assert len(messages)==len(ids)==21 and {e["event_id"] for *_,e in messages}==set(ids)
+assert len(messages)==len(ids)==23 and {e["event_id"] for *_,e in messages}==set(ids)
 messages.sort()
-for order in [1,2,3]:
+for order in [1,2,3,4]:
     events=[e for *_,e in messages if e["payload"].get("order_id")==order]
     assert len({e['correlation_id'] for e in events})==1
+    if order==4:
+        assert sorted(e["event_type"] for e in events)==["order_created","order_failed"]
+        continue
     assert {e["event_type"] for e in events}=={"order_created","stock_reserved",*(
         ["order_failed","payment_failed","stock_released"] if order==2 else
         ["order_confirmed","payment_succeeded","stock_confirmed"])}
@@ -53,14 +56,16 @@ assert lake["raw/kafka_events"]==lake["staging/events"]==[r[:3] for r in message
 assert not lake["staging/quarantine_events"]
 dashboard=json.loads(dc("exec","-T","dashboard-api","python","-",code='''
 import os,jwt,time,urllib.request,json
- now=int(time.time()); token=jwt.encode(dict(sub="validation",roles=["analyst"],iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+100),os.environ['JWT_SECRET'],algorithm='HS256')
+now=int(time.time())
+token=jwt.encode(dict(sub="validation",roles=["analyst"],iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+100),os.environ['AQUASAVE_JWT_SECRET'],algorithm='HS256')
 out={}
-for path in ['summary','alerts']:
+for path in ['summary','alerts','warehouses']:
  req=urllib.request.Request('http://localhost:8000/v1/dashboard/'+path,headers={'Authorization':'Bearer '+token})
  with urllib.request.urlopen(req,timeout=12) as res:
   out[path]=json.load(res)
 print(json.dumps(out))
 '''))
+assert any(w["warehouse_id"]==1 and w["stock_quantity"]==4 for w in dashboard["warehouses"]["warehouses"])
 summary=dashboard["summary"]
 print(summary['orders'],summary['revenue_cents'],summary["stockout_rate_pct"],summary["sources"]["stock"])
 assert (summary["orders"],summary["revenue_cents"],summary["stockout_rate_pct"])==(2,7500,50.0)
@@ -77,9 +82,9 @@ print(json.dumps(out))
 '''))
 for name in ("up","aquasave_service_ready"):
     assert {v["metric"]["job"]:float(v["value"][1]) for v in metrics[name]}==dict.fromkeys(("inventory","payments","orders"),1)
-for job,expected in {"inventory":12,"orders":6,"payments":3}.items():
+for job,expected in {"inventory":12,"orders":8,"payments":3}.items():
     states={v["metric"]["state"]:float(v["value"][1]) for v in metrics["aquasave_outbox_events"]
             if v["metric"]["job"]==job}
     assert states["published"]==expected and states["pending"]==states["errors"]==0, states
 (work/"proof.json").write_text(json.dumps(dict(messages=messages,lake=lake,dashboard=dashboard,prometheus=metrics),indent=2))
-print("Verified 21 messages, all offsets in raw and staging, no quarantine, stock alert and KPI")
+print("Verified 23 messages, all offsets in raw and staging, no quarantine, stock alert and KPI")
