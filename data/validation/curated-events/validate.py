@@ -1,5 +1,6 @@
 """Zone curated des événements Kafka : tables métier et quarantaine exactes, bilan sans perte, ventes par jour égales
-au KPI temps réel une fois retirées les confirmations écartées, second lancement identique au premier.
+au KPI temps réel une fois retirées les confirmations écartées, ventes par jour et catégorie égales à un recalcul
+depuis Kafka et le fichier du catalogue, second lancement identique au premier.
 
 Lancer depuis la racine du dépôt : python data/validation/curated-events/validate.py
 Prérequis : Docker Desktop, LAKE_INGEST_SECRET, LAKE_STAGING_SECRET, LAKE_STREAMING_SECRET, LAKE_CURATED_SECRET et
@@ -29,6 +30,7 @@ QUARANTINE = f"s3a://staging/{PREFIX}/quarantine_events"
 KPI = f"s3a://consumption/{PREFIX}/orders_per_minute"
 CURATED = f"s3a://curated/{PREFIX}"
 DAILY = f"s3a://consumption/{PREFIX}/sales_daily"
+CATEGORY = f"s3a://consumption/{PREFIX}/sales_daily_category"
 CHECKPOINTS = f"s3a://checkpoints/{PREFIX}"
 TOPICS = ["catalog.events", "inventory.events", "logistics.events", "orders.events", "payments.events", "web.events"]
 NETWORK = ["--network", "ecomapp_default"]
@@ -38,37 +40,69 @@ ORDERS = {"count": 2000, "rate": 40, "seed": 41, "duplicates": 0.05, "replays": 
 STOCK = {"count": 400, "rate": 20, "seed": 42, "duplicates": 0.05}
 WAREHOUSES = {"count": 300, "rate": 20, "seed": 43, "duplicates": 0.05}
 CATCH_UP_TIMEOUT = 600
-CURATE = {"STAGING_EVENTS_TABLE": EVENTS, "CURATED_EVENTS_ROOT": CURATED, "SALES_DAILY_TABLE": DAILY}
-TABLES = ["orders", "order_items", "payments", "stock_movements", "warehouse_states", "quarantine"]
+CURATE = {"STAGING_EVENTS_TABLE": EVENTS, "CURATED_EVENTS_ROOT": CURATED, "SALES_DAILY_TABLE": DAILY,
+          "SALES_DAILY_CATEGORY_TABLE": CATEGORY}
+TABLES = ["orders", "order_items", "payments", "stock_movements", "warehouse_states", "quarantine", "products"]
 
-# Cas que les producteurs ne font pas : stock au-delà de la capacité, mouvement sans entrepôt, et des clics, hors
-# du périmètre de la zone curated.
+# Cas que les producteurs ne font pas : stock au-delà de la capacité, mouvement sans entrepôt, des clics, hors du
+# périmètre de la zone curated, et deux commandes confirmées pour le KPI par catégorie : l'une sur deux catégories,
+# l'autre avec un produit absent du catalogue.
 EXTRAS = """
+import json
 from datetime import datetime, timezone
 from confluent_kafka import Producer
 from events import TOPICS, make_event, to_bytes
+from load_catalog import SOURCE_FILE
 now = datetime.now(timezone.utc)
+catalog = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))["products"]
+one = catalog[0]
+two = next(p for p in catalog if p["category"] != one["category"])
+missing = max(p["product_id"] for p in catalog) + 1000
+base = int(now.timestamp() * 1000) * 10
+
+
+def confirmed_order(order_id, lines):
+    items = [{"product_id": p, "warehouse_id": 1, "quantity": q, "unit_price_cents": c} for p, q, c in lines]
+    total = sum(q * c for _, q, c in lines)
+    created = make_event("order_created", order_id, {"order_id": order_id, "customer_id": 7, "currency": "EUR",
+                                                     "items": items, "total_cents": total}, event_time=now)
+    paid = make_event("order_confirmed", order_id, {"order_id": order_id, "status": "paid", "total_cents": total,
+                                                    "currency": "EUR"},
+                      correlation_id=created["correlation_id"], event_time=now)
+    return [created, paid]
+
+
 events = [make_event("warehouse_stock_updated", w, {"warehouse_id": w, "stock_quantity": s, "capacity_units": 1000},
                      event_time=now) for w, s in ((91, 1001), (92, 1200), (93, 1000))]
 events += [make_event("stock_reserved", f"100{i}-x", {"product_id": 1000 + i, "quantity": 1, "available_quantity": 5},
                       event_time=now) for i in (1, 2)]
 events += [make_event("product_clicked", f"s{i}", {"session_id": f"s{i}", "product_id": 1001}, event_time=now)
            for i in range(5)]
+events += confirmed_order(base + 1, [(one["product_id"], 2, one["price_cents"]),
+                                     (two["product_id"], 1, two["price_cents"])])
+events += confirmed_order(base + 2, [(missing, 2, 500)])
 p = Producer({"bootstrap.servers": "kafka:9092", "enable.idempotence": True, "acks": "all"})
 for e in events:
     p.produce(TOPICS[e["event_type"]], key=e["aggregate_id"], value=to_bytes(e))
 print(p.flush(30), len(events))
+print(json.dumps({"deux_categories": {"order_id": str(base + 1), "categories": [one["category"], two["category"]],
+                                      "total_cents": 2 * one["price_cents"] + two["price_cents"]},
+                  "hors_catalogue": {"order_id": str(base + 2), "product_id": str(missing), "quantity": 2,
+                                     "total_cents": 1000}}))
 """
 
 # Référence indépendante du job : relecture de Kafka sur la plage exacte, règle de staging (event_errors), doublons
-# retirés, puis règles métier réécrites en Python.
+# retirés, puis règles métier réécrites en Python. Le catalogue est relu dans son fichier, pas dans le lake.
 ORACLE = """
 import json, sys
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from confluent_kafka import Consumer, TopicPartition
 from events import event_errors, from_bytes
+from load_catalog import SOURCE_FILE
 start, end = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+catalog = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))["products"]
+category = {str(p["product_id"]): p["category"] for p in catalog}
 consumer = Consumer({"bootstrap.servers": "kafka:9092", "group.id": "preuve-curated", "enable.auto.commit": False})
 consumer.assign([TopicPartition(t, int(p), o) for t, parts in start.items() for p, o in parts.items()])
 todo = sum(end[t][p] - start[t][p] for t in start for p in start[t])
@@ -104,6 +138,21 @@ def absent(p, fields):
 
 def when(e):
     return (e["event_time"], e["event_id"])
+
+
+def by_category(orders, sold=("confirmee",)):
+    cells = defaultdict(lambda: {"orders": set(), "quantity": 0, "revenue_cents": 0})
+    for oid, o in orders.items():
+        if o["status"] not in sold:
+            continue
+        for i in o["items"]:
+            cell = cells[(o["outcome_at"][:10], category.get(str(i["product_id"]), "unknown"), o["currency"])]
+            cell["orders"].add(oid)
+            cell["quantity"] += i["quantity"]
+            cell["revenue_cents"] += i["quantity"] * i["unit_price_cents"]
+    return [{"sales_date": day, "category": name, "currency": currency, "orders": len(c["orders"]),
+             "quantity": c["quantity"], "revenue_cents": c["revenue_cents"]}
+            for (day, name, currency), c in sorted(cells.items())]
 
 
 def reference(count_replays=False, lines_rule=True):
@@ -227,13 +276,17 @@ def reference(count_replays=False, lines_rule=True):
     items = [{"order_id": oid, "line_no": n + 1, "product_id": text(i["product_id"]), "quantity": i["quantity"],
               "unit_price_cents": i["unit_price_cents"], "line_cents": i["quantity"] * i["unit_price_cents"],
               "created_at": o["created_at"]} for oid, o in orders.items() for n, i in enumerate(o["items"])]
+    categories, with_refused = by_category(orders), by_category(orders, ("confirmee", "paiement_refuse", "echouee"))
     for o in orders.values():
         del o["items"]
     return {"orders": list(orders.values()), "order_items": items, "payments": list(payments.values()),
             "stock_movements": list(stock.values()), "warehouse_states": list(warehouses.values()),
             "quarantine": [{"event_id": k, "event_type": t, "aggregate_id": a, "motif": m}
                            for k, (t, a, m) in quarantine.items()],
-            "sales_daily": sales}
+            "sales_daily": sales, "sales_daily_category": categories, "contre_refusees": with_refused,
+            "products": [{"product_id": str(p["product_id"]), "sku": p.get("sku"), "name": p["name"],
+                          "category": p["category"], "price_cents": p["price_cents"], "currency": p["currency"],
+                          "status": p["status"]} for p in catalog]}
 
 
 # KPI temps réel : première confirmation valide en euros de chaque commande, au jour de son heure d'événement.
@@ -396,6 +449,7 @@ def curate(key):
 def read_tables(key):
     paths = {name: f"s3://{CURATED.removeprefix('s3a://')}/{name}" for name in TABLES}
     paths["sales_daily"] = DAILY.replace("s3a://", "s3://")
+    paths["sales_daily_category"] = CATEGORY.replace("s3a://", "s3://")
     paths["kpi"] = KPI.replace("s3a://", "s3://")
     return last_json(run(key, ["docker", "run", "--rm", *NETWORK, *ANALYST, "market-dashboard-api", "python", "-c",
                                READ_TABLES, json.dumps(paths)]))
@@ -440,6 +494,9 @@ def main():
     quiet(["docker", "rm", "-f", *(name for name, _, _ in JOBS.values())])
 
     run("build", ["docker", "compose", "build", "ingest-raw", "dashboard-api"])
+    # Le catalogue est une donnée de référence, pas une table du run : déposé une fois, puis contrôlé en staging.
+    run("catalogue-raw", ["docker", "compose", "run", "--rm", "--no-deps", "load-catalog"])
+    run("catalogue-staging", ["docker", "compose", "run", "--rm", "--no-deps", "stage-catalog"])
     start = offsets()
     JOBS["raw"][2]["RAW_EVENTS_STARTING_OFFSETS"] = json.dumps(start)
     JOBS["kpi"][2]["ORDERS_STARTING_OFFSETS"] = json.dumps({"orders.events": start["orders.events"]})
@@ -458,7 +515,8 @@ def main():
                          "--oracle=/out/producteur-commandes.json")
     produce("producteur-stock", "produce_stock.py", STOCK)
     produce("producteur-entrepots", "produce_stock.py", WAREHOUSES, "--warehouses")
-    run("cas-supplementaires", ["docker", "compose", "run", "--rm", "--no-deps", PRODUCER_SERVICE, "python", "-c", EXTRAS])
+    extras = last_json(run("cas-supplementaires", ["docker", "compose", "run", "--rm", "--no-deps", PRODUCER_SERVICE,
+                                                   "python", "-c", EXTRAS]))
     sent_s = time.monotonic() - sent_started
     end = offsets()
 
@@ -483,7 +541,9 @@ def main():
 
     keys = {"orders": "order_id", "order_items": ("order_id", "line_no"), "payments": "payment_id",
             "stock_movements": "event_id", "warehouse_states": "event_id", "quarantine": "event_id",
-            "sales_daily": ("sales_date", "currency")}
+            "sales_daily": ("sales_date", "currency"), "products": "product_id",
+            "sales_daily_category": ("sales_date", "category", "currency")}
+    sources = {"products": "fichier du catalogue", "sales_daily_category": "référence Kafka et fichier du catalogue"}
     tables = {name: compare(ref[name], first[name]["rows"], key) for name, key in keys.items()}
     exact = {name: c["absentes"] == c["en_trop"] == c["differentes"] == 0 for name, c in tables.items()}
     repeat = all(compare(first[name]["rows"], second[name]["rows"], key)["differentes"] == 0
@@ -530,6 +590,40 @@ def main():
                   "conforme": contradictory not in orders_table and bool(contra_rows)
                   and {r["motif"] for r in contra_rows} == {"issues contradictoires"}})
 
+    # KPI par catégorie : somme des catégories d'un jour, et les deux commandes faites à la main.
+    category_rows = first["sales_daily_category"]["rows"]
+    category_by_day = {}
+    for r in category_rows:
+        if r["currency"] == "EUR":
+            category_by_day[r["sales_date"]] = category_by_day.get(r["sales_date"], 0) + r["revenue_cents"]
+    product_category = {p["product_id"]: p["category"] for p in first["products"]["rows"]}
+    lines_of = {}
+    for line in sorted(first["order_items"]["rows"], key=lambda r: r["line_no"]):
+        lines_of.setdefault(line["order_id"], []).append(line)
+    two, missing = extras["deux_categories"], extras["hors_catalogue"]
+    two_found = [product_category.get(line["product_id"]) for line in lines_of.get(two["order_id"], [])]
+    missing_lines = lines_of.get(missing["order_id"], [])
+    unknown_rows = [r for r in category_rows if r["category"] == "unknown"]
+    known_category = [
+        {"cas": "commande sur deux catégories", "order_id": two["order_id"],
+         "statut": orders_table.get(two["order_id"], {}).get("status"), "categories": two_found,
+         "total_cents": orders_table.get(two["order_id"], {}).get("total_cents"),
+         "conforme": orders_table.get(two["order_id"], {}).get("status") == "confirmee"
+         and two_found == two["categories"]
+         and orders_table[two["order_id"]]["total_cents"] == two["total_cents"]},
+        {"cas": "produit hors catalogue", "order_id": missing["order_id"],
+         "statut": orders_table.get(missing["order_id"], {}).get("status"),
+         "categories": [product_category.get(line["product_id"], "unknown") for line in missing_lines],
+         "total_cents": orders_table.get(missing["order_id"], {}).get("total_cents"),
+         # Le producteur ne vend que des produits du catalogue : la ligne unknown du jour, c'est cette commande.
+         "conforme": [line["product_id"] for line in missing_lines] == [missing["product_id"]]
+         and missing["product_id"] not in product_category
+         and [(r["orders"], r["quantity"], r["revenue_cents"]) for r in unknown_rows]
+         == [(1, missing["quantity"], missing["total_cents"])]},
+    ]
+    gaps = next((dict(part.split("=", 1) for part in line.split() if "=" in part)
+                 for line in curated_lines if line.startswith("curated catalogue produits=")), {})
+
     expected_motifs = {}
     for r in ref["quarantine"]:
         expected_motifs[r["motif"]] = expected_motifs.get(r["motif"], 0) + 1
@@ -541,14 +635,15 @@ def main():
                      for p in line.split() if p.startswith("duree_s=")), None)
     staged_rows = oracle["evenements_valides"]
     files = {name: {k: first[name][k] for k in ("lignes", "fichiers", "taille_moyenne_ko", "version")}
-             for name in [*TABLES, "sales_daily"]}
+             for name in [*TABLES, "sales_daily", "sales_daily_category"]}
 
     checks = [
         ("messages relus dans Kafka = messages attendus", oracle["messages_lus"] == oracle["messages_attendus"]),
         ("chaîne raw, staging et KPI à jour avant le lancement du job", chain_caught_up),
         ("job curate-events terminé sans écart (code 0, tous ses contrôles OK, dont le bilan lus = retenus + quarantaine)",
          first_code == 0 and bool(job_checks) and all(line.startswith("curated OK") for line in job_checks)),
-        *[(f"{name} = référence Kafka : 0 ligne absente, 0 en trop, 0 différente", exact[name]) for name in keys],
+        *[(f"{name} = {sources.get(name, 'référence Kafka')} : 0 ligne absente, 0 en trop, 0 différente", exact[name])
+          for name in keys],
         ("motifs de quarantaine = référence, une ligne par événement écarté", found_motifs == expected_motifs),
         ("chaque incohérence envoyée retrouvée en quarantaine avec son motif",
          all(found_motifs.get(m, 0) > 0 for m in ("issue sans création", "issues contradictoires",
@@ -559,12 +654,21 @@ def main():
         ("4 commandes connues retrouvées comme attendu", all(k["conforme"] for k in known)),
         ("KPI temps réel = référence Kafka, jour par jour", kpi_table == oracle["kpi"]),
         ("KPI temps réel = ventes curated + confirmations écartées en quarantaine, jour par jour", kpi_table == reconciled),
+        ("par jour, somme des catégories de sales_daily_category = chiffre d'affaires de sales_daily",
+         bool(category_by_day) and category_by_day == {d: r["revenue_cents"] for d, r in daily_table.items()
+                                                     if r["revenue_cents"]}),
+        ("2 commandes connues du KPI par catégorie : deux catégories, et produit hors catalogue rangé en unknown",
+         all(k["conforme"] for k in known_category)),
+        ("job : 1 ligne sans produit au catalogue, celle de la commande faite à la main, et aucune à un autre prix",
+         (gaps.get("lignes_sans_produit"), gaps.get("lignes_prix_different")) == ("1", "0")),
         ("second lancement identique au premier, tables réécrites (version + 1)", second_code == 0 and repeat and rewritten),
         ("contre-épreuve : référence qui compte deux fois les confirmations republiées différente de sales_daily",
          compare(oracle["contre_republiees"], first["sales_daily"]["rows"], keys["sales_daily"])["differentes"] > 0),
         ("contre-épreuve : référence sans la règle des lignes différente de orders",
          compare(oracle["contre_sans_lignes"], first["orders"]["rows"], "order_id")["en_trop"] == 0
          and compare(oracle["contre_sans_lignes"], first["orders"]["rows"], "order_id")["absentes"] > 0),
+        ("contre-épreuve : référence qui compte aussi les commandes refusées différente de sales_daily_category",
+         compare(ref["contre_refusees"], category_rows, keys["sales_daily_category"])["differentes"] > 0),
     ]
     results = {
         "execution_utc": STAMP, "prefixe": PREFIX, "commandes": ORDERS, "stock": STOCK, "entrepots": WAREHOUSES,
@@ -575,6 +679,9 @@ def main():
                                                  "replays", "payments_failed")},
         "incoherences_envoyees": {k: len(v) for k, v in incoherent.items()},
         "tables": tables, "motifs_quarantaine": found_motifs, "commandes_connues": known,
+        "commandes_connues_categorie": known_category,
+        "ventes_par_categorie": sorted(category_rows, key=lambda r: (r["sales_date"], -r["revenue_cents"])),
+        "catalogue": {"produits": first["products"]["lignes"], **gaps},
         "kpi_temps_reel": kpi_table, "ventes_curated_eur": {d: {k: r[k] for k in ("orders", "revenue_cents")}
                                                             for d, r in daily_table.items()},
         "confirmations_ecartees": explained, "controles_job": job_checks,
@@ -597,11 +704,14 @@ def main():
         f"{int(ORDERS['invalid'] * 100)} % de messages cassés (quarantaine de staging) et {int(ORDERS['incoherent'] * 100)} % "
         f"de commandes incohérentes (quarantaine curated) ; {STOCK['count']} opérations de stock et "
         f"{WAREHOUSES['count']} mises à jour d'entrepôts ; 3 états d'entrepôt dont 2 au-delà de la capacité, 2 mouvements "
-        "sans entrepôt et 5 clics. La chaîne raw, staging et KPI temps réel tourne sur des tables propres au run ; une "
-        "fois à jour, curate-events est lancé deux fois sur le staging du run.",
+        "sans entrepôt et 5 clics ; 2 commandes confirmées faites à la main, l'une sur deux catégories, l'autre avec un "
+        "produit absent du catalogue. Le catalogue est déposé en zone raw puis contrôlé en staging. La chaîne raw, "
+        "staging et KPI temps réel tourne sur des tables propres au run ; une fois à jour, curate-events est lancé deux "
+        "fois sur le staging du run.",
         "",
         "Référence indépendante : relecture de Kafka sur la plage exacte, règle de staging, doublons retirés, puis "
-        "règles métier réécrites en Python, table par table.",
+        "règles métier réécrites en Python, table par table. Pour les ventes par catégorie, la catégorie de chaque ligne "
+        "est relue dans le fichier du catalogue, sans passer par le lake.",
         "",
         "| Vérification | Statut |",
         "|---|---|",
@@ -639,6 +749,24 @@ def main():
           f"{daily_table.get(day, {}).get('revenue_cents', 0)} c | {explained.get(day, {}).get('orders', 0)} cmd, "
           f"{explained.get(day, {}).get('revenue_cents', 0)} c | {'oui' if reconciled.get(day) == k else 'non'} |"
           for day, k in kpi_table.items()],
+        "",
+        "## Ventes par jour et catégorie",
+        "",
+        f"Commandes croisées avec le catalogue par product_id : {first['products']['lignes']} produits, "
+        f"{gaps.get('lignes_sans_produit')} ligne sans produit au catalogue, {gaps.get('lignes_prix_different')} à un "
+        "autre prix. Une commande sur deux catégories compte dans chacune : les commandes ne s'additionnent pas.",
+        "",
+        "| Jour | Catégorie | Commandes | Unités | Chiffre d'affaires (centimes) |",
+        "|---|---|---|---|---|",
+        *[f"| {r['sales_date']} | {r['category']} | {r['orders']} | {r['quantity']} | {r['revenue_cents']} |"
+          for r in results["ventes_par_categorie"]],
+        *[f"| {day} | **total** | | | {cents} (sales_daily : {daily_table.get(day, {}).get('revenue_cents')}) |"
+          for day, cents in sorted(category_by_day.items())],
+        "",
+        "| Cas | order_id | Statut | Catégories de ses lignes | Total | Conforme |",
+        "|---|---|---|---|---|---|",
+        *[f"| {k['cas']} | {k['order_id']} | {k['statut']} | {', '.join(map(str, k['categories']))} | "
+          f"{k['total_cents']} | {'oui' if k['conforme'] else 'non'} |" for k in known_category],
         "",
         "## Mesures",
         "",
