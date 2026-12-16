@@ -43,18 +43,20 @@ def test_catalog_file_describes_every_dataset_once():
         assert set(FIELDS) <= set(e), e["chemin"]
         assert e["zone"] == e["chemin"].split("/")[0]
         assert e["zone"] in ("raw", "staging", "curated", "consumption")
-        assert e["format"] in ("delta", "csv")
+        assert e["format"] in ("delta", "csv", "json")
     assert incomplete(entries) == []
 
 
 def test_coverage_finds_undescribed_tables_and_missing_entries():
-    entries = [entry("staging/events"), entry("curated/olist/sales"), entry("raw/olist", "csv")]
+    entries = [entry("staging/events"), entry("curated/olist/sales"), entry("raw/olist", "csv"),
+               entry("raw/catalog", "json")]
     found = {"staging/events", "consumption/new_kpi"}
 
     undescribed, missing = coverage(entries, found, csv_present=set())
 
     assert undescribed == ["consumption/new_kpi"]
-    assert missing == ["curated/olist/sales", "raw/olist"]
+    assert missing == ["curated/olist/sales", "raw/olist", "raw/catalog"]
+    assert coverage(entries, found, csv_present={"raw/olist", "raw/catalog"})[1] == ["curated/olist/sales"]
 
 
 def test_pattern_entry_covers_every_run():

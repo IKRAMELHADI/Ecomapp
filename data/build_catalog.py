@@ -14,6 +14,7 @@ CATALOG_FILE = Path(__file__).with_name("catalog.json")
 CATALOG_TABLE = os.environ.get("DATA_CATALOG_TABLE", "consumption/data_catalog")
 OUT_DIR = Path(os.environ.get("CATALOG_OUT", "/out"))
 BUCKETS = ["raw", "staging", "curated", "consumption"]
+FILES = ("csv", "json")
 FIELDS = ["chemin", "zone", "format", "description", "origine", "responsable", "frequence", "produit_par",
           "transformations", "cle", "donnees_personnelles", "exposition", "conservation"]
 REQUIRED = ["origine", "responsable", "frequence", "exposition", "conservation"]
@@ -48,7 +49,7 @@ def coverage(entries, found, csv_present):
     delta = [e for e in entries if e["format"] == "delta"]
     undescribed = sorted(p for p in found if not any(fnmatch.fnmatchcase(p, e["chemin"]) for e in delta))
     missing = [e["chemin"] for e in delta if not matches(e, found)]
-    missing += [e["chemin"] for e in entries if e["format"] == "csv" and e["chemin"] not in csv_present]
+    missing += [e["chemin"] for e in entries if e["format"] in FILES and e["chemin"] not in csv_present]
     return undescribed, missing
 
 
@@ -173,9 +174,9 @@ def main():
     now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
 
     def describe(entry, found):
-        if entry["format"] == "csv":
-            # Seul jeu CSV du lake : Olist, décrit par ses manifestes.
-            found_manifests = list(manifests(client))
+        if entry["format"] in FILES:
+            # Fichiers déposés tels quels en zone raw (Olist, catalogue) : décrits par leurs manifestes.
+            found_manifests = list(manifests(client, entry["chemin"].removeprefix("raw/")))
             return summarize(entry, [csv_metadata(found_manifests)] if found_manifests else [], now)
         return summarize(entry, [delta_metadata(spark, f"s3a://{p}") for p in matches(entry, found)], now)
 
@@ -187,7 +188,7 @@ def main():
     # Relue après l'écriture : au premier lancement, la table du catalogue n'existait pas encore.
     found = lake_tables(client)
     rows = [describe(e, found) if e["chemin"] == CATALOG_TABLE else r for e, r in zip(entries, rows)]
-    csv_present = {r["chemin"] for r in rows if r["format"] == "csv" and r["tables"]}
+    csv_present = {r["chemin"] for r in rows if r["format"] in FILES and r["tables"]}
     results = checks(entries, found, csv_present)
 
     run_dir = OUT_DIR / f"run-{now:%Y%m%dT%H%M%SZ}"

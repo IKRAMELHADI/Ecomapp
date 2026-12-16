@@ -58,8 +58,8 @@ def minio_client():
     )
 
 
-def manifests(client):
-    for obj in client.list_objects(BUCKET, prefix=f"{PREFIX}/", recursive=True):
+def manifests(client, prefix=PREFIX):
+    for obj in client.list_objects(BUCKET, prefix=f"{prefix}/", recursive=True):
         if obj.object_name.endswith("/_manifest.json"):
             response = client.get_object(BUCKET, obj.object_name)
             try:
