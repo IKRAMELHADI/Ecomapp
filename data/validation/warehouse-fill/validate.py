@@ -57,7 +57,8 @@ import json, os, sys, time
 from datetime import datetime, timedelta, timezone
 import httpx, jwt
 url, every, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
-claims = {"sub": "sondeur", "roles": ["logistics"], "exp": datetime.now(timezone.utc) + timedelta(hours=2)}
+claims = {"iss": "aquasave-gateway", "aud": "aquasave-api",
+          "sub": "sondeur", "roles": ["logistics"], "exp": datetime.now(timezone.utc) + timedelta(hours=2)}
 headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["JWT_SECRET"], algorithm="HS256")}
 known = {}
 with httpx.Client(timeout=5) as client, open(out, "a", encoding="utf-8") as f:
@@ -81,7 +82,8 @@ ENTREPOTS = """
 import json, os, sys
 from datetime import datetime, timedelta, timezone
 import httpx, jwt
-claims = {"sub": "preuve", "roles": ["logistics"], "exp": datetime.now(timezone.utc) + timedelta(minutes=5)}
+claims = {"iss": "aquasave-gateway", "aud": "aquasave-api",
+          "sub": "preuve", "roles": ["logistics"], "exp": datetime.now(timezone.utc) + timedelta(minutes=5)}
 headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["JWT_SECRET"], algorithm="HS256")}
 response = httpx.get(sys.argv[1], headers=headers, timeout=10)
 print(json.dumps({"code": response.status_code, **response.json()}))

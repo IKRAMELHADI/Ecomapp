@@ -16,19 +16,25 @@ def refuse(status, user, action, reason):
     raise HTTPException(status, detail="authentification requise" if status == 401 else "rôle non autorisé", headers=headers)
 
 
+def decode(credentials, action):
+    try:
+        claims = jwt.decode(
+            credentials.credentials, config.JWT_SECRET, algorithms=["HS256"], issuer=config.JWT_ISSUER,
+            audience=config.JWT_AUDIENCE, options={"require": ["iss", "aud", "sub", "roles", "exp"]},
+        )
+    except jwt.PyJWTError as e:
+        refuse(401, None, action, type(e).__name__)
+    if not isinstance(claims["roles"], list):
+        refuse(401, claims["sub"], action, "roles n'est pas une liste")
+    return claims
+
+
 def require_role(*allowed):
     def check(request: Request, credentials=Depends(bearer)):
         action = f"{request.method} {request.url.path}"
         if credentials is None:
             refuse(401, None, action, "jeton absent")
-        try:
-            claims = jwt.decode(
-                credentials.credentials, config.JWT_SECRET, algorithms=["HS256"], options={"require": ["sub", "roles", "exp"]}
-            )
-        except jwt.PyJWTError as e:
-            refuse(401, None, action, type(e).__name__)
-        if not isinstance(claims["roles"], list):
-            refuse(401, claims["sub"], action, "roles n'est pas une liste")
+        claims = decode(credentials, action)
         if not set(claims["roles"]) & set(allowed):
             refuse(403, claims["sub"], action, f"roles={','.join(map(str, claims['roles']))}")
         return claims

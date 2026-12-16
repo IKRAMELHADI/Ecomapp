@@ -13,8 +13,11 @@ client = TestClient(app)
 URL = "/v1/dashboard/summary"
 
 
-def token(roles, sub="ikram", minutes=15, secret=None):
-    claims = {"sub": sub, "roles": roles, "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes)}
+def token(roles, sub="ikram", minutes=15, secret=None, **other):
+    claims = {"iss": config.JWT_ISSUER, "aud": config.JWT_AUDIENCE, "sub": sub, "roles": roles,
+              "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes), **other}
+    # None retire le champ : un jeton sans émetteur ou sans audience.
+    claims = {k: v for k, v in claims.items() if v is not None}
     return jwt.encode(claims, secret or config.JWT_SECRET, algorithm="HS256")
 
 
@@ -34,7 +37,9 @@ def table(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("tok", [None, "pas-un-jwt", token(["analyst"], minutes=-1), token(["analyst"], secret="x" * 32),
-                                 token("analyst"), jwt.encode({"sub": "ikram", "roles": ["analyst"]}, "s" * 32)])
+                                 token("analyst"), jwt.encode({"sub": "ikram", "roles": ["analyst"]}, "s" * 32),
+                                 token(["analyst"], iss="autre-emetteur"), token(["analyst"], iss=None),
+                                 token(["analyst"], aud="autre-api"), token(["analyst"], aud=None)])
 def test_missing_invalid_or_expired_token_gives_401(table, tok):
     response = get(tok)
 
@@ -48,6 +53,15 @@ def test_service_account_gets_403_and_is_logged(table, caplog):
 
     assert response.status_code == 403
     assert "refus 403 utilisateur=orders-service action=GET /v1/dashboard/summary" in caplog.text
+
+
+@pytest.mark.parametrize("url", [URL, "/v1/dashboard/alerts", "/v1/dashboard/warehouses"])
+def test_customer_gets_403_on_the_dashboard_and_is_logged(url, caplog):
+    with caplog.at_level(logging.WARNING, logger="dashboard.security"):
+        response = client.get(url, headers={"Authorization": f"Bearer {token(['customer'], sub='c-01')}"})
+
+    assert response.status_code == 403
+    assert f"refus 403 utilisateur=c-01 action=GET {url}" in caplog.text
 
 
 @pytest.mark.parametrize("role", ["admin", "catalog_manager", "analyst", "logistics"])

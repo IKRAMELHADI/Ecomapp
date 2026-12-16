@@ -60,7 +60,8 @@ import json, os, sys, time
 from datetime import datetime, timedelta, timezone
 import httpx, jwt
 url, every, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
-claims = {"sub": "sondeur", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=2)}
+claims = {"iss": "aquasave-gateway", "aud": "aquasave-api",
+          "sub": "sondeur", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=2)}
 headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["JWT_SECRET"], algorithm="HS256")}
 known = set()
 with httpx.Client(timeout=5) as client, open(out, "a", encoding="utf-8") as f:
@@ -257,7 +258,8 @@ import json, os, sys, time
 from datetime import datetime, timedelta, timezone
 import httpx, jwt
 base, day, since, count = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
-claims = {"sub": "mesure", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=1)}
+claims = {"iss": "aquasave-gateway", "aud": "aquasave-api",
+          "sub": "mesure", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=1)}
 headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["JWT_SECRET"], algorithm="HS256")}
 out = {}
 with httpx.Client(timeout=10) as client:

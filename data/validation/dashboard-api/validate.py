@@ -31,7 +31,8 @@ STORAGE = {
 
 
 def token(roles, minutes=15, secret=None):
-    claims = {"sub": "preuve-dashboard", "roles": roles, "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes)}
+    claims = {"iss": "aquasave-gateway", "aud": "aquasave-api",
+              "sub": "preuve-dashboard", "roles": roles, "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes)}
     return jwt.encode(claims, secret or os.environ["JWT_SECRET"], algorithm="HS256")
 
 

@@ -56,7 +56,7 @@ def b64(data):
 
 def token():
     header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    claims = b64(json.dumps({"sub": "preuve-stock", "roles": ["logistics"],
+    claims = b64(json.dumps({"iss": "aquasave-gateway", "aud": "aquasave-api", "sub": "preuve-stock", "roles": ["logistics"],
                              "exp": int(time.time()) + 900}).encode())
     signature = hmac.new(ENV["JWT_SECRET"].encode(), f"{header}.{claims}".encode(), hashlib.sha256).digest()
     return f"{header}.{claims}.{b64(signature)}"

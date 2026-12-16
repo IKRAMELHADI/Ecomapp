@@ -21,6 +21,9 @@ INVENTORY_PAUSE_SECONDS = float(os.environ.get("INVENTORY_PAUSE_SECONDS", "10"))
 # Même seuil que l'alerte rupture proche de Spark : une ligne listée dans le résumé est aussi en alerte.
 LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
+# Émetteur et audience des jetons de la gateway : un jeton fait pour un autre usage est refusé.
+JWT_ISSUER = os.environ.get("JWT_ISSUER", "aquasave-gateway")
+JWT_AUDIENCE = os.environ.get("JWT_AUDIENCE", "aquasave-api")
 # Garanti par le job des KPI, qui ne compte que les événements en euros.
 CURRENCY = "EUR"
 
