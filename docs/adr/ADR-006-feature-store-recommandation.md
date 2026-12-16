@@ -10,7 +10,7 @@ La recommandation de produits est une initiative d'AquaSave, pas une exigence de
 
 Ce que disent les données :
 
-- **AquaSave n'a pas encore d'historique.** Le catalogue de démonstration compte 24 produits, en 6 catégories de 4, et le service Commandes ne prend qu'un produit par commande. Les services ne publient leurs événements que depuis le 16/12 : il n'existe que quelques commandes de recette.
+- **AquaSave n'a pas encore d'historique.** Le catalogue de démonstration compte 24 produits, en 6 catégories de 4, et le service Commandes ne prend qu'un produit par commande. Les services ne publient leurs événements que depuis le 16/12 : il n'existe que quelques commandes de recette. Depuis la même date, ces 24 produits sont dans le lake (`curated/events/products`), et les ventes AquaSave se rangent par jour et catégorie (`consumption/sales_daily_category`).
 - **Olist est le seul historique réel.** Il compte 98 199 commandes vendues sur deux ans. Mais 96,9 % des clients n'y commandent qu'une fois, et 3,3 % des commandes seulement ont plusieurs produits. Sur nos périodes de test, 431 clients sur 18 577 avaient déjà acheté.
 - **Rien ne relie les produits des deux jeux.** Faire correspondre un produit Olist à un mousseur AquaSave serait une donnée inventée.
 
@@ -61,7 +61,7 @@ Un instantané ne compte que les ventes strictement antérieures à sa date, à 
 - Elle lit la liste du produit, les variables du feature store au même instantané, et le statut du catalogue, pour écarter les produits inactifs au moment de servir.
 - Un produit neuf ou inconnu reçoit les produits populaires, sans erreur.
 - Les droits sont ceux de `/summary` : `service_account` est refusé.
-- Tant que les tables AquaSave n'existent pas, la route répond 503.
+- Tant que les tables AquaSave n'existent pas, la route répond 503. Le catalogue est dans le lake depuis le 16/12, mais les recommandations AquaSave ne sont pas calculées : c'est toujours le cas.
 
 ## Mesures
 
@@ -99,7 +99,8 @@ Ce que l'on accepte, à dire à l'oral :
 - la cascade ne propose que 2 à 3 % des produits connus : surtout des produits qui se vendent déjà ;
 - pas de recommandation par client : elle ne concernerait qu'environ 2 % des clients, et demanderait que l'API lise un historique par client, donc une donnée personnelle, même pseudonymisée ;
 - un instantané par mois, recalculé en entier à chaque lancement, et pas de base en ligne. À plus grande échelle, il faudrait n'ajouter que le dernier instantané et servir les variables depuis une base clé-valeur ;
-- un produit désactivé est retiré de la liste sans être remplacé, donc la liste peut compter moins de produits que demandé. Le statut est celui de la dernière copie du catalogue dans le lake.
+- un produit désactivé est retiré de la liste sans être remplacé, donc la liste peut compter moins de produits que demandé. Le statut est celui de la dernière copie du catalogue dans le lake ;
+- le catalogue du lake vient du fichier de départ (`data/seed/aquasave_catalog.json`), déposé en zone raw puis contrôlé en staging, et non du service Catalogue, qui n'est pas encore dans le compose. Un produit modifié dans le service n'arrive dans le lake qu'avec un nouveau dépôt du fichier. La source se remplacera par une lecture GraphQL du service ; les zones et les contrôles ne changent pas.
 
 ## Compromis CAP et BASE
 
