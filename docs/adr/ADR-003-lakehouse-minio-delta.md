@@ -122,7 +122,7 @@ Ce que l'on accepte, à dire à l'oral :
 - les jobs écrivent dans tout le bucket `checkpoints`, et un compte peut lister les noms d'objets des buckets où il écrit. Restreindre plus finement bloquerait les chemins dédiés des preuves ;
 - le compte `analyst` sert à la démonstration : les personnes passent normalement par l'API et la gateway ;
 - les secrets sont dans `.env`, pas dans un coffre ;
-- les tables de preuve (`preuve-*`, `t09`) restent dans le lake jusqu'au rendu : elles font plus de 300 des 350 tables que décrit le catalogue au 16/12 ;
+- les tables de preuve (`preuve-*`, `t09`) restent dans le lake jusqu'au rendu : elles font 321 des 367 tables que décrit le catalogue au 16/12 au soir ;
 - le chargement PostgreSQL d'Olist par Ameni lit le staging Olist avec un dixième compte, `olist-read`, créé par sa recette et absent de `minio-init` : à ajouter au tableau si l'équipe le garde.
 
 ## Compromis CAP et BASE
