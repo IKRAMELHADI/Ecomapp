@@ -40,8 +40,9 @@ RIGHTS = {
 }
 SECRETS = {name: f"LAKE_{name.removeprefix('lake-').upper()}_SECRET" for name in RIGHTS}
 SERVICES = {
-    "ingest-raw": "lake-ingest", "load-olist": "lake-ingest", "stage-events": "lake-staging",
-    "stage-olist": "lake-staging", "quality-olist": "lake-staging", "curate-olist": "lake-curated",
+    "ingest-raw": "lake-ingest", "load-olist": "lake-ingest", "load-catalog": "lake-ingest",
+    "stage-events": "lake-staging", "stage-olist": "lake-staging", "stage-catalog": "lake-staging",
+    "quality-olist": "lake-staging", "curate-olist": "lake-curated",
     "curate-events": "lake-curated",
     "spark-orders": "lake-streaming", "spark-alerts": "lake-streaming", "spark-payments": "lake-streaming",
     "payment-failures": "lake-streaming",
