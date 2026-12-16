@@ -8,6 +8,8 @@ from app.schemas.dashboard import (Alert, AlertList, AlertSources, HourPoint, Lo
 from app.schemas.recommendations import Recommendation, RecommendationList
 
 CONTRACT = yaml.safe_load((Path(__file__).parents[1] / "openapi.yaml").read_text(encoding="utf-8"))
+# Routes ouvertes : lues sans jeton, comme le catalogue.
+OPEN = {"/v1/recommendations"}
 
 
 def test_contract_and_models_have_the_same_fields():
@@ -23,8 +25,13 @@ def test_contract_routes_exist_and_are_secured():
     for path, methods in CONTRACT["paths"].items():
         assert path in served
         for operation in methods.values():
-            assert operation["security"] == [{"bearerAuth": []}]
-            assert {"200", "401", "403"} <= set(operation["responses"])
+            if path in OPEN:
+                # Sans jeton, ou avec un jeton valide ; aucun rôle exigé, donc pas de 403.
+                assert operation["security"] == [{}, {"bearerAuth": []}]
+                assert {"200", "401"} <= set(operation["responses"]) and "403" not in operation["responses"]
+            else:
+                assert operation["security"] == [{"bearerAuth": []}]
+                assert {"200", "401", "403"} <= set(operation["responses"])
 
 
 def bounds(param):

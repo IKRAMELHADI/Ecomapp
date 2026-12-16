@@ -29,6 +29,13 @@ def decode(credentials, action):
     return claims
 
 
+def optional_token(request: Request, credentials=Depends(bearer)):
+    # Route ouverte : un visiteur passe sans jeton, mais un jeton envoyé doit être valide.
+    if credentials is None:
+        return None
+    return decode(credentials, f"{request.method} {request.url.path}")
+
+
 def require_role(*allowed):
     def check(request: Request, credentials=Depends(bearer)):
         action = f"{request.method} {request.url.path}"

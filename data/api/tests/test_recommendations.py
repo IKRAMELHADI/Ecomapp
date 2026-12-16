@@ -100,11 +100,20 @@ def test_route_serves_four_products_by_default(tables):
     assert (body["as_of"], body["recommendations"][0]["orders_in_window"]) == ("2026-12-01", 12)
 
 
-@pytest.mark.parametrize("roles, status", [(None, 401), (["service_account"], 403), (["logistics"], 200)])
-def test_route_checks_the_role(tables, roles, status):
+@pytest.mark.parametrize("roles", [None, ["customer"], ["service_account"], ["logistics"]])
+def test_route_is_open_to_visitors_and_to_any_valid_token(tables, roles):
     headers = {"Authorization": f"Bearer {token(roles)}"} if roles else {}
 
-    assert client.get(URL, headers=headers).status_code == status
+    assert client.get(URL, headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("tok", ["pas-un-jwt", token(["analyst"], minutes=-1), token(["analyst"], secret="x" * 32),
+                                 token(["analyst"], aud="autre-api"), token("analyst")])
+def test_invalid_token_gives_401_even_on_the_open_route(tables, tok):
+    response = client.get(URL, headers={"Authorization": f"Bearer {tok}"})
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
 @pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 11}, {"product_id": 0}, {"product_id": "abc"},

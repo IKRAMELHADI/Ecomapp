@@ -4,8 +4,8 @@ info:
   version: 1.0.0
   description: >
     Lecture seule des KPI et des recommandations calculés par la plateforme data (Kafka, Spark, lake Delta).
-    Proposition de contrat à valider en équipe avant de rejoindre contracts/.
-    Hypothèse à confirmer : les montants du flux temps réel sont en centimes d'euro.
+    Les montants du flux temps réel sont en centimes d'euro. Les trois routes du tableau de bord sont réservées
+    aux rôles internes ; les recommandations sont ouvertes, comme la lecture du catalogue.
 servers:
   - url: http://localhost:8010
 paths:
@@ -88,7 +88,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics (proposition, hors matrice de l'énoncé)."
+          description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics (ceux de /summary : même écran)."
           content:
             application/json:
               schema:
@@ -143,8 +143,11 @@ paths:
         lues dans le lake. Sans product_id, ou pour un produit sans liste calculée (produit neuf ou inconnu),
         la réponse donne les produits populaires (fallback vrai) plutôt qu'un 404 : une fiche toute neuve affiche
         quand même des produits. Seuls des produits actifs du catalogue sont renvoyés, donc au plus limit produits.
+        Route ouverte : elle se lit sans jeton, comme le catalogue, et aucun rôle n'est exigé. Un jeton envoyé doit
+        tout de même être valide.
       operationId: getRecommendations
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: product_id
@@ -171,13 +174,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/RecommendationList"
         "401":
-          description: Jeton absent, invalide ou expiré.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics (proposition, hors matrice de l'énoncé ; service_account refusé, aucun service n'en a besoin)."
+          description: Jeton envoyé, mais invalide ou expiré. Sans jeton, la route répond.
           content:
             application/json:
               schema:
@@ -196,7 +193,9 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT HS256 avec les champs sub, roles (liste) et exp.
+      description: >
+        JWT HS256 émis par la gateway, avec iss (aquasave-gateway), aud (aquasave-api), sub, roles (liste) et exp.
+        L'API vérifie la signature, l'expiration, l'émetteur et l'audience, puis compare roles aux rôles autorisés.
   schemas:
     Summary:
       type: object
