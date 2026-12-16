@@ -1,7 +1,7 @@
 # ADR-003 : Lakehouse sur MinIO et Delta Lake, quatre zones et gouvernance
 
 - Statut : proposé par Idriss, à valider en équipe (droits par zone à valider avec Ikram)
-- Date : 4 décembre 2026
+- Date : 4 décembre 2026, mis à jour le 16 décembre 2026
 - Volet : 2, Data Lake et Lakehouse (compétences C1.3 et C2.3)
 
 ## Contexte
@@ -48,7 +48,9 @@ L'image officielle `minio/minio` n'étant plus publiée, nous utilisons le fork 
 | curated | tables métier Olist (`orders`, `sales`, `products`), avec les règles métier en colonnes (`is_sale`, `amount_check`) ; tables métier des événements Kafka (`orders`, `order_items`, `payments`, `stock_movements`, `warehouse_states`), recalculées à chaque lancement, leur quarantaine métier avec motifs, et les produits du catalogue (`products`) | agrégation | `lake-curated` | `analyst` |
 | consumption | KPI temps réel, alertes, KPI Olist par date et catégorie, ventes des événements par jour (`sales_daily`) et par jour et catégorie (`sales_daily_category`), rapport de qualité, catalogue | servi tel quel | jobs de flux, `lake-curated`, `lake-staging` (rapport) | API Dashboard, `analyst` |
 
-Le job des KPI temps réel est la seule exception au parcours : il lit Kafka directement pour garder quelques secondes de délai (voir ADR-005).
+Les flux temps réel sont l'exception au parcours : le KPI et les alertes lisent Kafka directement, par les jobs Spark et par le consommateur des refus de paiement, pour garder quelques secondes de délai (voir ADR-005).
+
+Le schéma des quatre zones, avec les sources, les jobs et les comptes, est dans `docs/architecture/lakehouse.mmd`.
 
 **Gouvernance.**
 
@@ -70,8 +72,8 @@ Le job des KPI temps réel est la seule exception au parcours : il lit Kafka dir
 | `lake-ingest` | ingest-raw, load-olist, load-catalog | raw | raw, checkpoints |
 | `lake-staging` | stage-events, stage-olist, stage-catalog, quality-olist | raw, staging | staging, checkpoints, `consumption/olist_quality` |
 | `lake-curated` | curate-olist, curate-events | staging, curated | curated, `consumption/olist_sales_daily`, `consumption/sales_daily`, `consumption/sales_daily_category` |
-| `lake-streaming` | spark-orders, spark-alerts | ses tables | `consumption/orders_per_minute`, `consumption/alerts`, checkpoints |
-| `lake-features` | features-olist | curated | `consumption/features`, `consumption/reco` |
+| `lake-streaming` | spark-orders, spark-alerts, spark-payments, payment-failures | ses tables | `consumption/orders_per_minute`, `consumption/alerts*`, `consumption/warehouse_fill`, `consumption/payment_failures`, `consumption/payment_peaks`, `consumption/cart_sessions`, checkpoints |
+| `lake-features` | features-olist, reco-olist, reco-aquasave | curated | `consumption/features`, `consumption/reco` |
 | `lake-api` | dashboard-api | consumption | aucune |
 | `lake-exporter` | data-exporter | checkpoints | aucune |
 | `lake-maintenance` | compact-lake, build-catalog, purge-lake | tout | tout |
@@ -110,7 +112,7 @@ Ce que l'on gagne :
 
 - des écritures atomiques et rejouables : un job tué au milieu d'un lot ne laisse rien de partiel, et un lot rejoué n'est pas écrit deux fois ;
 - un retour arrière en quelques secondes en cas d'erreur (`RESTORE`), démontré sur le KPI Olist ;
-- des droits vérifiables : la preuve D6a tente 396 accès (9 comptes, 13 tables, lecture, écriture et suppression, plus les listes de buckets) et les compare au tableau ci-dessus.
+- des droits vérifiables : la preuve `lake-acces` tente 558 accès (9 comptes, 19 chemins, lecture, écriture et suppression, plus les listes de buckets) et les compare au tableau ci-dessus.
 
 Ce que l'on accepte, à dire à l'oral :
 
@@ -120,7 +122,8 @@ Ce que l'on accepte, à dire à l'oral :
 - les jobs écrivent dans tout le bucket `checkpoints`, et un compte peut lister les noms d'objets des buckets où il écrit. Restreindre plus finement bloquerait les chemins dédiés des preuves ;
 - le compte `analyst` sert à la démonstration : les personnes passent normalement par l'API et la gateway ;
 - les secrets sont dans `.env`, pas dans un coffre ;
-- les tables de preuve (`preuve-*`, `t09`) restent dans le lake jusqu'au rendu.
+- les tables de preuve (`preuve-*`, `t09`) restent dans le lake jusqu'au rendu : elles font plus de 300 des 350 tables que décrit le catalogue au 16/12 ;
+- le chargement PostgreSQL d'Olist par Ameni lit le staging Olist avec un dixième compte, `olist-read`, créé par sa recette et absent de `minio-init` : à ajouter au tableau si l'équipe le garde.
 
 ## Compromis CAP et BASE
 
