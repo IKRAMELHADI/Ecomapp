@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Literal, Optional
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orders.clients.http import HttpClient
 from orders.services.errors import DependencyUnavailable, StockRejected
@@ -23,6 +23,30 @@ class PaymentResult(BaseModel):
     amount_cents: int
     currency: Literal["EUR"]
     status: Literal["succeeded", "failed"]
+
+
+class Product(BaseModel):
+    model_config = ConfigDict(strict=True)
+    product_id: int
+    name: str
+    category: str
+    price_cents: int
+    active: bool
+    attributes: Optional[dict] = None
+    description: Optional[str] = None
+
+    @field_validator("product_id", mode="before")
+    @classmethod
+    def parse_product_id(cls, v):
+        if isinstance(v, str):
+            return int(v)
+        return v
+
+
+class ProductValidationResult(BaseModel):
+    model_config = ConfigDict(strict=True)
+    product: Product
+    validated_price_cents: int
 
 
 def result(response, schema):
@@ -68,3 +92,50 @@ class PaymentsClient(HttpClient):
         if payment.order_id != checkout.order_id or payment.amount_cents != checkout.total_cents:
             raise DependencyUnavailable()
         return payment
+
+
+class CatalogClient(HttpClient):
+    def validate_product(self, product_id: int, correlation_id=None):
+        query = """
+        query GetProduct($product_id: ID!) {
+            product(product_id: $product_id) {
+                product_id
+                name
+                category
+                price_cents
+                active
+                attributes
+                description
+            }
+        }
+        """
+        body = {"query": query, "variables": {"product_id": str(product_id)}}
+        response = self.post("/graphql", body, f"orders-catalog-validate-{product_id}", correlation_id)
+        if response.status_code not in (200, 201):
+            raise DependencyUnavailable()
+        try:
+            data = response.json()
+        except Exception:
+            raise DependencyUnavailable()
+        if "errors" in data:
+            error = data["errors"][0]
+            if error.get("extensions", {}).get("code") == "NOT_FOUND":
+                raise ProductNotFound()
+            if error.get("extensions", {}).get("code") == "STORAGE_ERROR":
+                raise DependencyUnavailable()
+            raise DependencyUnavailable()
+        product_data = data.get("data", {}).get("product")
+        if product_data is None:
+            raise ProductNotFound()
+        product = Product(**product_data)
+        if not product.active:
+            raise ProductArchived()
+        return ProductValidationResult(product=product, validated_price_cents=product.price_cents)
+
+
+class ProductNotFound(Exception):
+    pass
+
+
+class ProductArchived(Exception):
+    pass

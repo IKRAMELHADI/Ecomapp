@@ -47,18 +47,7 @@ public class ReservationService {
             // RuntimeException rolls back both the new reservation and its key.
             throw new Conflict("Stock disponible insuffisant.");
         }
-        // Write stock_reserved event
-        inventoryRepository.writeOutbox("stock_reserved",
-                inserted.get().productId() + "-" + inserted.get().warehouseId(),
-                correlationId != null ? correlationId : inserted.get().id(),
-                java.util.Map.of(
-                        "reservation_id", inserted.get().id().toString(),
-                        "order_id", inserted.get().orderId(),
-                        "product_id", inserted.get().productId(),
-                        "warehouse_id", inserted.get().warehouseId(),
-                        "quantity", inserted.get().quantity(),
-                        "available_quantity", inserted.get().quantity() - inserted.get().reservedQuantity()
-                ));
+        emitStock(inserted.get(), "stock_reserved", correlationId);
         return new Creation(response(inserted.get()), true);
     }
 
@@ -88,47 +77,29 @@ public class ReservationService {
         if (!reservation.status().equals("reserved")) {
             throw new Conflict("Cette réservation est déjà dans un autre état final.");
         }
+        var warehouse = target.equals("confirmed")
+                ? inventoryRepository.lockWarehouse(reservation.warehouseId()).orElseThrow(NotFound::new) : null;
         if (!repository.finishStock(reservation, target.equals("confirmed"))) {
             throw new Conflict("Le stock réservé est incohérent ; aucune modification effectuée.");
         }
         var updated = repository.setStatus(id, target);
-        // Write outbox event for stock released or confirmed
-        if (target.equals("released")) {
-            inventoryRepository.writeOutbox("stock_released",
-                    reservation.productId() + "-" + reservation.warehouseId(),
-                    correlationId != null ? correlationId : reservation.id(),
-                    java.util.Map.of(
-                            "reservation_id", reservation.id().toString(),
-                            "order_id", reservation.orderId(),
-                            "product_id", reservation.productId(),
-                            "warehouse_id", reservation.warehouseId(),
-                            "quantity", reservation.quantity(),
-                            "available_quantity", reservation.quantity() - (target.equals("confirmed") ? reservation.quantity() : 0)
-                    ));
-        } else if (target.equals("confirmed")) {
-            inventoryRepository.writeOutbox("stock_released",
-                    reservation.productId() + "-" + reservation.warehouseId(),
-                    correlationId != null ? correlationId : reservation.id(),
-                    java.util.Map.of(
-                            "reservation_id", reservation.id().toString(),
-                            "order_id", reservation.orderId(),
-                            "product_id", reservation.productId(),
-                            "warehouse_id", reservation.warehouseId(),
-                            "quantity", reservation.quantity(),
-                            "available_quantity", 0
-                    ));
-            // Also publish warehouse_stock_updated for logistics
-            inventoryRepository.writeOutbox("warehouse_stock_updated",
-                    reservation.productId() + "-" + reservation.warehouseId(),
-                    reservation.id(),
-                    java.util.Map.of(
-                            "product_id", reservation.productId(),
-                            "warehouse_id", reservation.warehouseId(),
-                            "available_quantity", 0,
-                            "reserved_quantity", 0
-                    ));
+        UUID correlation = correlationId != null ? correlationId : id;
+        emitStock(updated, "stock_" + target, correlation);
+        if (warehouse != null) {
+            inventoryRepository.emitWarehouse(warehouse, correlation);
         }
-        return response(repository.setStatus(id, target));
+        return response(updated);
+    }
+
+    private void emitStock(Reservation reservation, String type, UUID correlationId) {
+        // The preceding UPDATE holds this row until transaction completion.
+        var stock = inventoryRepository.lockStock(reservation.productId(), reservation.warehouseId()).orElseThrow();
+        inventoryRepository.writeOutbox(type, stock.productId() + "-" + stock.warehouseId(),
+                correlationId != null ? correlationId : reservation.id(), Map.of(
+                        "reservation_id", reservation.id().toString(), "order_id", reservation.orderId(),
+                        "product_id", stock.productId(), "warehouse_id", stock.warehouseId(),
+                        "quantity", reservation.quantity(),
+                        "available_quantity", stock.quantity() - stock.reservedQuantity()));
     }
 
     private ReservationResponse response(Reservation reservation) {

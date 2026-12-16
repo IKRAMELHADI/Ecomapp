@@ -176,7 +176,9 @@ from django.test import Client
 from orders.schemas.order import OrderResponse
 with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers.order.get_runtime",forbidden),patch("psycopg.connect",forbidden):
  c=Client()
- assert c.get("/v1/orders").status_code==405
+ assert c.get("/v1/orders?limit=0").status_code==422
+ r=c.put("/v1/orders")
+ assert r.status_code==405 and r["Allow"]=="GET, POST"
  assert c.get("/v1/orders/2147483648").status_code==422
  assert c.post("/v1/orders",data="{}",content_type="text/plain").status_code==415
  r=c.post("/v1/orders",data="{}",content_type="application/json")

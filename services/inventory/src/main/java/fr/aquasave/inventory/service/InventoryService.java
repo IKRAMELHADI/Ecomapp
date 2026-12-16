@@ -34,8 +34,8 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
-    public List<StockResponse> allStock() {
-        return repository.allStock().stream()
+    public List<StockResponse> allStock(int product, int warehouse, Integer limit) {
+        return repository.allStock(product, warehouse, limit).stream()
                 .map(stock -> new StockResponse(stock.productId(), stock.warehouseId(), stock.quantity(),
                         stock.reservedQuantity(), stock.quantity() - stock.reservedQuantity()))
                 .toList();
@@ -70,6 +70,14 @@ public class InventoryService {
             throw new CapacityExceeded();
         }
         var updated = repository.setQuantity(productId, warehouse.id(), request.quantity());
+        if (updated.quantity() != current.quantity()) {
+            var correlation = java.util.UUID.randomUUID();
+            repository.writeOutbox("stock_adjusted", productId + "-" + warehouse.id(), correlation,
+                    java.util.Map.of("product_id", productId, "warehouse_id", warehouse.id(),
+                            "quantity", updated.quantity(),
+                            "available_quantity", updated.quantity() - updated.reservedQuantity()));
+            repository.emitWarehouse(warehouse, correlation);
+        }
         return new StockResponse(updated.productId(), updated.warehouseId(), updated.quantity(),
                 updated.reservedQuantity(), updated.quantity() - updated.reservedQuantity());
     }
@@ -82,6 +90,7 @@ public class InventoryService {
             throw new CapacityExceeded();
         }
         var stock = repository.createStock(request.productId(), request.warehouseId(), request.quantity());
+        repository.emitWarehouse(warehouse, java.util.UUID.randomUUID());
         return new StockResponse(stock.productId(), stock.warehouseId(), stock.quantity(),
                 stock.reservedQuantity(), stock.quantity());
     }

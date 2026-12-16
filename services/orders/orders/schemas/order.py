@@ -37,9 +37,9 @@ class OrderResponse(BaseModel):
 
 class OrderListParams(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
-    cursor: Optional[int] = Field(default=None, description="Order ID cursor for pagination (exclusive)")
+    cursor: Optional[PositiveInt] = Field(default=None, description="Order ID cursor for pagination (exclusive)")
     limit: int = Field(default=20, ge=1, le=100, description="Maximum number of orders to return")
-    status: Optional[str] = Field(default=None, description="Filter by order status")
+    status: Optional[Literal["pending","paid","preparing","shipped","delivered","payment_failed","cancelled"]] = Field(default=None, description="Filter by order status")
     customer_id: Optional[PositiveInt] = Field(default=None, description="Filter by customer ID")
 
 
@@ -54,5 +54,5 @@ class OrderListItem(BaseModel):
 
 class OrderListResponse(BaseModel):
     items: list[OrderListItem]
-    next_cursor: Optional[int] = None
+    next_cursor: Optional[PositiveInt] = None
     has_more: bool

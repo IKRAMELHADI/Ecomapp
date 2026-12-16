@@ -7,20 +7,15 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import javax.sql.DataSource;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Executors;
@@ -37,13 +32,11 @@ public class OutboxRelay {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
-    private static final DateTimeFormatter ISO_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     private final DataSource dataSource;
     private final String kafkaBootstrap;
     private final int pollIntervalMs;
     private final int batchSize;
-    private final int maxAttempts;
 
     private volatile boolean running = true;
     private KafkaProducer<String, String> producer;
@@ -54,11 +47,11 @@ public class OutboxRelay {
         this.kafkaBootstrap = System.getenv().getOrDefault("KAFKA_BOOTSTRAP", "kafka:9092");
         this.pollIntervalMs = Integer.parseInt(System.getenv().getOrDefault("OUTBOX_POLL_INTERVAL", "1000"));
         this.batchSize = Integer.parseInt(System.getenv().getOrDefault("OUTBOX_BATCH_SIZE", "100"));
-        this.maxAttempts = Integer.parseInt(System.getenv().getOrDefault("OUTBOX_MAX_ATTEMPTS", "10"));
     }
 
     @PostConstruct
     public void start() {
+        if ("false".equalsIgnoreCase(System.getenv("OUTBOX_ENABLED"))) return;
         log.info("Starting Inventory Outbox Relay");
         log.info("Kafka: {}", kafkaBootstrap);
         log.info("Poll interval: {}ms, Batch size: {}", pollIntervalMs, batchSize);
@@ -70,16 +63,15 @@ public class OutboxRelay {
         props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true");
         props.put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, 5);
         props.put(ProducerConfig.LINGER_MS_CONFIG, 5);
-        props.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "snappy");
+        props.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "gzip");
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         props.put(ProducerConfig.RETRIES_CONFIG, Integer.MAX_VALUE);
-        props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 30000);
+        props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 35000);
 
         try {
             producer = new KafkaProducer<>(props);
-            // Test connection by getting metadata
-            producer.partitionsFor("inventory.events");
+
         } catch (Exception e) {
             log.warn("Kafka not available, outbox relay will not process events: {}", e.getMessage());
             producer = null;
@@ -123,124 +115,100 @@ public class OutboxRelay {
             return;
         }
 
-        Connection conn = null;
-        try {
-            conn = DataSourceUtils.getConnection(dataSource);
+        try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
-
-            // Fetch unpublished events
-            String selectSql = """
-                SELECT event_id, event_type, event_time, aggregate_id, correlation_id, payload, attempts
-                FROM inventory.outbox
-                WHERE NOT published
-                ORDER BY event_time
-                LIMIT ?
-                FOR UPDATE SKIP LOCKED
-                """;
-
-            try (PreparedStatement stmt = conn.prepareStatement(selectSql)) {
-                stmt.setInt(1, batchSize);
-                try (ResultSet rs = stmt.executeQuery()) {
-                    while (rs.next()) {
-                        UUID eventId = UUID.fromString(rs.getString("event_id"));
-                        String eventType = rs.getString("event_type");
-                        Instant eventTime = rs.getTimestamp("event_time").toInstant();
-                        String aggregateId = rs.getString("aggregate_id");
-                        UUID correlationId = UUID.fromString(rs.getString("correlation_id"));
-                        String payloadJson = rs.getString("payload");
-                        int attempts = rs.getInt("attempts");
-
-                        try {
-                            publishEvent(eventId, eventType, eventTime, aggregateId, correlationId, payloadJson);
-                            markPublished(conn, eventId);
-                            conn.commit();
-                            log.info("Published {} for aggregate {}", eventType, aggregateId);
-                        } catch (Exception e) {
-                            conn.rollback();
-                            incrementAttempts(conn, eventId, e.getMessage());
-                            conn.commit();
-                            log.error("Failed to publish event {}: {}", eventId, e.getMessage());
-                        }
+            for (int i = 0; running && i < batchSize; i++) {
+                // Serialize publishers across JVMs. Never skip a locked predecessor.
+                try (var lock = conn.prepareStatement("SELECT pg_try_advisory_xact_lock(731, 12)");
+                     var result = lock.executeQuery()) {
+                    result.next();
+                    if (!result.getBoolean(1)) {
+                        conn.rollback();
+                        return;
                     }
                 }
+                try (var stmt = conn.prepareStatement("""
+                        SELECT * FROM inventory.outbox WHERE NOT published AND rejected_at IS NULL
+                        ORDER BY delivery_id LIMIT 1 FOR UPDATE
+                        """); var rs = stmt.executeQuery()) {
+                    if (!rs.next()) {
+                        conn.commit();
+                        return;
+                    }
+                    UUID id = rs.getObject("event_id", UUID.class);
+                    try {
+                        if (rs.getInt("schema_version") != 1) throw new IllegalArgumentException("Invalid version");
+                        publishEvent(id, rs.getString("event_type"), rs.getTimestamp("event_time").toInstant(),
+                                rs.getString("aggregate_id"), rs.getObject("correlation_id", UUID.class),
+                                rs.getString("payload"));
+                        markPublished(conn, id);
+                    } catch (IllegalArgumentException | com.fasterxml.jackson.core.JsonProcessingException invalid) {
+                        failure(conn, id, invalid, true);
+                    } catch (java.util.concurrent.ExecutionException | org.apache.kafka.common.KafkaException unavailable) {
+                        failure(conn, id, unavailable, false);
+                        conn.commit();
+                        return;
+                    }
+                    conn.commit();
+                }
             }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
-            log.error("Error processing outbox: {}", e.getMessage(), e);
-        } finally {
-            if (conn != null) {
-                DataSourceUtils.releaseConnection(conn, dataSource);
-            }
+            log.error("Outbox transaction failed", e);
         }
     }
 
-    private void publishEvent(UUID eventId, String eventType, Instant eventTime, String aggregateId, UUID correlationId, String payloadJson) {
-        String topic;
-        switch (eventType) {
-            case "stock_reserved":
-            case "stock_confirmed":
-            case "stock_released":
-                topic = "inventory.events";
-                break;
-            default:
-                log.warn("Unknown event type: {}", eventType);
-                return;
+    private void publishEvent(UUID id, String type, Instant time, String aggregate, UUID correlation, String json)
+            throws com.fasterxml.jackson.core.JsonProcessingException, InterruptedException,
+                   java.util.concurrent.ExecutionException {
+        String topic = switch (type) {
+            case "stock_reserved", "stock_released", "stock_confirmed", "stock_adjusted" -> "inventory.events";
+            case "warehouse_stock_updated" -> "logistics.events";
+            default -> throw new IllegalArgumentException("Unsupported event " + type);
+        };
+        var payload = objectMapper.readTree(json);
+        boolean warehouse = topic.equals("logistics.events");
+        var fields = warehouse ? List.of("warehouse_id", "stock_units", "capacity_units")
+                : List.of("product_id", "warehouse_id", "quantity", "available_quantity");
+        for (String field : fields) {
+            var value = payload.path(field);
+            if (!value.isIntegralNumber() || !value.canConvertToLong() || value.asLong() < 0
+                    || (field.equals("capacity_units") && value.asLong() == 0)) {
+                throw new IllegalArgumentException("Invalid " + field);
+            }
         }
-
-        Map<String, Object> eventPayload = new HashMap<>();
-        eventPayload.put("event_id", eventId.toString());
-        eventPayload.put("event_type", eventType);
-        eventPayload.put("schema_version", 1);
-        eventPayload.put("event_time", ISO_FORMATTER.format(eventTime));
-        eventPayload.put("aggregate_id", aggregateId);
-        eventPayload.put("correlation_id", correlationId.toString());
-
-        // Parse the payload JSON and add it
-        Map<String, Object> payload;
-        try {
-            payload = objectMapper.readValue(payloadJson, Map.class);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to parse payload JSON", e);
+        if (!warehouse && !type.equals("stock_adjusted")) {
+            UUID.fromString(payload.path("reservation_id").asText());
+            if (!payload.path("order_id").isIntegralNumber()) throw new IllegalArgumentException("Invalid order_id");
         }
-        eventPayload.put("payload", payload);
+        String key = (warehouse ? "" : payload.get("product_id") + "-") + payload.get("warehouse_id");
+        if (!key.equals(aggregate)) throw new IllegalArgumentException("Inconsistent aggregate");
+        String value = objectMapper.writeValueAsString(Map.of("event_id", id, "event_type", type,
+                "schema_version", 1, "event_time", time.toString(), "aggregate_id", aggregate,
+                "correlation_id", correlation, "payload", payload));
+        producer.send(new ProducerRecord<>(topic, key, value)).get();
+    }
 
-        String value;
-        try {
-            value = objectMapper.writeValueAsString(eventPayload);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to serialize event", e);
-        }
-
-        ProducerRecord<String, String> record = new ProducerRecord<>(topic, aggregateId, value);
-        try {
-            producer.send(record).get(10, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to publish to Kafka", e);
+    private void failure(Connection conn, UUID id, Exception error, boolean permanent) throws SQLException {
+        log.error("Outbox {} rejected={} reason={}", id, permanent, error.toString());
+        try (var stmt = conn.prepareStatement("""
+                UPDATE inventory.outbox SET attempts=attempts+1, last_error=?,
+                rejected_at=CASE WHEN ? THEN clock_timestamp() END WHERE event_id=?
+                """)) {
+            stmt.setString(1, error.toString());
+            stmt.setBoolean(2, permanent);
+            stmt.setObject(3, id);
+            stmt.executeUpdate();
         }
     }
 
     private void markPublished(Connection conn, UUID eventId) throws SQLException {
         String sql = "UPDATE inventory.outbox SET published = TRUE, published_at = NOW() WHERE event_id = ?";
-        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, eventId.toString());
+        try (var stmt = conn.prepareStatement(sql)) {
+            stmt.setObject(1, eventId);
             stmt.executeUpdate();
         }
     }
 
-    private void incrementAttempts(Connection conn, UUID eventId, String errorMsg) throws SQLException {
-        String sql = "UPDATE inventory.outbox SET attempts = attempts + 1, last_error = ? WHERE event_id = ?";
-        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, errorMsg != null ? errorMsg : "Unknown error");
-            stmt.setString(2, eventId.toString());
-            stmt.executeUpdate();
-        }
-    }
-
-    // Main method for standalone execution (Docker entrypoint)
-    public static void main(String[] args) {
-        // This is a Spring component, so it's normally started by Spring.
-        // For standalone execution, we need to create a Spring context.
-        // But for simplicity in Docker, we'll just log and exit.
-        log.info("OutboxRelay is a Spring component. Use Spring Boot to run it.");
-        System.exit(1);
-    }
 }

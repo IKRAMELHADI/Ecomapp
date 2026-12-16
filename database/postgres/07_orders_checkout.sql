@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS orders.checkout_requests (
     order_created_at TIMESTAMPTZ NOT NULL,
     request JSONB NOT NULL,
     stage TEXT NOT NULL DEFAULT 'created'
-        CHECK (stage IN ('created','reserved','payment_succeeded','payment_failed','confirmed','released','stock_rejected')),
+        CHECK (stage IN ('created','reserved','payment_succeeded','payment_failed','confirmed','released','stock_rejected','product_not_found','product_archived','price_mismatch')),
     reservation_id UUID,
     payment_id INTEGER,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

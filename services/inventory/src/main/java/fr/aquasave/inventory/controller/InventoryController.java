@@ -53,9 +53,11 @@ public class InventoryController {
     }
 
     @GetMapping("/v1/inventory")
-    public List<StockResponse> stock(@RequestParam(value = "product_id", required = false) String productIdStr) {
+    public List<StockResponse> stock(@RequestParam(value = "product_id", required = false) String productIdStr,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String limit) {
         if (productIdStr != null) {
-            if (productIdStr.trim().isEmpty()) {
+            if (cursor != null || limit != null || productIdStr.trim().isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
             try {
@@ -68,6 +70,16 @@ public class InventoryController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
         }
-        return service.allStock();
+        // Data API consumes the complete array when pagination is omitted.
+        try {
+            Integer size = limit == null ? null : Integer.valueOf(limit);
+            if (size != null && (size < 1 || size > 100)) throw new NumberFormatException();
+            if (cursor == null) return service.allStock(0, 0, size);
+            if (!cursor.matches("[1-9][0-9]{0,9}-[1-9][0-9]{0,9}")) throw new NumberFormatException();
+            String[] ids = cursor.split("-");
+            return service.allStock(Integer.parseInt(ids[0]), Integer.parseInt(ids[1]), size);
+        } catch (NumberFormatException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
     }
 }

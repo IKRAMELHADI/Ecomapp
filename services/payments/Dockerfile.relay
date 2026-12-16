@@ -1,13 +1,5 @@
-# Dockerfile for Payments Outbox Relay
 FROM python:3.14-slim
-
 WORKDIR /app
-
-# Install dependencies
-RUN pip install --no-cache-dir psycopg confluent-kafka
-
-# Copy the relay script
+RUN pip install --no-cache-dir "psycopg[binary]==3.3.9" "confluent-kafka==2.16.2"
 COPY payments/outbox_relay.py .
-
-# Run the relay
 CMD ["python", "-u", "outbox_relay.py"]

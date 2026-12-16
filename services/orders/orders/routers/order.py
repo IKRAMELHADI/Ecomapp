@@ -12,6 +12,7 @@ from psycopg_pool import PoolClosed, PoolTimeout, TooManyRequests
 
 from orders.clients.runtime import get_runtime
 from orders.schemas.order import CreateOrderRequest, OrderResponse, OrderListParams, OrderListResponse, OrderListItem
+from orders.repositories.order import OrderRepository
 from orders.services.checkout import CheckoutService
 from orders.services.errors import OrderError
 
@@ -68,6 +69,15 @@ def create_order(request):
     return JsonResponse(result.model_dump(mode="json"),status=201 if created else 200)
 
 
+@csrf_exempt
+def collection(request):
+    if request.method == "POST":
+        return create_order(request)
+    if request.method == "GET":
+        return list_orders(request)
+    return method_error(request, "GET, POST")
+
+
 @errors
 def get_order(request,order_id):
     if request.method!="GET":
@@ -83,16 +93,15 @@ def list_orders(request):
         return method_error(request,"GET")
     try:
         params = OrderListParams(
-            cursor=int(request.GET.get("cursor")) if request.GET.get("cursor") else None,
+            cursor=int(request.GET.get("cursor")) if "cursor" in request.GET else None,
             limit=int(request.GET.get("limit", 20)),
             status=request.GET.get("status"),
-            customer_id=int(request.GET.get("customer_id")) if request.GET.get("customer_id") else None,
+            customer_id=int(request.GET.get("customer_id")) if "customer_id" in request.GET else None,
         )
     except (ValueError, ValidationError):
         return problem(request,422,"Paramètres de pagination invalides.")
-    items, next_cursor, has_more = get_runtime().repository.list(
-        cursor=params.cursor, limit=params.limit, status=params.status, customer_id=params.customer_id
-    )
+    with get_runtime().pool.connection() as connection:
+        items, next_cursor, has_more = OrderRepository(connection).list(**params.model_dump())
     item_list = [OrderListItem(
         order_id=row["id"], created_at=row["created_at"], status=row["status"],
         stage=row["stage"], total_cents=row["total_cents"], currency="EUR"
@@ -115,7 +124,7 @@ def openapi(request):
     list_errors={str(status):{"description":description} for status,description in (
         (422,"Paramètres de pagination invalides"),(500,"Erreur interne"),(503,"Interruption rejouable"))}
     return JsonResponse({"openapi":"3.1.0","info":{"title":"AquaSave Orders","version":"0.1.0"},
-        "paths":{"/v1/orders":{"post":{"summary":"Commande EUR mono-produit ; prix de démonstration fourni par l'appelant",
+        "paths":{"/v1/orders":{"post":{"summary":"Commande EUR mono-produit avec validation Catalog",
             "parameters":[{"in":"header","name":"Idempotency-Key","required":True,"schema":{"type":"string","pattern":"^[!-~]{1,200}$"}}],
             "requestBody":{"required":True,"content":{"application/json":{"schema":CreateOrderRequest.model_json_schema()}}},
             "responses":{"201":{"description":"Commande créée, vérifier status paid ou payment_failed","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},
@@ -124,7 +133,7 @@ def openapi(request):
             "parameters":[
                 {"in":"query","name":"cursor","schema":{"type":"integer","minimum":1},"description":"Curseur exclusif (order_id)"},
                 {"in":"query","name":"limit","schema":{"type":"integer","minimum":1,"maximum":100,"default":20},"description":"Limite par page"},
-                {"in":"query","name":"status","schema":{"type":"string"},"description":"Filtrer par statut"},
+                {"in":"query","name":"status","schema":{"type":"string","enum":OrderListParams.model_json_schema()["properties"]["status"]["anyOf"][0]["enum"]},"description":"Filtrer par statut"},
                 {"in":"query","name":"customer_id","schema":{"type":"integer","minimum":1},"description":"Filtrer par client"}
             ],
             "responses":{"200":{"description":"Liste paginée des commandes","content":{"application/json":{"schema":OrderListResponse.model_json_schema()}}},**list_errors}}},

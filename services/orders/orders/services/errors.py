@@ -12,3 +12,15 @@ class DependencyUnavailable(OrderError):
 
 class StockRejected(Exception):
     pass
+
+
+class ProductNotFound(Exception):
+    pass
+
+
+class ProductArchived(Exception):
+    pass
+
+
+class PriceMismatch(Exception):
+    pass

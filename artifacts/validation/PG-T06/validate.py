@@ -1,7 +1,7 @@
 """PG-T06: disposable PostgreSQL 16 validation. No existing database is contacted.
 
 Run from the repository: python artifacts/validation/PG-T06/validate.py
-Requires Docker Desktop and host psql. Temporary passwords are excluded from evidence.
+Requires Docker Desktop and postgres:16. Temporary passwords are excluded from evidence.
 """
 import datetime as dt
 import hashlib
@@ -23,7 +23,6 @@ def main(output_dir=None):
     NAME = "validation-pg-t06-" + secrets.token_hex(5)
     SECRET = secrets.token_urlsafe(32)
     ADMIN_SECRET = secrets.token_urlsafe(32)
-    PSQL = shutil.which("psql")
     RESULTS = []
     PROTECTED = ["docker-compose.yml", ".env", "database/postgres/00_schema_snapshot.sql",
                  "database/postgres/03_create_roles.sql", "database/postgres/05_partitioning.sql"]
@@ -69,10 +68,11 @@ def main(output_dir=None):
             env["PGPASSWORD"] = SECRET
             env["PGSSLMODE"] = "disable"
             env["PGCONNECT_TIMEOUT"] = "5"
-            args = [PSQL, "-X", "-w", "-h", "127.0.0.1", "-p", str(META["port"]), "-U", "inventory_service",
+            args = ["docker", "exec", "-i", "-e", "PGPASSWORD", "-e", "PGSSLMODE", "-e", "PGCONNECT_TIMEOUT",
+                    NAME, "psql", "-X", "-w", "-h", "127.0.0.1", "-p", "5432", "-U", "inventory_service",
                     "-d", "aquasave", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-A", "-t"]
             result = execute(args, sql, env)
-            command = f"psql -X -h 127.0.0.1 -p {META['port']} -U inventory_service -d aquasave -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -A -t < SQL (PGPASSWORD en mémoire)\n{sql}"
+            command = " ".join(args) + " < SQL (PGPASSWORD via env)\n" + sql
         else:
             result = admin(sql)
             command = f"docker exec -i {NAME} psql -X -U aquasave -d aquasave -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -A -t < SQL\n{sql}"
@@ -84,8 +84,8 @@ def main(output_dir=None):
 
     created = False
     try:
-        if not PSQL:
-            raise RuntimeError("Host psql not available")
+        if not shutil.which("docker"):
+            raise RuntimeError("Docker CLI not available")
         image = execute(["docker", "image", "inspect", "postgres:16", "--format", "{{.Id}}|{{json .RepoDigests}}"])
         if image[0] != 0:
             raise RuntimeError("Image postgres:16 indisponible : " + image[2])

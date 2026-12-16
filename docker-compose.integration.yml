@@ -72,7 +72,6 @@ services:
       ORDERS_DB_PASSWORD_FILE: /run/secrets/orders_db_password
     volumes:
       - integration_postgres_data:/var/lib/postgresql/data
-      - ./database/postgres:/docker-entrypoint-initdb.d:ro
     networks:
       - aquasave-integration
     healthcheck:
@@ -97,6 +96,7 @@ services:
     container_name: aquasave-integration-inventory
     restart: "no"
     environment:
+      OUTBOX_ENABLED: "false"
       INVENTORY_HOST: "0.0.0.0"
       INVENTORY_PORT: "8081"
       INVENTORY_DB_URL: "jdbc:postgresql://postgres:5432/aquasave"
@@ -170,6 +170,7 @@ services:
       ORDERS_DB_USER: "orders_service"
       ORDERS_DB_PASSWORD_FILE: /run/secrets/orders_db_password
       INVENTORY_URL: "http://inventory:8081"
+      CATALOG_URL: "${CATALOG_URL:-http://host.docker.internal:8080}"
       PAYMENTS_URL: "http://payments:8082"
       KAFKA_BOOTSTRAP: "kafka:9092"
     ports:
@@ -205,8 +206,8 @@ services:
     container_name: aquasave-integration-orders-relay
     restart: "no"
     environment:
+      ORDERS_DB_PASSWORD_FILE: /run/secrets/orders_db_password
       KAFKA_BOOTSTRAP: "kafka:9092"
-      ORDERS_DB_DSN: "postgresql://orders_service:orders_password@postgres:5432/aquasave"
       OUTBOX_POLL_INTERVAL: "1.0"
       OUTBOX_BATCH_SIZE: "100"
     networks:
@@ -229,8 +230,8 @@ services:
     container_name: aquasave-integration-payments-relay
     restart: "no"
     environment:
+      PAYMENTS_DB_PASSWORD_FILE: /run/secrets/payments_db_password
       KAFKA_BOOTSTRAP: "kafka:9092"
-      PAYMENTS_DB_DSN: "postgresql://payments_service:payments_password@postgres:5432/aquasave"
       OUTBOX_POLL_INTERVAL: "1.0"
       OUTBOX_BATCH_SIZE: "100"
     networks:
@@ -268,7 +269,7 @@ services:
         condition: service_healthy
     secrets:
       - inventory_db_password
-    entrypoint: ["sh", "-c", "export INVENTORY_DB_PASSWORD=$(cat /run/secrets/inventory_db_password) && java -cp app.jar:BOOT-INF/lib/* fr.aquasave.inventory.outbox.OutboxRelayMain"]
+    entrypoint: ["sh", "-c", "export INVENTORY_DB_PASSWORD=$(cat /run/secrets/inventory_db_password) && java -Dloader.main=fr.aquasave.inventory.outbox.OutboxRelayMain -cp app.jar org.springframework.boot.loader.launch.PropertiesLauncher"]
 
 # ============================================================
 # Réseau dédié

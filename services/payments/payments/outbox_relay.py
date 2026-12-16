@@ -17,10 +17,7 @@ from confluent_kafka import Producer
 
 # Configuration from environment
 KAFKA_BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092")
-POSTGRES_DSN = os.environ.get(
-    "PAYMENTS_DB_DSN",
-    "postgresql://payments_service:payments_password@postgres:5432/aquasave"
-)
+POSTGRES_DSN = os.environ.get("PAYMENTS_DB_DSN", "host=postgres dbname=aquasave user=payments_service")
 POLL_INTERVAL = float(os.environ.get("OUTBOX_POLL_INTERVAL", "1.0"))
 BATCH_SIZE = int(os.environ.get("OUTBOX_BATCH_SIZE", "100"))
 MAX_ATTEMPTS = int(os.environ.get("OUTBOX_MAX_ATTEMPTS", "10"))
@@ -104,7 +101,12 @@ def main():
     sys.stderr.write(f"Poll interval: {POLL_INTERVAL}s, Batch size: {BATCH_SIZE}\n")
 
     # Connect to PostgreSQL
-    conn = psycopg.connect(POSTGRES_DSN, autocommit=True)
+    password_file = os.environ.get("PAYMENTS_DB_PASSWORD_FILE")
+    options = {}
+    if password_file:
+        from pathlib import Path
+        options["password"] = Path(password_file).read_text(encoding="utf8").rstrip("\r\n")
+    conn = psycopg.connect(POSTGRES_DSN, autocommit=True, **options)
     sys.stderr.write("Connected to PostgreSQL\n")
 
     try:
@@ -141,13 +143,12 @@ def main():
                     value = json.dumps(payload_dict, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
                     # Publish to Kafka
-                    producer.produce(topic, key=key, value=value, on_delivery=lambda err, msg: sys.stderr.write(f"Delivery {'failed: ' + str(err) if err else 'ok'}\n"))
-                    producer.poll(0)
+                    deliveries = []
+                    producer.produce(topic, key=key, value=value,
+                                     on_delivery=lambda err, msg, result=deliveries: result.append(err))
+                    if producer.flush(timeout=10) or deliveries != [None]:
+                        raise RuntimeError(f"Kafka delivery not acknowledged: {deliveries}")
 
-                    # Wait for delivery confirmation
-                    producer.flush(timeout=10)
-
-                    # Mark as published
                     mark_published(conn, event_id)
                     sys.stderr.write(f"Published {event_type} for aggregate {aggregate_id}\n")
 

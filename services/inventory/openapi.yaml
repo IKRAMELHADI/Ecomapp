@@ -83,13 +83,21 @@ paths:
       parameters:
         - in: query
           name: product_id
-          required: true
+          required: false
           schema:
             type: integer
             format: int32
             minimum: 1
             maximum: 2147483647
           example: 101
+        - in: query
+          name: cursor
+          description: "Lecture globale uniquement. Curseur exclusif product_id-warehouse_id de la derniere ligne, ordre croissant."
+          schema: {type: string, pattern: '^[1-9][0-9]{0,9}-[1-9][0-9]{0,9}$'}
+        - in: query
+          name: limit
+          description: "Lecture globale uniquement. Sans limite, toutes les lignes restantes sont renvoyees."
+          schema: {type: integer, minimum: 1, maximum: 100}
       responses:
         '200':
           description: >-
@@ -109,7 +117,7 @@ paths:
                   reserved_quantity: 2
                   available_quantity: 8
         '400':
-          description: product_id absent, non entier, non positif ou hors int32
+          description: Identifiant, limite, curseur ou combinaison de filtres invalide
         '503':
           $ref: '#/components/responses/Unavailable'
   /v1/inventory/{product_id}:

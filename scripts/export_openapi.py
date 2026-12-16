@@ -138,7 +138,7 @@ def enrich_orders(document):
     response["properties"]["stage"]["enum"] = sql_values(
         sql / "07_orders_checkout.sql", r"CHECK \(stage IN \((.*?)\)\)")
     response["properties"]["stage"]["description"] = "Checkpoint durable de la Saga ; GET ne relance pas le parcours."
-    request["description"] = "Types JSON stricts ; quantity * unit_price_cents <= 2147483647. Prix de démonstration fourni par le client, Catalog non consulté."
+    request["description"] = "Types JSON stricts ; quantity * unit_price_cents <= 2147483647. Prix fourni par le client et valide par Catalog."
     
     # Move $defs to components/schemas and replace $defs refs with components/schemas refs
     defs = document.pop("$defs", {})
@@ -222,7 +222,7 @@ def enrich_orders(document):
             if code == "503":
                 entry["headers"] = {"Retry-After": {"schema": {"type": "string", "enum": ["1"]}, "description": "Rejouer le même corps avec la même clé ; résultat potentiellement déjà engagé."}}
             if code == "405":
-                entry["headers"] = {"Allow": {"schema": {"type": "string", "enum": ["POST" if operation is post else "GET"]}}}
+                entry["headers"] = {"Allow": {"schema": {"type": "string", "enum": ["GET" if operation is get else "GET, POST"]}}}
     get["parameters"][0]["schema"].update(format="int32", maximum=INT32_MAX)
     post["parameters"][0]["schema"].update(minLength=1, maxLength=200)
     post["description"] = "201/200 ne suffit pas : lire status, stage et retryable. Paiement refusé : payment_failed/released. Stock refusé : 409. Après 503, rejouer la même clé et le même corps ; ne pas libérer un paiement de résultat inconnu."

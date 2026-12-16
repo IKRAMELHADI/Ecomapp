@@ -6,7 +6,7 @@ info:
 paths:
   /v1/orders:
     post:
-      summary: Commande EUR mono-produit ; prix de démonstration fourni par l'appelant
+      summary: Commande EUR mono-produit avec validation Catalog
       parameters:
       - in: header
         name: Idempotency-Key
@@ -77,7 +77,7 @@ paths:
               schema:
                 type: string
                 enum:
-                - POST
+                - GET, POST
         '404':
           description: Client introuvable
           content:
@@ -120,6 +120,14 @@ paths:
         name: status
         schema: &id003
           type: string
+          enum:
+          - pending
+          - paid
+          - preparing
+          - shipped
+          - delivered
+          - payment_failed
+          - cancelled
         description: Filtrer par statut
       - in: query
         name: customer_id
@@ -172,7 +180,7 @@ paths:
               schema:
                 type: string
                 enum:
-                - GET
+                - GET, POST
       description: Liste paginée des commandes avec filtres optionnels.
   /v1/orders/{order_id}:
     get:
@@ -290,8 +298,8 @@ components:
       - currency
       title: CreateOrderRequest
       type: object
-      description: Types JSON stricts ; quantity * unit_price_cents <= 2147483647. Prix de démonstration fourni
-        par le client, Catalog non consulté.
+      description: Types JSON stricts ; quantity * unit_price_cents <= 2147483647. Prix fourni par le client et
+        valide par Catalog.
     OrderResponse:
       properties:
         order_id:
@@ -326,6 +334,9 @@ components:
           - confirmed
           - released
           - stock_rejected
+          - product_not_found
+          - product_archived
+          - price_mismatch
           description: Checkpoint durable de la Saga ; GET ne relance pas le parcours.
         total_cents:
           title: Total Cents
@@ -403,7 +414,9 @@ components:
           type: array
         next_cursor:
           anyOf:
-          - type: integer
+          - exclusiveMinimum: 0
+            maximum: 2147483647
+            type: integer
           - type: 'null'
           default: null
           title: Next Cursor

@@ -4,13 +4,14 @@ import uuid
 from orders.repositories.order import OrderRepository
 from orders.schemas.order import OrderResponse
 from orders.services.errors import DependencyUnavailable, OrderError, StockRejected
+from orders.clients.business import ProductNotFound, ProductArchived as BizProductArchived
 
 
 def response(checkout):
-    return OrderResponse(order_id=checkout.order_id,created_at=checkout.order_created_at,status=checkout.status,
-                         stage=checkout.stage,total_cents=checkout.total_cents,currency=checkout.request["currency"],
-                         reservation_id=checkout.reservation_id,payment_id=checkout.payment_id,
-                         retryable=checkout.stage not in ("confirmed","released","stock_rejected"))
+    return OrderResponse(order_id=checkout.order_id, created_at=checkout.order_created_at, status=checkout.status,
+                         stage=checkout.stage, total_cents=checkout.total_cents, currency=checkout.request["currency"],
+                         reservation_id=checkout.reservation_id, payment_id=checkout.payment_id,
+                         retryable=checkout.stage not in ("confirmed", "released", "stock_rejected", "product_not_found", "product_archived", "price_mismatch"))
 
 
 class CheckoutService:
@@ -30,8 +31,8 @@ class CheckoutService:
         with self.runtime.pool.connection() as connection:
             # Session lock survives local commits; each key has a single orchestrator.
             # It is automatically released by PostgreSQL if the process/connection dies.
-            deadline = time.monotonic()+1
-            while not connection.execute("SELECT pg_try_advisory_lock(hashtextextended(%s,731)) AS acquired",(key,)).fetchone()["acquired"]:
+            deadline = time.monotonic() + 1
+            while not connection.execute("SELECT pg_try_advisory_lock(hashtextextended(%s,731)) AS acquired", (key,)).fetchone()["acquired"]:
                 if time.monotonic() >= deadline:
                     raise OrderError(503, "Cette demande est déjà en cours ; rejouer la même clé.", retryable=True)
                 time.sleep(0.02)
@@ -39,74 +40,120 @@ class CheckoutService:
                 repository = OrderRepository(connection)
                 checkout = repository.load(key)
                 created = checkout is None
-                if checkout and checkout.request != body:
-                    raise OrderError(409, "Cette clé d'idempotence correspond à une autre demande.")
-                checkout = checkout or repository.create(key,body)
+                if checkout:
+                    # Compare only the original request fields (exclude validated fields added by Catalog)
+                    original_fields = {"customer_id", "product_id", "warehouse_id", "quantity", "unit_price_cents", "currency"}
+                    stored_original = {k: v for k, v in checkout.request.items() if k in original_fields}
+                    if stored_original != body:
+                        raise OrderError(409, "Cette clé d'idempotence correspond à une autre demande.")
 
-                # Generate correlation_id for the entire saga (only on first creation)
-                correlation_id = uuid.uuid4()
+                # Generate correlation_id for the entire saga
+                correlation_id = checkout.correlation_id if checkout else uuid.uuid4()
+
+                # Validate product with Catalog and get canonical price (before creating order)
                 if created:
-                    # Write order_created event
-                    repository.write_outbox("order_created", checkout.order_id, correlation_id, {
-                        "order_id": checkout.order_id,
-                        "customer_id": checkout.request["customer_id"],
-                        "currency": checkout.request["currency"],
-                        "items": [{
-                            "product_id": checkout.request["product_id"],
-                            "quantity": checkout.request["quantity"],
-                            "unit_price_cents": checkout.request["unit_price_cents"]
-                        }],
-                        "total_cents": checkout.total_cents,
-                    })
+                    # Validate customer exists
+                    if not repository.validate_customer(body["customer_id"]):
+                        raise OrderError(404, "Client introuvable.")
+
+                    # Validate product with Catalog and get canonical price
+                    try:
+                        validation = self.runtime.catalog.validate_product(body["product_id"], correlation_id)
+                    except ProductNotFound:
+                        raise OrderError(404, "Produit introuvable.", stage="product_not_found", retryable=False)
+                    except BizProductArchived:
+                        raise OrderError(409, "Produit archivé ; commande annulée.", stage="product_archived", retryable=False)
+                    except DependencyUnavailable:
+                        raise OrderError(503, "Service Catalogue temporairement indisponible ; réessayez plus tard.", retryable=True)
+
+                    # Check price matches catalog
+                    catalog_price = validation.validated_price_cents
+                    client_price = body["unit_price_cents"]
+                    if catalog_price != client_price:
+                        raise OrderError(409, f"Prix invalide. Prix catalogue: {catalog_price} centimes, prix fourni: {client_price} centimes.", stage="price_mismatch", retryable=False)
+
+                    # Create checkout with validated request
+                    validated_request = dict(body)
+                    validated_request["unit_price_cents"] = catalog_price
+                    validated_request["validated_price_cents"] = catalog_price
+                    validated_request["catalog_product_name"] = validation.product.name
+                    with connection.transaction():
+                        checkout = repository.create(key, validated_request, correlation_id)
+
+                        # Write order_created event with validated price
+                        repository.write_outbox("order_created", checkout.order_id, correlation_id, {
+                            "order_id": checkout.order_id,
+                            "customer_id": checkout.request["customer_id"],
+                            "currency": checkout.request["currency"],
+                            "items": [{
+                                "product_id": checkout.request["product_id"],
+                                "warehouse_id": checkout.request["warehouse_id"],
+                                "quantity": checkout.request["quantity"],
+                                "unit_price_cents": catalog_price
+                            }],
+                            "total_cents": checkout.total_cents,
+                        })
+                else:
+                    # For retries, check terminal stages first
+                    terminal_stages = {
+                        "stock_rejected": (409, "Stock indisponible ; commande annulée."),
+                        "product_not_found": (404, "Produit introuvable."),
+                        "product_archived": (409, "Produit archivé ; commande annulée."),
+                        "price_mismatch": (409, "Prix invalide."),
+                        "confirmed": (200, None),
+                        "released": (200, "Paiement échoué ; stock libéré."),
+                    }
+                    if checkout.stage in terminal_stages:
+                        status, detail = terminal_stages[checkout.stage]
+                        if status == 200:
+                            return response(checkout), False
+                        raise OrderError(status, detail, stage=checkout.stage, order_id=checkout.order_id, retryable=False)
 
                 try:
                     if checkout.stage == "created":
                         try:
                             reservation = self.runtime.inventory.reserve(checkout, correlation_id)
                         except StockRejected:
-                            checkout = repository.advance(checkout,"stock_rejected",status="cancelled")
-                            # Write order_failed event
-                            repository.write_outbox("order_failed", checkout.order_id, correlation_id, {
-                                "order_id": checkout.order_id,
-                                "status": "cancelled",
-                                "total_cents": checkout.total_cents,
-                                "currency": checkout.request["currency"],
-                                "reason": "stock_rejected"
-                            })
+                            with connection.transaction():
+                                checkout = repository.advance(checkout, "stock_rejected", status="cancelled")
+                                repository.write_outbox("order_failed", checkout.order_id, correlation_id, {
+                                    "order_id": checkout.order_id,
+                                    "status": "cancelled",
+                                    "total_cents": checkout.total_cents,
+                                    "currency": checkout.request["currency"],
+                                    "reason": "stock_rejected"
+                                })
+                            raise OrderError(409, "Stock indisponible ; commande annulée.", stage="stock_rejected", order_id=checkout.order_id, retryable=False)
                         else:
-                            checkout = repository.advance(checkout,"reserved",reservation_id=reservation.id)
+                            checkout = repository.advance(checkout, "reserved", reservation_id=reservation.id)
                     if checkout.stage == "reserved":
                         payment = self.runtime.payments.pay(checkout, correlation_id)
-                        checkout = repository.advance(checkout,"payment_succeeded" if payment.status=="succeeded" else "payment_failed",payment_id=payment.id)
-                    if checkout.stage in ("payment_succeeded","payment_failed"):
+                        checkout = repository.advance(checkout, "payment_succeeded" if payment.status == "succeeded" else "payment_failed", payment_id=payment.id)
+                    if checkout.stage in ("payment_succeeded", "payment_failed"):
                         confirm = checkout.stage == "payment_succeeded"
-                        self.runtime.inventory.finish(checkout,confirm, correlation_id)
+                        self.runtime.inventory.finish(checkout, confirm, correlation_id)
                         if confirm:
-                            checkout = repository.advance(checkout,"confirmed",status="paid")
-                            # Write order_confirmed event (only on successful payment)
-                            repository.write_outbox("order_confirmed", checkout.order_id, correlation_id, {
-                                "order_id": checkout.order_id,
-                                "status": "paid",
-                                "total_cents": checkout.total_cents,
-                                "currency": checkout.request["currency"],
-                            })
+                            with connection.transaction():
+                                checkout = repository.advance(checkout, "confirmed", status="paid")
+                                repository.write_outbox("order_confirmed", checkout.order_id, correlation_id, {
+                                    "order_id": checkout.order_id,
+                                    "status": "paid",
+                                    "total_cents": checkout.total_cents,
+                                    "currency": checkout.request["currency"],
+                                })
                         else:
-                            checkout = repository.advance(checkout,"released",status="payment_failed")
-                            # Write order_failed event
-                            repository.write_outbox("order_failed", checkout.order_id, correlation_id, {
-                                "order_id": checkout.order_id,
-                                "status": "payment_failed",
-                                "total_cents": checkout.total_cents,
-                                "currency": checkout.request["currency"],
-                                "reason": "payment_failed"
-                            })
+                            with connection.transaction():
+                                checkout = repository.advance(checkout, "released", status="payment_failed")
+                                repository.write_outbox("order_failed", checkout.order_id, correlation_id, {
+                                    "order_id": checkout.order_id,
+                                    "status": "payment_failed",
+                                    "total_cents": checkout.total_cents,
+                                    "currency": checkout.request["currency"],
+                                    "reason": "payment_failed"
+                                })
                 except DependencyUnavailable:
-                    # Preserve the last committed checkpoint. Never release stock while
-                    # the payment result is unknown: a retry resolves it with the same key.
-                    raise OrderError(503,"Parcours interrompu ; rejouer la même demande avec la même clé.",
-                                     order_id=checkout.order_id,stage=checkout.stage,retryable=True) from None
-                if checkout.stage == "stock_rejected":
-                    raise OrderError(409,"Stock indisponible ; commande annulée.",order_id=checkout.order_id,stage=checkout.stage,retryable=False)
-                return response(checkout),created
+                    raise OrderError(503, "Parcours interrompu ; rejouer la même demande avec la même clé.",
+                                     order_id=checkout.order_id, stage=checkout.stage, retryable=True) from None
+                return response(checkout), created
             finally:
-                connection.execute("SELECT pg_advisory_unlock(hashtextextended(%s,731))",(key,))
+                connection.execute("SELECT pg_advisory_unlock(hashtextextended(%s,731))", (key,))

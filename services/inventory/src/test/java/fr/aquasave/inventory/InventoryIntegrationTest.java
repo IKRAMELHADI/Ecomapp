@@ -48,7 +48,7 @@ class InventoryIntegrationTest {
         try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var statement = connection.createStatement()) {
             var directory = Path.of(System.getProperty("aquasave.root"), "database", "postgres");
-            for (String file : new String[]{"00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "10_inventory_outbox.sql"}) {
+            for (String file : new String[]{"00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "10_inventory_outbox.sql", "12_inventory_delivery.sql"}) {
                 String sql = Files.readString(directory.resolve(file)).lines()
                         .filter(line -> !line.startsWith("\\"))
                         .collect(Collectors.joining("\n"));
@@ -71,7 +71,7 @@ class InventoryIntegrationTest {
         try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var statement = connection.createStatement()) {
             statement.execute("""
-                    TRUNCATE inventory.stock_reservations, inventory.stock, inventory.warehouses RESTART IDENTITY CASCADE;
+                    TRUNCATE inventory.outbox, inventory.stock_reservations, inventory.stock, inventory.warehouses RESTART IDENTITY CASCADE;
                     INSERT INTO inventory.warehouses(id, name, capacity_units)
                     VALUES (1, 'Paris', 100), (2, 'Lyon', 200);
                     SELECT setval('inventory.warehouses_id_seq', 2);
@@ -429,6 +429,28 @@ class InventoryIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"confirm", "release"})
+    void stockEventsReflectCommittedState(String action) throws Exception {
+        jdbc.update("UPDATE inventory.stock SET quantity=20,reserved_quantity=0 WHERE product_id=101 AND warehouse_id=1");
+        String id = reservationId(reserve(5, "snapshot"));
+        assertStock(20, 5);
+        assertThat(post("/v1/reservations/" + id + "/" + action, "").statusCode()).isEqualTo(200);
+        int physical = action.equals("confirm") ? 15 : 20;
+        assertStock(physical, 0);
+        assertThat(updateStock(101, adjustment(1, 4, physical)).join().statusCode()).isEqualTo(200);
+        assertThat(updateStock(101, adjustment(1, 9, physical)).join().statusCode()).isEqualTo(409);
+        assertThat(jdbc.queryForList("""
+                SELECT event_type || ':' || (payload->>'available_quantity')
+                FROM inventory.outbox WHERE aggregate_id='101-1' ORDER BY delivery_id
+                """, String.class)).containsExactly("stock_reserved:15",
+                action.equals("confirm") ? "stock_confirmed:15" : "stock_released:20", "stock_adjusted:4");
+        assertThat(jdbc.queryForObject("""
+                SELECT payload->>'stock_units' FROM inventory.outbox
+                WHERE event_type='warehouse_stock_updated' ORDER BY delivery_id DESC LIMIT 1
+                """, String.class)).isEqualTo("4");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"confirm", "release"})
     void terminalActionIsIdempotentAndCannotBeReversed(String action) throws Exception {
         String id = reservationId(reserve(3, "terminal"));
         String path = "/v1/reservations/" + id + "/" + action;
@@ -585,6 +607,19 @@ class InventoryIntegrationTest {
         assertThat(JsonPath.<Integer>read(response.body(), "$.length()")).isEqualTo(2);
         assertThat(JsonPath.<String>read(response.body(), "$[0].name")).isEqualTo("Paris");
         assertThat(JsonPath.<Integer>read(response.body(), "$[1].capacity_units")).isEqualTo(200);
+    }
+
+    @Test
+    void globalStockCursorIsExclusiveAcrossWarehouses() throws Exception {
+        assertThat(JsonPath.<Integer>read(get("/v1/inventory").body(), "$.length()")).isEqualTo(3);
+        var page = get("/v1/inventory?limit=1&cursor=101-1");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Integer>read(page.body(), "$.length()")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(page.body(), "$[0].warehouse_id")).isEqualTo(2);
+        assertThat(JsonPath.<Integer>read(get("/v1/inventory?cursor=101-2").body(), "$[0].product_id")).isEqualTo(102);
+        assertThat(get("/v1/inventory?cursor=102-1").body()).isEqualTo("[]");
+        assertThat(get("/v1/inventory?limit=101").statusCode()).isEqualTo(400);
+        assertThat(get("/v1/inventory?cursor=101").statusCode()).isEqualTo(400);
     }
 
     @Test

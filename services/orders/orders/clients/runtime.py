@@ -4,8 +4,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from orders.config import Settings
-from orders.clients.business import InventoryClient, PaymentsClient
-from orders.repositories.order import OrderRepository
+from orders.clients.business import InventoryClient, PaymentsClient, CatalogClient
 
 
 class Runtime:
@@ -15,14 +14,15 @@ class Runtime:
                     "user": settings.user, "password": settings.password, "autocommit": True,
                     "connect_timeout": 3, "options": "-c statement_timeout=3000 -c lock_timeout=3000",
                     "row_factory": dict_row})
-        self.repository = OrderRepository(self.pool)
         self.inventory = InventoryClient(settings.inventory_url)
         self.payments = PaymentsClient(settings.payments_url)
+        self.catalog = CatalogClient(settings.catalog_url)
 
     def close(self):
         self.pool.close()
         self.inventory.close()
         self.payments.close()
+        self.catalog.close()
 
 
 _runtime = None

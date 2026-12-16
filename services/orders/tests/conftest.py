@@ -1,4 +1,4 @@
-"""Real Inventory + Payments on a disposable PostgreSQL; never the project database."""
+"""Real Inventory + Payments + Catalog on a disposable PostgreSQL + disposable MongoDB; never the project database."""
 from pathlib import Path
 import os
 import secrets
@@ -39,6 +39,8 @@ def platform():
     owner_password=secrets.token_urlsafe(24)
     credentials={role:secrets.token_urlsafe(24) for role in ("orders_service","payments_service","inventory_service")}
     processes={}
+    mongo_name=name+"-mongo"
+    mongo_started=False
     env=os.environ.copy()
     env["POSTGRES_PASSWORD"]=owner_password
     patch=pytest.MonkeyPatch()
@@ -56,7 +58,7 @@ def platform():
                 process.kill(); process.wait(timeout=5)
 
     try:
-        jar=ROOT/"services/inventory/target/inventory-0.1.0-SNAPSHOT.jar"
+        jar=Path(os.environ.get("TEST_INVENTORY_JAR", ROOT/"services/inventory/target/inventory-0.1.0-SNAPSHOT-app.jar"))
         assert jar.exists(),"Build the Inventory JAR before running Orders integration tests"
         sources=list((ROOT/"services/inventory/src/main").rglob("*.java"))+list((ROOT/"services/inventory/src/main").rglob("*.properties"))
         assert jar.stat().st_mtime>=max(p.stat().st_mtime for p in sources),"Inventory JAR is stale; rebuild it"
@@ -64,10 +66,10 @@ def platform():
                "--mount","type=tmpfs,destination=/var/lib/postgresql/data,tmpfs-size=536870912",
                "-p","127.0.0.1::5432","-e","POSTGRES_USER=aquasave","-e","POSTGRES_DB=aquasave",
                "-e","POSTGRES_PASSWORD","-e","POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256","postgres:16")
-        port=int(docker("port",name,"5432/tcp").rsplit(":",1)[1])
+        pg_port=int(docker("port",name,"5432/tcp").rsplit(":",1)[1])
 
         def connect():
-            return psycopg.connect(host="127.0.0.1",port=port,dbname="aquasave",user="aquasave",
+            return psycopg.connect(host="127.0.0.1",port=pg_port,dbname="aquasave",user="aquasave",
                                    password=owner_password,connect_timeout=2,autocommit=True)
 
         for _ in range(40):
@@ -79,55 +81,95 @@ def platform():
         else:
             pytest.fail("Disposable PostgreSQL did not become ready")
         with connect() as connection:
-            for filename in ("00_schema_snapshot.sql","03_create_roles.sql","05_partitioning.sql","06_payments_currency.sql","07_orders_checkout.sql","08_orders_outbox.sql","09_payments_outbox.sql","10_inventory_outbox.sql"):
+            for filename in ("00_schema_snapshot.sql","03_create_roles.sql","05_partitioning.sql","06_payments_currency.sql","07_orders_checkout.sql","08_orders_outbox.sql","09_payments_outbox.sql","10_inventory_outbox.sql","11_saga_correlation.sql","12_inventory_delivery.sql"):
                 connection.execute(script(filename))
             for role,password in credentials.items():
                 connection.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role),sql.Literal(password)))
-        inventory_port,payments_port=free_port(),free_port()
-        inventory_url=f"http://127.0.0.1:{inventory_port}"
-        payments_url=f"http://127.0.0.1:{payments_port}"
+
+        docker("run","-d","--pull=never","--name",mongo_name,"-p","127.0.0.1::27017","mongo:8")
+        mongo_started=True
+        mongo_port=int(docker("port",mongo_name,"27017/tcp").rsplit(":",1)[1])
+        import pymongo
+        mongo_client = pymongo.MongoClient(f"mongodb://127.0.0.1:{mongo_port}", serverSelectionTimeoutMS=5000)
+        mongo_client.admin.command("ping")
+        catalog_db = mongo_client["catalog"]
+        products_collection = catalog_db["products"]
+        products_collection.create_index("product_id", unique=True)
+        products_collection.update_one(
+            {"product_id": 101},
+            {"$setOnInsert": {
+                "product_id": 101,
+                "name": "Produit Test",
+                "category": "Test",
+                "description": "Produit pour tests",
+                "price_cents": 750,
+                "active": True,
+                "attributes": {"test": True}
+            }},
+            upsert=True
+        )
+
+        inventory_port, payments_port, catalog_port = free_port(), free_port(), free_port()
+        inventory_url = f"http://127.0.0.1:{inventory_port}"
+        payments_url = f"http://127.0.0.1:{payments_port}"
+        catalog_url = f"http://127.0.0.1:{catalog_port}"
 
         def start(service):
-            child_env=os.environ.copy()
-            if service=="inventory":
-                child_env.update(INVENTORY_DB_URL=f"jdbc:postgresql://127.0.0.1:{port}/aquasave",INVENTORY_DB_USER="inventory_service",
-                                 INVENTORY_DB_PASSWORD=credentials["inventory_service"],INVENTORY_HOST="127.0.0.1",INVENTORY_PORT=str(inventory_port))
-                java=str(Path(os.environ["JAVA_HOME"])/"bin/java.exe") if os.name=="nt" else "java"
-                args=[java,"-jar",str(jar),"--debug=false","--logging.level.root=WARN"]
-                cwd=ROOT/"services/inventory"
-                probe=inventory_url+"/v1/warehouses"
-            else:
-                child_env.update(PAYMENTS_DB_HOST="127.0.0.1",PAYMENTS_DB_PORT=str(port),PAYMENTS_DB_NAME="aquasave",
-                                 PAYMENTS_DB_USER="payments_service",PAYMENTS_DB_PASSWORD=credentials["payments_service"])
-                args=[sys.executable,"-B","-m","uvicorn","payments.main:create_app","--factory","--host","127.0.0.1",
-                      "--port",str(payments_port),"--no-access-log","--log-level","warning"]
-                cwd=ROOT/"services/payments"
-                probe=payments_url+"/openapi.json"
-            process=subprocess.Popen(args,cwd=cwd,env=child_env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-            processes[service]=process
-            for _ in range(80):
+            child_env = os.environ.copy()
+            if service == "inventory":
+                child_env.update(INVENTORY_DB_URL=f"jdbc:postgresql://127.0.0.1:{pg_port}/aquasave", INVENTORY_DB_USER="inventory_service",
+                                 INVENTORY_DB_PASSWORD=credentials["inventory_service"], INVENTORY_HOST="127.0.0.1", OUTBOX_ENABLED="false", INVENTORY_PORT=str(inventory_port))
+                java = str(Path(os.environ["JAVA_HOME"])/"bin/java.exe") if os.name=="nt" else "java"
+                args = [java, "-jar", str(jar), "--debug=false", "--logging.level.root=WARN"]
+                cwd = ROOT/"services/inventory"
+                probe = inventory_url + "/v1/warehouses"
+            elif service == "payments":
+                child_env.update(PAYMENTS_DB_HOST="127.0.0.1", PAYMENTS_DB_PORT=str(pg_port), PAYMENTS_DB_NAME="aquasave",
+                                 PAYMENTS_DB_USER="payments_service", PAYMENTS_DB_PASSWORD=credentials["payments_service"])
+                args = [sys.executable, "-B", "-m", "uvicorn", "payments.main:create_app", "--factory", "--host", "127.0.0.1",
+                      "--port", str(payments_port), "--no-access-log", "--log-level", "warning"]
+                cwd = ROOT/"services/payments"
+                probe = payments_url + "/openapi.json"
+            else:  # catalog
+                child_env.update(
+                    CATALOG_MONGO_URI=f"mongodb://127.0.0.1:{mongo_port}",
+                    CATALOG_MONGO_DB="catalog",
+                    MONGO_ROOT_USER="aquasave",
+                    MONGO_ROOT_PASSWORD="aquasave",
+                    AQUASAVE_JWT_SECRET="test-secret-key-for-testing-purposes-only-32chars",
+                    AQUASAVE_ACCOUNTS="{}",
+                )
+                args = [sys.executable, "-B", "-m", "uvicorn", "services.catalog.app:app", "--host", "127.0.0.1",
+                      "--port", str(catalog_port), "--no-access-log", "--log-level", "warning"]
+                cwd = ROOT
+                probe = catalog_url + "/health"
+            process = subprocess.Popen(args, cwd=cwd, env=child_env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            processes[service] = process
+            for _ in range(120):
                 if process.poll() is not None:
                     raise RuntimeError(f"Temporary {service} process exited")
                 try:
-                    with urllib.request.urlopen(probe,timeout=2) as response:
-                        if response.status==200:
+                    with urllib.request.urlopen(probe, timeout=2) as response:
+                        if response.status == 200:
                             return
                 except OSError:
                     time.sleep(0.25)
             raise RuntimeError(f"Temporary {service} did not become ready")
 
-        start("inventory"); start("payments")
-        for key,value in {"ORDERS_DB_HOST":"127.0.0.1","ORDERS_DB_PORT":str(port),"ORDERS_DB_NAME":"aquasave",
-                          "ORDERS_DB_USER":"orders_service","ORDERS_DB_PASSWORD":credentials["orders_service"],
-                          "INVENTORY_URL":inventory_url,"PAYMENTS_URL":payments_url}.items():
-            patch.setenv(key,value)
-        yield {"connect":connect,"start":start,"stop":stop}
+        start("inventory"); start("payments"); start("catalog")
+        for key, value in {"ORDERS_DB_HOST": "127.0.0.1", "ORDERS_DB_PORT": str(pg_port), "ORDERS_DB_NAME": "aquasave",
+                          "ORDERS_DB_USER": "orders_service", "ORDERS_DB_PASSWORD": credentials["orders_service"],
+                          "INVENTORY_URL": inventory_url, "PAYMENTS_URL": payments_url, "CATALOG_URL": catalog_url}.items():
+            patch.setenv(key, value)
+        yield {"connect": connect, "start": start, "stop": stop}
     finally:
         close_runtime()
-        stop("payments"); stop("inventory")
+        stop("payments"); stop("inventory"); stop("catalog")
         patch.undo()
-        cleanup=subprocess.run(["docker","rm","-f",name],capture_output=True,text=True,timeout=30)
+        if mongo_started:
+            docker("rm","-fv",mongo_name)
+        cleanup = subprocess.run(["docker", "rm", "-f", name], capture_output=True, text=True, timeout=30)
         if cleanup.returncode:
             pytest.fail("Disposable Orders container cleanup failed")
 
@@ -140,7 +182,7 @@ def clean(platform):
     runtime.payments.breaker=CircuitBreaker()
     with platform["connect"]() as connection:
         connection.execute("""
-            TRUNCATE orders.checkout_requests,orders.order_items,orders.orders,orders.customers,
+            TRUNCATE orders.outbox,inventory.outbox,payments.outbox,orders.checkout_requests,orders.order_items,orders.orders,orders.customers,
                      inventory.stock_reservations,inventory.stock,inventory.warehouses,payments.payments
                      RESTART IDENTITY CASCADE;
             INSERT INTO orders.customers(id,name,email) VALUES (1,'Orders test','orders-test@example.invalid');

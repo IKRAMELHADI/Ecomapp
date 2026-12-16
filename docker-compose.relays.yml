@@ -1,0 +1,51 @@
+# Overlay for the Data branch root Compose, never for the ZooKeeper development stack.
+# AQUASAVE_ROOT is the absolute directory containing services/ and secrets/.
+# Requires a provisioned aquasave database with migrations 00 through 12.
+x-relay: &relay
+  restart: on-failure
+  depends_on:
+    postgres:
+      condition: service_healthy
+    kafka-init:
+      condition: service_completed_successfully
+
+services:
+  inventory-relay:
+    <<: *relay
+    build: ${AQUASAVE_ROOT:?required}/services/inventory
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/aquasave
+    secrets: [inventory_db_password]
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        export INVENTORY_DB_PASSWORD="$$(cat /run/secrets/inventory_db_password)"
+        exec java -Dloader.main=fr.aquasave.inventory.outbox.OutboxRelayMain -cp app.jar org.springframework.boot.loader.launch.PropertiesLauncher
+  orders-relay:
+    <<: *relay
+    build:
+      context: ${AQUASAVE_ROOT:?required}/services/orders
+      dockerfile: Dockerfile.relay
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      ORDERS_DB_PASSWORD_FILE: /run/secrets/orders_db_password
+    secrets: [orders_db_password]
+  payments-relay:
+    <<: *relay
+    build:
+      context: ${AQUASAVE_ROOT:?required}/services/payments
+      dockerfile: Dockerfile.relay
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      PAYMENTS_DB_PASSWORD_FILE: /run/secrets/payments_db_password
+    secrets: [payments_db_password]
+
+secrets:
+  inventory_db_password:
+    file: ${AQUASAVE_ROOT:?required}/secrets/inventory_db_password.txt
+  orders_db_password:
+    file: ${AQUASAVE_ROOT:?required}/secrets/orders_db_password.txt
+  payments_db_password:
+    file: ${AQUASAVE_ROOT:?required}/secrets/payments_db_password.txt

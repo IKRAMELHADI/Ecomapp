@@ -107,7 +107,7 @@ docker cp $BackupFile "${TargetContainerName}:/tmp/restore.dump"
 
 # D'abord initialiser le schéma canonique (00→03→05→06→07)
 Write-Log "Initialisation du schéma canonique..."
-$scripts = @("00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "06_payments_currency.sql", "07_orders_checkout.sql")
+$scripts = @("00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "06_payments_currency.sql", "07_orders_checkout.sql", "08_orders_outbox.sql", "09_payments_outbox.sql", "10_inventory_outbox.sql", "11_saga_correlation.sql", "12_inventory_delivery.sql")
 foreach ($script in $scripts) {
     $scriptPath = "C:\Users\User\Desktop\MS_Efrei\Data_Use_Case\Ecomapp\database\postgres\$script"
     Write-Log "Application: $script"

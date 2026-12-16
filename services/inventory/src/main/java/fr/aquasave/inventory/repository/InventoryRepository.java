@@ -40,7 +40,7 @@ public class InventoryRepository {
     public Optional<Stock> lockStock(int productId, int warehouseId) {
         return jdbc.query("""
                 SELECT product_id, warehouse_id, quantity, reserved_quantity
-                FROM inventory.stock WHERE product_id = ? AND warehouse_id = ? FOR UPDATE
+                FROM inventory.stock WHERE product_id = ? AND warehouse_id = ? FOR NO KEY UPDATE
                 """, (rs, row) -> new Stock(rs.getInt("product_id"), rs.getInt("warehouse_id"),
                 rs.getInt("quantity"), rs.getInt("reserved_quantity")), productId, warehouseId)
                 .stream().findFirst();
@@ -75,12 +75,20 @@ public class InventoryRepository {
                 rs.getInt("quantity"), rs.getInt("reserved_quantity")), productId);
     }
 
-    public List<Stock> allStock() {
+    public List<Stock> allStock(int product, int warehouse, Integer limit) {
         return jdbc.query("""
                 SELECT product_id, warehouse_id, quantity, reserved_quantity
-                FROM inventory.stock ORDER BY product_id, warehouse_id
+                FROM inventory.stock WHERE (product_id, warehouse_id) > (?, ?)
+                ORDER BY product_id, warehouse_id LIMIT ?
                 """, (rs, row) -> new Stock(rs.getInt("product_id"), rs.getInt("warehouse_id"),
-                rs.getInt("quantity"), rs.getInt("reserved_quantity")));
+                rs.getInt("quantity"), rs.getInt("reserved_quantity")), product, warehouse, limit);
+    }
+
+    public void emitWarehouse(Warehouse warehouse, UUID correlation) {
+        long physical = warehouseQuantity(warehouse.id());
+        writeOutbox("warehouse_stock_updated", Integer.toString(warehouse.id()), correlation,
+                java.util.Map.of("warehouse_id", warehouse.id(), "stock_units", physical,
+                        "stock_quantity", physical, "capacity_units", warehouse.capacityUnits()));
     }
 
     public void writeOutbox(String eventType, String aggregateId, UUID correlationId, Object payload) {

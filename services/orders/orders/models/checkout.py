@@ -14,3 +14,4 @@ class Checkout:
     payment_id: int | None
     status: str
     total_cents: int
+    correlation_id: UUID

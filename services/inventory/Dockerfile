@@ -9,7 +9,7 @@ COPY .mvn .mvn
 COPY pom.xml .
 
 # Télécharger les dépendances (cache layer)
-RUN ./mvnw -B -ntp dependency:go-offline
+RUN chmod +x mvnw && ./mvnw -B -ntp dependency:go-offline
 
 # Copier le code source
 COPY src src
@@ -29,7 +29,7 @@ RUN addgroup -g 1000 -S appgroup && \
     adduser -u 1000 -S appuser -G appgroup
 
 # Copier le JAR depuis le builder
-COPY --from=builder /app/target/inventory-*.jar app.jar
+COPY --from=builder /app/target/inventory-*-app.jar app.jar
 
 # Changer propriétaire
 RUN chown appuser:appgroup app.jar
