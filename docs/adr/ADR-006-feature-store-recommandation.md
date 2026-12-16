@@ -10,7 +10,7 @@ La recommandation de produits est une initiative d'AquaSave, pas une exigence de
 
 Ce que disent les données :
 
-- **AquaSave n'a pas encore d'historique.** Le catalogue de démonstration compte 24 produits, en 6 catégories de 4, et le service Commandes ne prend qu'un produit par commande. Aucun service ne publie encore d'événements.
+- **AquaSave n'a pas encore d'historique.** Le catalogue de démonstration compte 24 produits, en 6 catégories de 4, et le service Commandes ne prend qu'un produit par commande. Les services ne publient leurs événements que depuis le 16/12 : il n'existe que quelques commandes de recette.
 - **Olist est le seul historique réel.** Il compte 98 199 commandes vendues sur deux ans. Mais 96,9 % des clients n'y commandent qu'une fois, et 3,3 % des commandes seulement ont plusieurs produits. Sur nos périodes de test, 431 clients sur 18 577 avaient déjà acheté.
 - **Rien ne relie les produits des deux jeux.** Faire correspondre un produit Olist à un mousseur AquaSave serait une donnée inventée.
 
