@@ -2,6 +2,20 @@
 
 Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et les commits qui vont avec. Les décisions sont reprises plus proprement dans [suivi.md](suivi.md).
 
+## Mercredi 16 décembre
+
+### La première chaîne complète, jouée par Ameni
+
+Ameni a poussé ce matin (`dbd3a3a`) deux choses que j'attendais depuis le 13/12 : ses événements au format proposé, et une recette de bout en bout sur mon compose.
+
+Les formats d'abord, relus dans son code. Le disponible publié est celui de la ligne après l'opération, une vente part en `stock_confirmed`, le `PUT` publie `stock_adjusted`, et l'état d'entrepôt part par entrepôt, avec le total et la capacité, sous verrou. Son relais route `warehouse_stock_updated` vers `logistics.events` et ne marque plus publié un événement non envoyé. La corrélation d'une commande est enregistrée, donc elle ne change plus après une reprise. Commandes demande maintenant le prix au Catalogue, et ses lignes portent `warehouse_id`. Les décisions 99 et 101 sont donc appliquées de son côté.
+
+La recette ensuite, d'après son document : je ne l'ai pas rejouée. Elle part de mon compose au commit `2b7beb9`, avec ses API, le catalogue et la gateway en processus locaux. Trois commandes par la gateway, dont un refus et une reprise après l'arrêt de Payments, donnent 21 messages Kafka, 21 lignes en raw et en staging, aucune en quarantaine, puis 2 commandes et 7 500 centimes dans `/v1/dashboard/summary`, et une alerte de rupture proche dans `/v1/dashboard/alerts`. C'est la première fois qu'une vraie commande traverse toute la chaîne, et c'était le principal risque que je voyais au projet.
+
+Ce qu'elle n'a pas couvert, et qui me revient en partie : le taux de rupture, mon API ne joignant pas Inventory à son adresse Docker ; le jeton de bout en bout ; `/v1/dashboard/warehouses` ; les recommandations, en 503 faute de tables AquaSave. Elle relève aussi qu'il n'y a pas de rôle `customer`, que l'enseignant a ajouté, et que ses services ne vérifient aucun jeton.
+
+De mon côté, il reste à rejouer mes preuves d'alertes sur ses événements, et à passer mes producteurs de test sur son catalogue, ses prix et son format. Le suivi et `ameni.md` sont à jour.
+
 ## Mardi 15 décembre
 
 ### Le réglage du délai Kafka, retiré le soir même

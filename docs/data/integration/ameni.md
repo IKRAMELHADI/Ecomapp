@@ -2,12 +2,14 @@
 
 ## En bref
 
+- **Mis à jour le 16/12**, après ton commit `dbd3a3a` et ta recette d'intégration.
 - **Ce qui est fait.** Le format des événements Kafka et la façon de les publier ; le staging Olist propre, avec son rapport de qualité, pour ton chargement PostgreSQL ; la route des recommandations, déjà écrite côté data.
-- **Ce qui me bloque le plus :**
-  1. aucun service ne publie encore d'événements. Sans `orders.events`, pas de KPI sur les vraies commandes, pas de recommandations AquaSave, et pas d'alerte de paiement ni de stock ;
-  2. le service Stock ne permettait pas de lire tout le stock d'un coup. **Réglé le 12/12** : `GET /v1/inventory` sans `product_id`, dont mon API tire le taux de rupture depuis le 13/12. Les produits bientôt en rupture d'Overview sont servis depuis le 13/12, avec un seuil fixé côté data (5) ; reste à passer sur tes événements l'alerte de rupture proche et, depuis le 13/12, le remplissage des entrepôts avec son alerte au-dessus de 90 % (1.1) ;
+- **Ce qui est réglé depuis le 16/12.** Tes trois services publient tous leurs événements au format du 1.1, et ta recette a fait passer une chaîne complète sur le compose data : deux ventes et 7 500 centimes dans `/v1/dashboard/summary`, 21 messages retrouvés un pour un dans le lake, aucun en quarantaine, et une alerte de rupture proche servie par l'API. C'était mon premier blocage, il est levé.
+- **Ce qui me bloque encore :**
+  1. le taux de rupture n'a pas pu être vérifié dans ta recette : mon API ne joignait pas Inventory à son adresse Docker. Il faut Inventory dans le même compose que `dashboard-api` ;
+  2. le jeton n'est pas validé de bout en bout : tes services ne le vérifient pas, et la gateway d'Ikram émet `role` là où mon API attend `roles` ;
   3. tes règles de qualité Olist ne sont pas validées, alors que le chargement Olist est notre case commune (C2.3).
-- **Des écarts avec l'énoncé** sur le prix, le JWT, les événements, les conteneurs et le contrat d'abord (section 3). Je les signale parce que le jury vérifie ces points, et plusieurs bloquent aussi ma partie.
+- **Des écarts avec l'énoncé** restent sur le JWT, le rôle `customer`, l'observabilité et le compose unique (section 3). Je les signale parce que le jury vérifie ces points.
 - **Un ordre en 5 étapes, avec une seule validation commune à la fin** (section 4).
 
 ---
@@ -59,26 +61,24 @@ Le format est provisoire, à valider ensemble avant de le passer dans `contracts
 | `stock_reserved`, `stock_released`, `stock_confirmed` (vente), `stock_adjusted` (`PUT`) | `product_id`, `warehouse_id`, `quantity`, `available_quantity` **après** l'opération (physique moins réservé), plus `reservation_id` et `order_id` pour une réservation. Pour `stock_adjusted`, `quantity` est la nouvelle quantité physique. Clé Kafka `produit-entrepôt` | Alerte de rupture proche (faite le 13/12 sur mon producteur de test) |
 | `warehouse_stock_updated` | `warehouse_id`, `stock_quantity` (stock physique total de l'entrepôt **après** l'opération, réservé compris), `capacity_units` (entier strictement positif). Un événement par entrepôt, publié à chaque changement du stock physique : création d'une ligne de stock, vente confirmée, `PUT /v1/inventory/{id}`. Une réservation ou une libération ne change rien : la marchandise reste dans l'entrepôt. Clé Kafka `warehouse_id` | Taux de remplissage de l'onglet Logistique (`GET /v1/dashboard/warehouses`) et alerte « saturation proche » au-dessus de 90 % (faits le 13/12 sur mon producteur de test) |
 
-**Ce que publie ton Outbox sur `9fd61fd`, pour le stock.** L'enveloppe et la clé `produit-entrepôt` sont bonnes. Trois écarts empêchent encore l'alerte de rupture proche de tourner sur tes événements : `available_quantity` n'y est pas le disponible après l'opération ; une vente confirmée part en `stock_released`, alors qu'elle baisse le stock physique (je propose `stock_confirmed`) ; le `PUT /v1/inventory/{id}` ne publie rien (je propose `stock_adjusted`). En attendant, `data/produce_stock.py` publie ce format, et c'est sur lui que l'alerte est prouvée.
+**Ce que publie ton Outbox depuis `dbd3a3a` (16/12).** Les trois écarts du 13/12 sur le stock sont réglés, et les deux sur les entrepôts aussi. Relu dans ton code :
 
-**Ce que publie ton Outbox sur `9fd61fd`, pour les entrepôts.** Un `warehouse_stock_updated` est bien écrit, mais il ne peut pas encore servir :
-- il part par ligne produit (clé `produit-entrepôt`), seulement quand une vente est confirmée, avec `available_quantity` et `reserved_quantity` à 0 en dur. Il ne porte ni le total de l'entrepôt, ni sa capacité ;
-- le relais ne le connaît pas : il ne route que les types de stock, écarte celui-ci avec un avertissement, puis le marque publié. Rien n'arrive dans `logistics.events`.
+| Point | Avant | Depuis `dbd3a3a` |
+|---|---|---|
+| `available_quantity` | La quantité de la réservation | Le disponible de la ligne après l'opération (`ReservationService.java:102`) |
+| Vente confirmée | Partait en `stock_released` | `stock_confirmed` |
+| `PUT /v1/inventory/{id}` | Ne publiait rien | `stock_adjusted`, puis l'état de l'entrepôt (`InventoryService.java:75`) |
+| `warehouse_stock_updated` | Par ligne produit, avec des zéros | Un par entrepôt, clé `warehouse_id`, avec `stock_quantity` et `capacity_units`, entrepôt verrouillé (`InventoryRepository.java:87`) |
+| Relais | Écartait ce type puis le marquait publié | Le route vers `logistics.events` ; un événement non envoyé reste non publié |
+| Heure de l'événement | Début de la transaction | Prise après le verrou (`clock_timestamp()`, migration 12) |
+| `correlation_id` | Changeait après une reprise | Enregistré avec la commande (migration 11) |
 
-Le total, tu l'as déjà : `updateStock` et `createStock` verrouillent l'entrepôt (`lockWarehouse`) et calculent `warehouseQuantity` pour refuser un dépassement de capacité. Il suffit d'écrire l'événement dans la même transaction, avec le total après l'opération :
+Trois détails, sans urgence :
+- l'état d'entrepôt porte `stock_units` en plus de `stock_quantity`, avec la même valeur. Je lis `stock_quantity` ; l'autre peut rester ;
+- la création d'un stock initial (`POST /v1/inventory`) publie l'état de l'entrepôt, mais pas de mouvement pour la ligne. Le disponible d'une ligne neuve n'arrive donc dans Kafka qu'à son premier mouvement ;
+- tes lignes de `order_created` portent maintenant `warehouse_id`, comme dans l'exemple ci-dessus.
 
-```json
-{"event_id": "5c2a7e41-0d3b-4f8e-9a61-2b7c4d8e1f03", "event_type": "warehouse_stock_updated", "schema_version": 1,
- "event_time": "2026-12-13T09:41:02.123Z", "aggregate_id": "3",
- "correlation_id": "7d3e2a10-8f4b-4c6d-a1e2-3b4c5d6e7f80",
- "payload": {"warehouse_id": 3, "stock_quantity": 734, "capacity_units": 800}}
-```
-
-Deux précautions, pour que le dernier événement reçu donne bien le vrai total :
-- verrouiller aussi l'entrepôt à la confirmation d'une vente, avant de recalculer le total. Sinon, deux ventes simultanées dans le même entrepôt publient chacune un total qui ignore l'autre ;
-- prendre l'heure de l'événement après le verrou (`clock_timestamp()`, ou l'heure fixée en Java), et non la valeur par défaut `NOW()`, qui donne le début de la transaction. Je garde l'état le plus récent d'après cette heure.
-
-En attendant, `data/produce_stock.py --warehouses` publie ce format, et c'est sur lui que le remplissage et l'alerte sont prouvés.
+Ce qu'il me reste à faire de mon côté : mes preuves chronométrées des alertes de rupture proche et de saturation tournent encore sur `data/produce_stock.py`. Je dois les rejouer sur tes événements, et passer mes producteurs de test sur ton catalogue et tes prix. Ta recette n'a pas appelé `/v1/dashboard/warehouses` : les quatre états d'entrepôt sont arrivés dans le lake, leur affichage reste à vérifier ensemble.
 
 Aucune donnée personnelle dans les événements : pas d'email, de nom ni d'adresse. Un `customer_id` technique suffit.
 
@@ -152,17 +152,17 @@ Sur AquaSave, tant qu'une commande ne contient qu'un produit, il n'y aura pas de
 
 | # | Besoin | Pourquoi | Ce que ça bloque |
 |---|---|---|---|
-| 2.1 | **Publier les événements** du 1.1 : d'abord `order_created` avec ses lignes, puis la confirmation ou l'échec, les paiements et les mouvements de stock | Le découpage : « les services publient leurs événements dans Kafka ; Spark les lit pour les chiffres et les alertes » | Les KPI sur les vraies commandes (étape 3 du plan d'équipe), les alertes de paiement et de stock, le test de recette T10, les recommandations AquaSave |
-| 2.2 | **Une lecture de tout le stock** : `GET /v1/inventory` sans `product_id` (liste paginée, avec `available_quantity`), et un seuil de stock bas par produit, ou ton accord pour que je fixe ce seuil côté data | L'énoncé : « le stock restant est lu via le service Stock ». Mon API a déjà le champ `stockout_rate_pct`, à `null` avec `sources.stock.status = "indisponible"` tant que je ne peux pas lire le stock. Aujourd'hui, `product_id` est obligatoire : il faudrait un appel par produit. Le taux de rupture et « produits bientôt en rupture » portent sur tout le catalogue. | Le taux de rupture et la liste des produits bientôt en rupture d'Overview. **Fait le 12/12** pour la lecture (sans pagination, ça suffit pour le catalogue de démo) ; mon API calcule le taux depuis le 13/12. Le seuil de stock bas est fixé côté data depuis le 13/12 (5, `LOW_STOCK_THRESHOLD`), et la liste des produits bientôt en rupture est vérifiée sur ton service. Reste le contrat, qui garde `product_id` obligatoire |
+| 2.1 | **Publier les événements** du 1.1 : d'abord `order_created` avec ses lignes, puis la confirmation ou l'échec, les paiements et les mouvements de stock | Le découpage : « les services publient leurs événements dans Kafka ; Spark les lit pour les chiffres et les alertes » | **Fait le 16/12** (`dbd3a3a`) : commandes, paiements, stock et entrepôts sont publiés, et ta recette les retrouve dans le lake. Restent les recommandations AquaSave, qui attendent le catalogue dans le lake |
+| 2.2 | **Une lecture de tout le stock** : `GET /v1/inventory` sans `product_id` (liste paginée, avec `available_quantity`), et un seuil de stock bas par produit, ou ton accord pour que je fixe ce seuil côté data | L'énoncé : « le stock restant est lu via le service Stock ». Mon API a déjà le champ `stockout_rate_pct`, à `null` avec `sources.stock.status = "indisponible"` tant que je ne peux pas lire le stock. Aujourd'hui, `product_id` est obligatoire : il faudrait un appel par produit. Le taux de rupture et « produits bientôt en rupture » portent sur tout le catalogue. | Le taux de rupture et la liste des produits bientôt en rupture d'Overview. **Fait le 12/12** pour la lecture (sans pagination, ça suffit pour le catalogue de démo) ; mon API calcule le taux depuis le 13/12. Le seuil de stock bas est fixé côté data depuis le 13/12 (5, `LOW_STOCK_THRESHOLD`), et la liste des produits bientôt en rupture est vérifiée sur ton service. Le contrat a `product_id` facultatif depuis le 16/12. **Réglé.** Reste à voir le taux dans le compose commun |
 | 2.3 | **Un compte technique** (`service_account`) pour que mon API appelle Stock, avec le rôle le plus limité | L'énoncé : appels entre services avec un compte technique au rôle limité | 2.2 |
 | 2.4 | **La validation des règles de qualité Olist** (tableau ci-dessous) | La répartition : « Ameni valide les règles métier » | Le chargement PostgreSQL et le bilan des lignes chargées et rejetées |
 | 2.5 | **Notre accord sur le chargement Olist** (proposition ci-dessous) | Pour ne pas coder deux fois les mêmes règles | Notre case commune C2.3 |
-| 2.6 | **Ton accord sur le contenu de `order_confirmed`** : `order_id`, `status`, `total_cents`, `currency`, publié une fois la réservation confirmée après un paiement accepté | Le KPI ne compte plus que les commandes payées et confirmées (décision du 12/12) : sans `order_confirmed`, Overview reste à zéro sur les vraies commandes | Les chiffres d'Overview sur les vraies commandes |
+| 2.6 | **Ton accord sur le contenu de `order_confirmed`** : `order_id`, `status`, `total_cents`, `currency`, publié une fois la réservation confirmée après un paiement accepté | Le KPI ne compte plus que les commandes payées et confirmées (décision du 12/12) : sans `order_confirmed`, Overview reste à zéro sur les vraies commandes | **Fait** : ta recette donne 2 commandes et 7 500 centimes dans `/v1/dashboard/summary` |
 | 2.7 | **Le panier à plusieurs produits**, déjà prévu dans tes tables (`order_items`) | L'énoncé parle de lignes de commande, et c'est la seule source de co-achat | Les recommandations par co-achat sur AquaSave (sans lui, catégorie puis popularité) |
 | 2.8 | **Ton accord sur la route des recommandations** dans `data/api` (1.3) | Ikram l'attend aussi pour brancher son bloc | Le bloc de recommandations |
 | 2.9 | **Un seul catalogue de référence** | Ton jeu `data/seed/aquasave_catalog.json` compte 24 produits (1001 à 1024, 6 catégories en minuscules), et Inventory les connaît. Le seed d'Ikram (`services/catalog/seed.py`) compte d'autres produits (1, 2, 3…) avec d'autres catégories (« Detection », « Robinetterie », « Irrigation »). | Le lien entre catalogue, stock, événements et recommandations par `product_id` (étape 1 du plan d'équipe) |
 | 2.10 | **Le bon endroit pour le seed** : `data/` est mon dossier, et le catalogue appartient à Catalog | Éviter que deux personnes modifient le même fichier | Rien d'urgent, à régler à la fusion |
-| 2.11 | **Publier `warehouse_stock_updated` au format du 1.1**, un par entrepôt, dans `logistics.events`, et le router dans ton relais | L'énoncé, onglet Logistique : « Données de stock en continu par Kafka, rangées dans le Data Lake. Taux = stock ÷ capacité, alerte au-dessus de 90 % » | Le remplissage des entrepôts et l'alerte « saturation proche » sur ton vrai service, donc la seconde moitié du test de recette T10 (« entrepôt > 90 % ») |
+| 2.11 | **Publier `warehouse_stock_updated` au format du 1.1**, un par entrepôt, dans `logistics.events`, et le router dans ton relais | L'énoncé, onglet Logistique : « Données de stock en continu par Kafka, rangées dans le Data Lake. Taux = stock ÷ capacité, alerte au-dessus de 90 % » | **Fait le 16/12** pour la publication et le routage. Reste à voir un entrepôt au-dessus de 90 % dans `/v1/dashboard/warehouses`, sur ton service |
 
 **2.4 Les règles de qualité Olist à valider.** Pour chaque cas : la règle actuelle, et la question.
 
@@ -204,15 +204,15 @@ Ce qui est déjà conforme, pour mémoire :
 
 | # | Point | Ce que demande l'énoncé | Ce que fait ta branche | Impact |
 |---|---|---|---|---|
-| 3.1 | Prix de la commande | Découpage : « Commandes demande le prix au Catalogue » ; c'est la première étape de la Saga | `unit_price_cents` est fourni par l'appelant | **Fort** : un client peut fixer son prix, et c'est le premier point du schéma de l'enseignant |
+| 3.1 | Prix de la commande | Découpage : « Commandes demande le prix au Catalogue » ; c'est la première étape de la Saga | **Réglé le 16/12** : Commandes demande le prix au Catalogue et refuse une demande dont le prix diffère | — |
 | 3.2 | JWT et rôles | « Chaque service compare le rôle aux droits (403 sinon) » ; matrice des droits (par exemple `POST /v1/orders` : admin et service_account seulement) | Pas encore de contrôle du jeton dans les services | **Fort** : la démo Auth demande « analyst fait `POST /v1/orders` → 403 ». À aligner aussi avec Ikram, dont la gateway utilise d'autres noms de rôles que l'énoncé. |
-| 3.3 | Événements | Découpage : « les services publient leurs événements dans Kafka » ; Overview et Logistique en dépendent | Aucun événement publié | **Bloquant** pour ma partie (2.1) |
-| 3.4 | Conteneurs et démarrage | « Un Dockerfile par service, un seul docker-compose » ; « tout démarre avec une seule commande » | Pas de Dockerfile pour Inventory, Payments ni Orders ; lancement à la main sur 8081, 8082 et 8083 | **Fort** : dans la checklist de soutenance |
+| 3.3 | Événements | Découpage : « les services publient leurs événements dans Kafka » ; Overview et Logistique en dépendent | **Réglé le 16/12** : les trois services publient par Outbox | — |
+| 3.4 | Conteneurs et démarrage | « Un Dockerfile par service, un seul docker-compose » ; « tout démarre avec une seule commande » | Les trois services ont leur Dockerfile, et `docker-compose.relays.yml` pose tes relais sur le compose data. Les trois API ne sont pas encore dans un compose commun : ta recette les lançait en processus locaux | **Fort** : dans la checklist de soutenance |
 | 3.5 | Contrat d'abord | « Contrat d'abord (OpenAPI), code ensuite », contrats à la racine dans `contracts/` | Le contrat d'Orders est généré depuis le code ; seul Inventory a un YAML, dans son dossier. Les YAML de `contracts/openapi/` sur `main`, qu'Ikram utilise pour la gateway, ne correspondent plus à tes routes (par exemple `GET /v1/inventory?product_id=` chez toi, `GET /v1/inventory/{product_id}` dans le contrat). | Moyen à fort : à resynchroniser, sinon la gateway route mal |
-| 3.6 | Liste des commandes | Matrice : `GET /v1/orders` ; onglet Commandes : « commandes récentes : référence, client, montant, date » | Seulement `GET /v1/orders/{order_id}` | Moyen : l'onglet 2 ne peut pas afficher de liste |
+| 3.6 | Liste des commandes | Matrice : `GET /v1/orders` ; onglet Commandes : « commandes récentes : référence, client, montant, date » | **Réglé le 16/12** : `GET /v1/orders`, paginé. Le filtre `customer_id` y est libre, ce que tu relèves toi-même | Reste la règle de propriété pour un client |
 | 3.7 | Statuts de commande | Onglet Commandes : payée, en préparation, paiement en échec, livrée | `paid`, `payment_failed`, `cancelled`, `pending` | Faible à moyen : « en préparation » et « livrée » manquent, ou l'écart est à justifier |
 | 3.8 | Commande à plusieurs produits | Onglet Commandes : tables clients, commandes et lignes de commande ; « commande enregistrée en entier ou pas du tout » | Un produit et un entrepôt par commande | Moyen : simplification à justifier, et pas de co-achat (2.7) |
-| 3.9 | Observabilité | Métriques Prometheus, traces OpenTelemetry ; santé de commandes et paiement dans l'onglet 5 | Pas encore de `/metrics` ni de traces | Moyen. Ikram propose les noms `aquasave_http_requests_total`, `aquasave_http_request_duration_seconds` et `aquasave_service_ready`, et je m'aligne aussi dessus. |
+| 3.9 | Observabilité | Métriques Prometheus, traces OpenTelemetry ; santé de commandes et paiement dans l'onglet 5 | Toujours pas de `/health`, `/ready` ni `/metrics`, d'après ta recette | Moyen. Ikram propose les noms `aquasave_http_requests_total`, `aquasave_http_request_duration_seconds` et `aquasave_service_ready`, et je m'aligne aussi dessus. |
 | 3.10 | Sauvegarde PostgreSQL | « Sauvegardes et restauration testée » (à montrer) | Encore à faire d'après ton README | Moyen |
 | 3.11 | `PUT /v1/inventory/{id}` | Dans la matrice, sans préciser `{id}` | `{product_id}`, alors que la clé du stock est le couple produit et entrepôt | Faible : à préciser dans le contrat |
 | 3.12 | Arborescence | Découpage : `services/orders-service/`, `stock-service/`, `payment-service/` | `services/orders/`, `inventory/`, `payments/`, `database/postgres/` (et `databases/postgres/` sur `main`) | Faible, à régler à la fusion |
@@ -222,6 +222,8 @@ Ce qui est déjà conforme, pour mémoire :
 ---
 
 ## 4. Ordre proposé et validation finale
+
+**Au 16/12** : ta recette a joué les étapes 1 et 2, et la partie « rupture proche » de l'étape 3, en montage hybride (API en processus locaux). Elles restent à rejouer telles quelles sur le compose commun, avec les étapes 3 à 5.
 
 Les étapes s'enchaînent sans validation intermédiaire. Une fois les cinq faites, on fait **une seule validation commune** : on rejoue ensemble tous les tests du tableau, d'un seul tenant, sur le `docker-compose.yml` racine, et on note les résultats pour le dossier.
 
