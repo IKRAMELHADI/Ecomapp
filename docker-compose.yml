@@ -324,9 +324,9 @@ services:
 
   # Purge des tables qui ont une durée de conservation dans data/catalog.json. Le LogStore S3 ne protège
   # qu'un écrivain : arrêter d'abord les flux, qui reprennent ensuite sur leur checkpoint.
-  #   docker compose stop ingest-raw stage-events
+  #   docker compose stop ingest-raw stage-events spark-alerts
   #   docker compose run --rm purge-lake
-  #   docker compose start ingest-raw stage-events
+  #   docker compose start ingest-raw stage-events spark-alerts
   purge-lake:
     build: ./data
     image: market-data
