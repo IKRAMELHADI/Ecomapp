@@ -143,6 +143,8 @@ paths:
         lues dans le lake. Sans product_id, ou pour un produit sans liste calculée (produit neuf ou inconnu),
         la réponse donne les produits populaires (fallback vrai) plutôt qu'un 404 : une fiche toute neuve affiche
         quand même des produits. Seuls des produits actifs du catalogue sont renvoyés, donc au plus limit produits.
+        Sur le catalogue AquaSave, où une commande ne porte qu'un produit, la première étape n'est pas le co-achat
+        mais la similarité des fiches produit (reason similaire).
         Route ouverte : elle se lit sans jeton, comme le catalogue, et aucun rôle n'est exigé. Un jeton envoyé doit
         tout de même être valide.
       operationId: getRecommendations
@@ -182,7 +184,9 @@ paths:
         "422":
           description: product_id ou limit mal formé ou hors bornes.
         "503":
-          description: Recommandations indisponibles dans le lake.
+          description: >
+            Recommandations indisponibles dans le lake : tables absentes ou en cours de réécriture, ou aucune liste
+            à servir (sans commande confirmée, il n'y a pas encore de produits populaires).
           content:
             application/json:
               schema:
@@ -458,16 +462,17 @@ components:
           type: integer
         reason:
           type: string
-          enum: [co_achat, categorie, populaire]
+          enum: [co_achat, similaire, categorie, populaire]
           description: >
-            co_achat : souvent acheté avec le produit consulté ; categorie : parmi les plus commandés de sa catégorie ;
-            populaire : parmi les plus commandés.
+            co_achat : souvent acheté avec le produit consulté ; similaire : fiche proche de celle du produit consulté
+            (nom, description, attributs) ; categorie : parmi les plus commandés de sa catégorie ; populaire : parmi
+            les plus commandés.
         category:
           type: string
           example: robinetterie
         avg_price_cents:
           type: integer
-          description: Prix moyen de vente par article, lu dans le feature store.
+          description: Prix moyen de vente par article, lu dans le feature store ; prix du catalogue pour un produit jamais vendu.
         currency:
           type: string
           example: EUR
@@ -486,8 +491,10 @@ components:
           description: Vrai quand aucune liste n'est calculée pour ce produit, ou sans produit consulté ; ce sont alors les produits populaires.
         model:
           type: string
-          enum: [cascade, categorie, popularite]
-          description: Modèle retenu par l'évaluation face à la popularité.
+          enum: [cascade, categorie, popularite, similarite]
+          description: >
+            Modèle retenu par l'évaluation face à la popularité. similarite : la cascade servie sur le catalogue
+            AquaSave, dont la première étape est la similarité des fiches.
         window_days:
           type: integer
           description: Fenêtre de popularité, en jours.

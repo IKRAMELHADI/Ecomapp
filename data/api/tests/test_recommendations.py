@@ -6,6 +6,7 @@ from deltalake import write_deltalake
 
 from app.core import config
 from app.services import recommendations
+from tests.test_contract import CONTRACT
 from tests.test_routes import client, token
 
 TS = pa.timestamp("us", tz="UTC")
@@ -16,7 +17,7 @@ FEATURES = pa.schema([("as_of", pa.date32()), ("product_id", pa.int64()), ("cate
                       ("avg_price_cents", pa.int64()), ("currency", pa.string()), ("orders_30d", pa.int64()),
                       ("orders_90d", pa.int64()), ("orders_365d", pa.int64()), ("orders_total", pa.int64())])
 CATALOG = pa.schema([("product_id", pa.int64()), ("status", pa.string())])
-OLD, NEW = date(2026, 11, 1), date(2026, 12, 1)
+OLD, NEW, LATER = date(2026, 11, 1), date(2026, 12, 1), date(2026, 12, 17)
 COMPUTED = datetime(2026, 12, 1, 6, 0, tzinfo=timezone.utc)
 NOW = datetime(2026, 12, 8, 6, 0, tzinfo=timezone.utc)
 URL = "/v1/recommendations"
@@ -120,6 +121,30 @@ def test_invalid_token_gives_401_even_on_the_open_route(tables, tok):
                                     {"product_id": 2_147_483_648}])
 def test_bad_parameters_give_422(tables, params):
     assert client.get(URL, headers={"Authorization": f"Bearer {token(['analyst'])}"}, params=params).status_code == 422
+
+
+def test_similar_products_are_served_before_any_sale(tables):
+    similar = reco_rows(LATER, {1001: [(1002, "similaire"), (1003, "similaire")]})
+    write_deltalake(tables["reco"], pa.Table.from_pylist([{**r, "model": "similarite"} for r in similar], schema=RECO),
+                    mode="append")
+    unsold = [{**f, "orders_30d": 0, "orders_90d": 0, "orders_365d": 0, "orders_total": 0} for f in feature_rows(LATER, 0)]
+    write_deltalake(tables["features"], pa.Table.from_pylist(unsold, schema=FEATURES), mode="append")
+
+    body = client.get(URL, params={"product_id": 1001}).json()
+
+    assert [(r["product_id"], r["reason"], r["orders_in_window"]) for r in body["recommendations"]] == [
+        (1002, "similaire", 0), (1003, "similaire", 0)]
+    assert (body["model"], body["as_of"], body["fallback"]) == ("similarite", "2026-12-17", False)
+    schemas = CONTRACT["components"]["schemas"]
+    assert "similaire" in schemas["Recommendation"]["properties"]["reason"]["enum"]
+    assert "similarite" in schemas["RecommendationList"]["properties"]["model"]["enum"]
+
+
+def test_a_list_without_its_variables_gives_503(tables):
+    # Liste d'un instantané que le feature store n'a pas encore : le job écrit ses tables l'une après l'autre.
+    write_deltalake(tables["reco"], pa.Table.from_pylist(reco_rows(LATER, LISTS), schema=RECO), mode="append")
+
+    assert client.get(URL, params={"product_id": 1001}).status_code == 503
 
 
 @pytest.mark.parametrize("missing", ["reco", "features", "catalog"])
