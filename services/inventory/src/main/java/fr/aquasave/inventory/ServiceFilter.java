@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -66,6 +67,13 @@ public class ServiceFilter extends OncePerRequestFilter {
         }
     }
 
+    private static final Set<String> KNOWN_ROLES = Set.of("admin", "logistics_operator", "orders_service",
+            "order_operator", "analyst", "viewer", "payment_operator", "catalog_manager", "customer",
+            "data_service");
+    private static final Set<String> READ_ROLES = Set.of("logistics_operator", "orders_service", "order_operator",
+            "analyst");
+    private static final Set<String> RESERVATION_ROLES = Set.of("logistics_operator", "orders_service");
+
     private int authorize(HttpServletRequest request) {
         if (key.length < 32) return 503;
         var headers = Collections.list(request.getHeaders("Authorization"));
@@ -86,15 +94,50 @@ public class ServiceFilter extends OncePerRequestFilter {
                     || claims.getSubject()==null || claims.getSubject().isEmpty()
                     || claims.getNotBeforeTime()!=null && claims.getNotBeforeTime().toInstant().isAfter(Instant.now()))
                 return 401;
-            // Inventory read and write scopes have the same two holders in Gateway.
-            return switch (claims.getStringClaim("role")) {
-                case "logistics_operator", "orders_service" -> 0;
-                case "viewer", "order_operator", "payment_operator", "catalog_manager" -> 403;
-                default -> 401;
-            };
+            Set<String> roles = roles(raw, claims);
+            if (roles.stream().noneMatch(KNOWN_ROLES::contains)) return 401;
+            return permitted(roles, request.getMethod(), request.getRequestURI()) ? 0 : 403;
         } catch (Exception invalid) {
             return 401;
         }
+    }
+
+    private static Set<String> roles(java.util.Map<String, Object> raw,
+            com.nimbusds.jwt.JWTClaimsSet claims) throws java.text.ParseException {
+        Set<String> roles = new HashSet<>();
+        String role = claims.getStringClaim("role");
+        if (role != null && !role.isBlank()) roles.add(role);
+        if (raw.get("roles") instanceof List<?> list) {
+            for (Object entry : list) {
+                if (entry instanceof String value && !value.isBlank()) roles.add(value);
+            }
+        }
+        return roles;
+    }
+
+    private static boolean permitted(Set<String> roles, String method, String path) {
+        if (roles.contains("admin")) {
+            return true;
+        }
+        if ("GET".equals(method)) {
+            if ("/v1/inventory".equals(path) && roles.contains("data_service")) {
+                return true;
+            }
+            return roles.stream().anyMatch(READ_ROLES::contains);
+        }
+        if ("POST".equals(method) && (path.equals("/v1/reservations")
+                || path.matches("/v1/reservations/[^/]+/(confirm|release)"))) {
+            return roles.stream().anyMatch(RESERVATION_ROLES::contains);
+        }
+        if (roles.contains("logistics_operator")) {
+            if ("POST".equals(method) && (path.equals("/v1/warehouses") || path.equals("/v1/inventory"))) {
+                return true;
+            }
+            if ("PUT".equals(method) && path.matches("/v1/inventory/[^/]+")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
