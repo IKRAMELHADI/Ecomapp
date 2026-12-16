@@ -4,6 +4,22 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Mardi 15 décembre
 
+### Le réglage du délai Kafka, retiré le soir même
+
+Le soir, en mode Performance et sur secteur, j'ai rejoué la preuve de réplication pour avoir les durées du dossier. Le passage avec le délai de 10 s n'a pas tenu (`run-20261215T161952Z`) : la requête Spark s'est arrêtée environ 10 s après l'arrêt du broker, sur `Timeout of 10000ms expired before the position for partition … could be determined`, et le KPI est resté à 1 722 messages lus sur 6 724. Le passage sans réglage, lui, était bon.
+
+La cause : le réglage raccourcit le délai de tous les clients Kafka du job, pas seulement de celui qui lit les fins de partition. Le lecteur des données attend alors 10 s au plus qu'une partition retrouve un chef, et l'élection en prend 13 à 17 quand le contrôleur tombe. À midi, en eco-silent, le même réglage avait tenu : le lecteur ne s'était pas trouvé en attente au mauvais moment.
+
+Deux erreurs de ma part. J'ai conclu sur un seul run, avec une simple réserve sur la marge, et j'ai mis ce résultat dans le suivi et l'ADR, déjà poussés. Et mon script de preuve a planté au lieu de rapporter l'échec : il ne prévoyait pas un job arrêté, et les mesures de ce run sont perdues.
+
+Un job arrêté est pire que le gel que le réglage devait corriger. Je l'ai donc retiré (décision 112) : `stream_orders.py` et son test sont revenus à leur état d'avant. La preuve ne rejoue plus que le job tel qu'il tourne, et rapporte un échec, avec sa cause, si la requête s'arrête.
+
+Le run de référence est maintenant `run-20261215T165256Z`, en mode Performance, 26 contrôles sur 26. Un broker perdu, le contrôleur : écritures coupées 16,4 s à 3 copies, aucune erreur ni doublon ; à 1 copie, 549 envois en erreur et une partition muette 63,0 s. Deux brokers perdus : rien d'acquitté en `acks=all`, 492 messages acquittés avec une seule copie en `acks=1`, et 33 messages acquittés en double pour le producteur qui abandonne. Le job des KPI : 1 483 commandes et 15 562 710 centimes, comme dans Kafka, mais un KPI figé 48,1 s, reparti 3,4 s après le retour du broker, et un lag monté à 2 708 messages.
+
+Ce qu'il faut dire au jury : sur un cluster répliqué, rien n'est perdu et le KPI reste exact, mais il se fige jusqu'au retour du broker, 65 s au plus. La panne, elle, est détectée en moins de 10 s. Le compose de démonstration n'a qu'un broker, donc ce cas ne s'y produit pas, et aucune exigence de l'énoncé ne porte dessus. Une piste est notée dans le suivi, pour plus tard : raccourcir la détection côté brokers, et la juger sur trois runs.
+
+275 tests data, dont 1 ignoré.
+
 ### Le catalogue ne passait plus : 7 Mo par table ouverte
 
 En voulant vérifier l'entrée de catalogue de la preuve de réplication, `build-catalog` est sorti en erreur : `java.lang.OutOfMemoryError: Java heap space`, deux fois de suite. Le dernier catalogue réussi datait du 8 décembre, avec 82 tables. Le lake en compte 267, dont 227 tables de preuve : chaque run d'une preuve crée les siennes.
