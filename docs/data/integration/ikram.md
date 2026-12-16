@@ -4,6 +4,7 @@
 
 - **Accord du 16/12 sur le jeton.** On prend tous les trois le format de l'énoncé : `roles` en liste, ses cinq rôles plus `customer`, une seule clé `AQUASAVE_JWT_SECRET`, et `service_account` pour les comptes techniques, avec des droits selon le `sub`. Mon API y est déjà. Le point 1 ci-dessous se règle avec ton alignement de la gateway et des comptes. Tu dis que les routes du point 2 sont déjà sur ta branche d'intégration : elle n'est pas sur `origin`, je ne peux pas le vérifier.
 - **Nouveau le 16/12 : le catalogue est dans le lake, depuis le fichier de départ.** Faute de pouvoir joindre ton service depuis le compose, mon lake lit `data/seed/aquasave_catalog.json` (24 produits, 6 catégories), le fichier qu'Ameni charge dans Catalog et Inventory. Les ventes se rangent par jour et catégorie dans `consumption/sales_daily_category`. Pour lire ton service à la place, il me faut ce que demande le 2.6 : l'URL GraphQL joignable depuis le compose, et la requête `products` avec l'identifiant, la catégorie, le prix et le statut. Tant que ton seed et ce fichier n'ont pas les mêmes produits (2.10), les deux catalogues divergent.
+- **Nouveau le 16/12 : les recommandations répondent sur AquaSave.** `GET /v1/recommendations?product_id=1011` renvoie 4 produits proches par leur fiche (nom, description, attributs), avec la raison `similaire`. C'est le bonus « produits similaires » de la répartition, branché dans la route existante. Sans `product_id`, la route répond encore 503 tant qu'aucune commande confirmée n'est dans le lake. Ton bloc n'envoie pas de produit : il tombe donc sur son repli (1.2 et 2.5).
 - **Ce qui est fait.** L'API Dashboard pour Overview (`/v1/dashboard/summary` et `/alerts`) et pour l'onglet Logistique (`/v1/dashboard/warehouses`), la route des recommandations, les métriques Kafka et Spark pour l'onglet Observabilité, et les droits du lake, déjà en place et prouvés.
 - **Trois points bloquent le branchement :**
   1. tes jetons ne passent pas mon API : `role` au lieu de `roles`, et d'autres noms de rôles. Depuis le 16/12, mon API vérifie `iss` et `aud` : cet obstacle-là est levé ;
@@ -156,27 +157,27 @@ Les valeurs ci-dessus sont des exemples de format. Les vraies viennent du lake, 
 
 ### 1.2 Les recommandations
 
-**Route :** `GET /v1/recommendations?product_id=1001&limit=4`. `product_id` est facultatif ; `limit` va de 1 à 10, avec 4 par défaut.
+**Route :** `GET /v1/recommendations?product_id=1011&limit=4`. `product_id` est facultatif ; `limit` va de 1 à 10, avec 4 par défaut.
 
 ```json
 {
-  "product_id": 1001,
+  "product_id": 1011,
   "fallback": false,
-  "model": "categorie",
+  "model": "similarite",
   "window_days": 365,
-  "as_of": "2026-12-01",
+  "as_of": "2026-12-17",
   "recommendations": [
-    {"rank": 1, "product_id": 1003, "reason": "categorie", "category": "robinetterie",
-     "avg_price_cents": 1290, "currency": "EUR", "orders_in_window": 12}
+    {"rank": 1, "product_id": 1019, "reason": "similaire", "category": "recuperation_eau",
+     "avg_price_cents": 1290, "currency": "EUR", "orders_in_window": 0}
   ],
   "source": {"table": "…", "version": 3, "last_update": "…", "age_seconds": 3600, "status": "ok"}
 }
 ```
 
-Valeurs données à titre d'exemple. Les règles du service :
-- sans `product_id`, ou pour un produit inconnu ou neuf, la route renvoie les produits populaires avec `fallback: true`, jamais une erreur ni une liste vide ;
+Réponse du 16/12, réduite à son premier produit. Les règles du service :
+- sans `product_id`, ou pour un produit inconnu, la route renvoie les produits populaires avec `fallback: true`. Tant qu'aucune commande confirmée n'est dans le lake, il n'y en a pas : elle répond alors 503 ;
 - seuls des produits **actifs** du catalogue sont renvoyés, donc au plus `limit` produits ;
-- chaque produit porte sa raison (`co_achat`, `categorie`, `populaire`) et les variables du feature store. C'est ce que demande le scénario « l'API utilise les variables du feature store » de la répartition.
+- chaque produit porte sa raison (`similaire`, `categorie` ou `populaire`) et les variables du feature store. C'est ce que demande le scénario « l'API utilise les variables du feature store » de la répartition.
 
 **L'écart avec ton client** (`frontend/src/recommendations-api.js`) :
 
@@ -187,11 +188,11 @@ Valeurs données à titre d'exemple. Les règles du service :
 | Contexte | liste générale | liste générale sans `product_id`, ou liste d'une fiche produit avec `product_id` |
 | Nombre | 6 au plus | `limit`, de 1 à 10 |
 
-**Ma proposition :** ton client lit `recommendations[].product_id` dans l'ordre, le convertit en chaîne pour GraphQL, et envoie `limit=6`. Sur une fiche produit, il ajoute `product_id`. Ton contrôle du statut actif par Catalog reste utile en double sécurité. Tu peux aussi afficher la raison (« souvent acheté avec », « même catégorie », « populaire »).
+**Ma proposition :** ton client lit `recommendations[].product_id` dans l'ordre, le convertit en chaîne pour GraphQL, et envoie `limit=6`. Sur une fiche produit, il ajoute `product_id`. Ton contrôle du statut actif par Catalog reste utile en double sécurité. Tu peux aussi afficher la raison (« produit similaire », « même catégorie », « populaire »).
 
-**Aujourd'hui, la route répond 503** : les tables AquaSave n'existent pas encore. Il faut des commandes réelles dans Kafka (Ameni) et le statut des produits dans le lake (voir 2.6). Ton bloc gère déjà ce cas avec son repli.
+**Depuis le 16/12, la route répond sur une fiche produit.** Le job `reco-aquasave` calcule les listes depuis le catalogue du lake : les 4 fiches actives les plus proches par le sens (un modèle d'embedding local compare le nom, la description et les attributs), puis les produits vendus de la même catégorie, puis les plus vendus. Les 24 produits du catalogue de départ ont chacun leurs 4 voisins. Sans `product_id`, elle répond 503 tant qu'aucune commande confirmée n'est dans le lake. Ton bloc gère ce cas avec son repli ; pour afficher des produits dès maintenant, il doit envoyer le produit consulté.
 
-Sur AquaSave, tant qu'une commande ne contient qu'un produit, il n'y aura pas de co-achat : le service proposera la même catégorie, puis les produits populaires. La méthode est prouvée sur l'historique Olist (ADR-006).
+Il n'y a pas de co-achat sur AquaSave, puisqu'une commande ne contient qu'un produit : la similarité des fiches le remplace. La méthode par co-achat reste prouvée sur l'historique Olist (ADR-006).
 
 ### 1.3 Les métriques Kafka et Spark, pour l'onglet Observabilité
 
@@ -244,7 +245,7 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 | 2.3 | **Quatre routes dans la gateway**, vers `dashboard-api:8000` : `GET /v1/dashboard/summary`, `GET /v1/dashboard/alerts`, `GET /v1/dashboard/warehouses` et `GET /v1/recommendations`, avec les rôles du 1.1 et la transmission des paramètres de requête | Aujourd'hui, `/v1/{route}` répond 404 pour tout ce qui n'est pas dans `ROUTES` | Overview, Logistique et le bloc de recommandations |
 | 2.4 | **L'onglet Overview** branché sur `/summary` et `/alerts` : chiffres du jour, graphique par heure, alertes, et l'âge de la donnée | L'énoncé : le jury vérifie que l'écran affiche les vraies données | La démo de l'onglet 1 |
 | 2.5 | **Ton client de recommandations aligné** sur mon contrat (proposition du 1.2), ou un autre format décidé ensemble | Le format actuel ne lit pas ma réponse | Le bloc de recommandations |
-| 2.6 | **Le catalogue lisible par un job batch** : l'URL GraphQL joignable depuis le réseau du compose ; la lecture de `products { product_id category active }`, publique ou avec un jeton `service_account` ; des codes de catégorie stables | Pour ranger le statut des produits dans le lake (`consumption/reco/aquasave_catalog`), afin que mon API ne serve que des produits actifs | Les recommandations AquaSave (mon étape E6) |
+| 2.6 | **Le catalogue lisible par un job batch** : l'URL GraphQL joignable depuis le réseau du compose ; la lecture de `products { product_id name description category attributes price_cents active }`, publique ou avec un jeton `service_account` ; des codes de catégorie stables | Pour ranger le statut des produits dans le lake (`consumption/reco/aquasave_catalog`), afin que mon API ne serve que des produits actifs | Les recommandations AquaSave (mon étape E6) |
 | 2.7 | **Mes cibles et mes règles** dans ton Prometheus, avec leur réglage (1.3, sinon la cible de 10 s n'est pas garantie), et des panneaux Grafana : lag, débit, durée des lots, âge du KPI. | La santé du pipeline Kafka dans l'onglet 5, et deux indicateurs par rôle | La démo de l'onglet 5 et la mesure du lag devant le jury |
 | 2.8 | **La validation du tableau des droits** (1.4), et le nom de la personne qui reçoit le compte `analyst` | C'est notre case commune « Sécuriser le Lakehouse » (C1.3) | La recette C1.3 |
 | 2.9 | **Tes services dans le `docker-compose.yml` racine**, avec Prometheus et Grafana | Sans réseau commun, la gateway ne joint pas `dashboard-api`, et ton Prometheus ne joint pas mes cibles | 2.3, 2.6 et 2.7 |
@@ -292,6 +293,6 @@ Les étapes s'enchaînent sans validation intermédiaire. Une fois les cinq fait
 | 2. Gateway, Overview et Logistique | Les quatre routes dans la gateway, les onglets Overview et Logistique branchés (2.3, 2.4, 2.9, 2.11) | Envoyer des commandes avec le producteur de test, puis regarder Overview ; envoyer des états d'entrepôts (`produce_stock.py --warehouses`), puis regarder Logistique | Les chiffres changent à l'écran en quelques secondes ; une alerte `pic_commandes` apparaît ; l'âge de la donnée s'affiche ; un entrepôt au-dessus de 90 % passe en « saturation proche » et son alerte apparaît |
 | 3. Observabilité | Mes cibles et règles dans ton Prometheus, panneaux Grafana (2.7) | Arrêter `spark-orders` | La cible passe en panne dans Grafana en moins de 10 s, puis revient après redémarrage |
 | 4. Droits du lake | Validation du tableau, compte `analyst` attribué (2.8) | Rejouer `data/validation/lake-acces/validate.py` ensemble | 423 tentatives conformes, et un refus montré en direct |
-| 5. Recommandations | Client aligné (2.5), catalogue de référence unique (2.10) et catalogue lisible par le batch (2.6), une fois les commandes réelles d'Ameni disponibles | Afficher le bloc sur une fiche, puis archiver un produit recommandé | Le produit archivé disparaît du bloc après la mise à jour du catalogue dans le lake ; un visiteur sans historique voit les produits populaires |
+| 5. Recommandations | Client aligné (2.5), route dans la gateway (2.3) et catalogue de référence unique (2.10) ; pour les produits populaires, des commandes confirmées dans le lake | Afficher le bloc sur une fiche, puis archiver un produit recommandé | Quatre produits similaires s'affichent sur la fiche ; le produit archivé disparaît du bloc après la mise à jour du catalogue dans le lake ; un visiteur sans produit consulté voit les produits populaires |
 
 Le préfixe des métriques est fait, et la vérification de `iss` et `aud` aussi, depuis le 16/12.
