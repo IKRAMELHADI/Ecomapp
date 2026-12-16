@@ -11,7 +11,8 @@ class ReservationResult(BaseModel):
     id: UUID
     order_id: int
     product_id: int
-    warehouse_id: int
+    warehouse_id: int = Field(gt=0)
+    allocation_strategy: Literal["SMARTSTOCK","FIRST_FIT","MAX_AVAILABLE"] | None = None
     quantity: int
     status: Literal["reserved", "confirmed", "released"]
 
@@ -67,6 +68,8 @@ class InventoryClient(HttpClient):
             raise StockRejected()
         reservation = result(response, ReservationResult)
         self.validate(reservation, checkout)
+        if checkout.request["warehouse_id"] is None and not reservation.allocation_strategy:
+            raise DependencyUnavailable()
         if reservation.status != "reserved":
             raise DependencyUnavailable()
         return reservation
@@ -74,7 +77,11 @@ class InventoryClient(HttpClient):
     @staticmethod
     def validate(reservation, checkout):
         if reservation.order_id != checkout.order_id or any(
-                getattr(reservation, name) != checkout.request[name] for name in ("product_id", "warehouse_id", "quantity")):
+                getattr(reservation, name) != checkout.request[name] for name in ("product_id", "quantity")):
+            raise DependencyUnavailable()
+
+        expected = checkout.request.get("allocated_warehouse_id", checkout.request["warehouse_id"])
+        if expected is not None and reservation.warehouse_id != expected:
             raise DependencyUnavailable()
 
     def finish(self, checkout, confirm, correlation_id=None):

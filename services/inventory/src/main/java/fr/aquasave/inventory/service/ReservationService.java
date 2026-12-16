@@ -14,10 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReservationService {
     private final ReservationRepository repository;
     private final InventoryRepository inventoryRepository;
+    private final AllocationService allocationService;
 
-    public ReservationService(ReservationRepository repository, InventoryRepository inventoryRepository) {
+    public ReservationService(ReservationRepository repository, InventoryRepository inventoryRepository,
+            AllocationService allocationService) {
         this.repository = repository;
         this.inventoryRepository = inventoryRepository;
+        this.allocationService = allocationService;
     }
 
     public static class NotFound extends RuntimeException {}
@@ -33,8 +36,27 @@ public class ReservationService {
         if (existing.isPresent()) {
             return replay(existing.get(), request);
         }
+        int warehouseId;
+        String strategy = null;
+        if (request.warehouseId() == null) {
+            // Serialize automatic choices for one product and read the locked snapshot.
+            if (repository.lockProductStock(request.productId()).isEmpty()) {
+                throw new NotFound();
+            }
+            // A concurrent winner may have taken the last units while we waited.
+            var winner = repository.byKey(key);
+            if (winner.isPresent()) return replay(winner.get(), request);
+            var decision = allocationService.suggest(request.productId(), request.quantity());
+            if (decision.selectedWarehouseId() == null) {
+                throw new Conflict("Stock disponible insuffisant.");
+            }
+            warehouseId = decision.selectedWarehouseId();
+            strategy = decision.strategy().name();
+        } else {
+            warehouseId = request.warehouseId();
+        }
         var inserted = repository.insert(UUID.randomUUID(), request.orderId(), request.productId(),
-                request.warehouseId(), request.quantity(), key);
+                warehouseId, request.quantity(), key, strategy);
         if (inserted.isEmpty()) {
             // A concurrent request may have committed between the first lookup and INSERT.
             var winner = repository.byKey(key);
@@ -53,7 +75,9 @@ public class ReservationService {
 
     private Creation replay(Reservation existing, CreateReservationRequest request) {
         if (existing.orderId() != request.orderId() || existing.productId() != request.productId()
-                || existing.warehouseId() != request.warehouseId() || existing.quantity() != request.quantity()) {
+                || (request.warehouseId() == null) != (existing.allocationStrategy() != null)
+                || request.warehouseId() != null && existing.warehouseId() != request.warehouseId()
+                || existing.quantity() != request.quantity()) {
             throw new Conflict("Cette clé d'idempotence correspond à une autre demande.");
         }
         return new Creation(response(existing), false);
@@ -104,6 +128,6 @@ public class ReservationService {
 
     private ReservationResponse response(Reservation reservation) {
         return new ReservationResponse(reservation.id(), reservation.orderId(), reservation.productId(),
-                reservation.warehouseId(), reservation.quantity(), reservation.status());
+                reservation.warehouseId(), reservation.quantity(), reservation.status(), reservation.allocationStrategy());
     }
 }

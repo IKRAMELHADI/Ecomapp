@@ -1,13 +1,18 @@
 package fr.aquasave.inventory.controller;
 
+import fr.aquasave.inventory.allocation.AllocationStrategyType;
+import fr.aquasave.inventory.dto.AllocationRecommendationRequest;
+import fr.aquasave.inventory.dto.AllocationRecommendationResponse;
 import fr.aquasave.inventory.dto.StockResponse;
 import fr.aquasave.inventory.dto.CreateStockRequest;
 import fr.aquasave.inventory.dto.CreateWarehouseRequest;
 import fr.aquasave.inventory.dto.UpdateStockRequest;
 import jakarta.validation.Valid;
 import fr.aquasave.inventory.dto.WarehouseResponse;
+import fr.aquasave.inventory.service.AllocationService;
 import fr.aquasave.inventory.service.InventoryService;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,15 +27,40 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class InventoryController {
     private final InventoryService service;
+    private final AllocationService allocationService;
 
-    public InventoryController(InventoryService service) {
+    public InventoryController(InventoryService service, AllocationService allocationService) {
         this.service = service;
+        this.allocationService = allocationService;
     }
 
     @PostMapping("/v1/warehouses")
     @ResponseStatus(HttpStatus.CREATED)
     public WarehouseResponse createWarehouse(@Valid @RequestBody CreateWarehouseRequest request) {
         return service.createWarehouse(request);
+    }
+
+    @PostMapping("/v1/inventory/allocation/compare")
+    public AllocationService.Comparison compareAllocation(@Valid @RequestBody AllocationRecommendationRequest request) {
+        if (request.strategy() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return allocationService.compare(request.productId(), request.quantity());
+    }
+
+    @PostMapping("/v1/inventory/allocation/recommend")
+    public AllocationRecommendationResponse recommendAllocation(
+            @Valid @RequestBody AllocationRecommendationRequest request) {
+        AllocationStrategyType strategy = null;
+        if (request.strategy() != null) {
+            if (request.strategy().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            }
+            try {
+                strategy = AllocationStrategyType.valueOf(request.strategy().trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            }
+        }
+        return allocationService.recommend(request.productId(), request.quantity(), strategy);
     }
 
     @PostMapping("/v1/inventory")

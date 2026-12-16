@@ -2,8 +2,13 @@ package fr.aquasave.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import com.jayway.jsonpath.JsonPath;
+import fr.aquasave.inventory.allocation.AllocationExclusionReason;
+import fr.aquasave.inventory.allocation.AllocationStrategyType;
+import fr.aquasave.inventory.allocation.CandidateEvaluation;
+import fr.aquasave.inventory.service.AllocationService;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -45,11 +50,21 @@ class InventoryIntegrationTest {
     static final String jwtSecret = UUID.randomUUID().toString();
 
     static String auth(String role) {
+        return authRoles(role);
+    }
+
+    static String authRoles(String... roles) {
+        return authClaims(java.util.Map.of("roles", List.of(roles)));
+    }
+
+    static String authClaims(java.util.Map<String, Object> claimsMap) {
         try {
             var now = java.time.Instant.now();
-            var claims = new com.nimbusds.jwt.JWTClaimsSet.Builder().subject("test").issuer("aquasave-gateway")
+            var builder = new com.nimbusds.jwt.JWTClaimsSet.Builder().subject("test").issuer("aquasave-gateway")
                     .audience("aquasave-api").issueTime(java.util.Date.from(now))
-                    .expirationTime(java.util.Date.from(now.plusSeconds(600))).claim("roles",java.util.List.of(role)).build();
+                    .expirationTime(java.util.Date.from(now.plusSeconds(600)));
+            claimsMap.forEach(builder::claim);
+            var claims = builder.build();
             var jwt = new com.nimbusds.jwt.SignedJWT(new com.nimbusds.jose.JWSHeader(com.nimbusds.jose.JWSAlgorithm.HS256),claims);
             jwt.sign(new com.nimbusds.jose.crypto.MACSigner(jwtSecret));
             return "Bearer " + jwt.serialize();
@@ -64,7 +79,7 @@ class InventoryIntegrationTest {
         try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var statement = connection.createStatement()) {
             var directory = Path.of(System.getProperty("aquasave.root"), "database", "postgres");
-            for (String file : new String[]{"00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "10_inventory_outbox.sql", "12_inventory_delivery.sql"}) {
+            for (String file : new String[]{"00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql", "10_inventory_outbox.sql", "12_inventory_delivery.sql", "15_smartstock.sql"}) {
                 String sql = Files.readString(directory.resolve(file)).lines()
                         .filter(line -> !line.startsWith("\\"))
                         .collect(Collectors.joining("\n"));
@@ -81,6 +96,7 @@ class InventoryIntegrationTest {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired AllocationService allocationService;
     final HttpClient http = HttpClient.newHttpClient();
 
     @BeforeEach
@@ -113,6 +129,17 @@ class InventoryIntegrationTest {
                 "aquasave_http_request_duration_seconds_bucket", "aquasave_outbox_events");
     }
 
+    @Test
+    void allocationReadRoles() throws Exception {
+        String body = "{\"product_id\":101,\"quantity\":1}";
+        for (String role : List.of("admin","analyst","logistics")) {
+            assertThat(call("POST","/v1/inventory/allocation/recommend",auth(role),body).statusCode()).isEqualTo(200);
+        }
+        for (String role : List.of("customer","catalog_manager")) {
+            assertThat(call("POST","/v1/inventory/allocation/recommend",auth(role),body).statusCode()).isEqualTo(403);
+        }
+    }
+
     HttpResponse<String> get(String path) throws Exception {
         return http.send(authorized(URI.create("http://127.0.0.1:" + port + path)).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -122,6 +149,16 @@ class InventoryIntegrationTest {
         return http.send(authorized(URI.create("http://127.0.0.1:" + port + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    HttpResponse<String> call(String method, String path, String authorization, String body) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("Authorization", authorization);
+        if (body != null) {
+            builder.header("Content-Type", "application/json");
+        }
+        var publisher = body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body);
+        return http.send(builder.method(method, publisher).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     CompletableFuture<Integer> concurrentStock(String body) {
@@ -361,6 +398,105 @@ class InventoryIntegrationTest {
         assertThat(reservationCall("/v1/reservations", body, "missing-stock").join().statusCode()).isEqualTo(404);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
         assertStock(10, 2);
+    }
+
+    @Test
+    void automaticReservationChoosesWarehouseWhenOmittedAndReplaysWithoutReservingAgain() {
+        var body = "{\"order_id\":900,\"product_id\":101,\"quantity\":5}";
+        var first = reservationCall("/v1/reservations", body, "auto-missing").join();
+        reservationId(first);
+        assertThat(JsonPath.<Integer>read(first.body(), "$.warehouse_id")).isEqualTo(1);
+        assertStock(10, 7);
+
+        var replay = reservationCall("/v1/reservations", body, "auto-missing").join();
+        assertThat(replay.statusCode()).isEqualTo(200);
+        assertThat(replay.body()).isEqualTo(first.body());
+        assertStock(10, 7);
+
+        var explicitNull = reservationCall("/v1/reservations",
+                "{\"order_id\":901,\"product_id\":101,\"warehouse_id\":null,\"quantity\":1}", "auto-null").join();
+        reservationId(explicitNull);
+        assertThat(JsonPath.<Integer>read(explicitNull.body(), "$.warehouse_id")).isEqualTo(1);
+        assertStock(10, 8);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void sameAutomaticKeyAtExhaustionReturnsOneDecision() {
+        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i=0; i<10; i++) requests.add(reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":101,\"quantity\":8}", "last-units"));
+        var responses = requests.stream().map(CompletableFuture::join).toList();
+        assertThat(responses.stream().filter(r -> r.statusCode()==201).count()).isEqualTo(1);
+        assertThat(responses.stream().filter(r -> r.statusCode()==200).count()).isEqualTo(9);
+        assertThat(responses.stream().map(HttpResponse::body).distinct().count()).isEqualTo(1);
+        assertThat(responses.getFirst().body()).contains("SMARTSTOCK");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.outbox WHERE event_type='stock_reserved'", Integer.class)).isOne();
+        assertStock(10,10);
+    }
+
+    @Test
+    void automaticReservationReplayRejectsChangedFieldsButAllowsOmittedWarehouse() {
+        var first = reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":101,\"quantity\":5}", "auto-replay-conflict").join();
+        reservationId(first);
+        var changedWarehouse = reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":2,\"quantity\":5}",
+                "auto-replay-conflict").join();
+        assertThat(changedWarehouse.statusCode()).isEqualTo(409);
+        var changedQuantity = reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":101,\"quantity\":4}", "auto-replay-conflict").join();
+        assertThat(changedQuantity.statusCode()).isEqualTo(409);
+        var same = reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":101,\"warehouse_id\":null,\"quantity\":5}",
+                "auto-replay-conflict").join();
+        assertThat(same.statusCode()).isEqualTo(200);
+        assertThat(same.body()).isEqualTo(first.body());
+        assertStock(10, 7);
+    }
+
+    @Test
+    void automaticReservationMissingAndInsufficientRollBackKeyThenAllowRetry() {
+        assertThat(reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":999,\"quantity\":1}", "auto-missing-stock").join().statusCode())
+                .isEqualTo(404);
+        assertThat(reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":101,\"quantity\":30}", "auto-too-much").join().statusCode())
+                .isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+        assertStock(10, 2);
+
+        jdbc.update("UPDATE inventory.stock SET quantity=40 WHERE product_id=101 AND warehouse_id=1");
+        var retried = reservationCall("/v1/reservations",
+                "{\"order_id\":900,\"product_id\":101,\"quantity\":30}", "auto-too-much").join();
+        reservationId(retried);
+        assertThat(JsonPath.<Integer>read(retried.body(), "$.warehouse_id")).isEqualTo(1);
+        assertStock(40, 32);
+    }
+
+    @Test
+    void concurrentAutomaticReservationsSpreadAcrossWarehousesWithoutOversell() {
+        jdbc.update("UPDATE inventory.stock SET quantity=20, reserved_quantity=0 WHERE product_id=101 AND warehouse_id=2");
+        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 36; i++) {
+            requests.add(reservationCall("/v1/reservations",
+                    "{\"order_id\":900,\"product_id\":101,\"quantity\":1}", "auto-parallel-" + i));
+        }
+        var responses = requests.stream().map(CompletableFuture::join).toList();
+        assertThat(responses.stream().filter(response -> response.statusCode() == 201).count()).isEqualTo(28);
+        assertThat(responses.stream().filter(response -> response.statusCode() == 409).count()).isEqualTo(8);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class))
+                .isEqualTo(28);
+        assertThat(jdbc.queryForObject("""
+                SELECT sum(reserved_quantity) FROM inventory.stock WHERE product_id=101
+                """, Integer.class)).isEqualTo(30);
+        assertThat(jdbc.queryForObject("""
+                SELECT sum(quantity) FROM inventory.stock WHERE product_id=101
+                """, Integer.class)).isEqualTo(30);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM inventory.stock WHERE product_id=101 AND reserved_quantity > quantity
+                """, Integer.class)).isZero();
     }
 
     @ParameterizedTest
@@ -706,6 +842,151 @@ class InventoryIntegrationTest {
         assertThatThrownBy(() -> jdbc.queryForList("SELECT * FROM payments.payments"))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .rootCause().hasMessageContaining("permission denied for schema payments");
+    }
+
+    @Test
+    void allocationServiceUsesRealWarehouseAndStockDataWithoutWriting() {
+        var decision = allocationService.suggest(101, 5);
+
+        assertThat(decision.strategy()).isEqualTo(AllocationStrategyType.SMARTSTOCK);
+        assertThat(decision.requestedQuantity()).isEqualTo(5);
+        assertThat(decision.selectedWarehouseId()).isEqualTo(1);
+        assertThat(decision.selectedWarehouseName()).isEqualTo("Paris");
+        assertThat(decision.selectedScore().doubleValue()).isCloseTo(0.82375, within(1e-9));
+        assertThat(decision.candidates()).hasSize(2);
+
+        var paris = decision.candidates().get(0);
+        assertThat(paris.warehouseId()).isEqualTo(1);
+        assertThat(paris.availableQuantity()).isEqualTo(8);
+        assertThat(paris.freeCapacityUnits()).isEqualTo(90);
+        assertThat(paris.criteria().availability()).isCloseTo(1.0, within(1e-9));
+        assertThat(paris.criteria().capacityHeadroom()).isCloseTo(0.90, within(1e-9));
+        assertThat(paris.criteria().unreservedRatio()).isCloseTo(0.80, within(1e-9));
+
+        var lyon = decision.candidates().get(1);
+        assertThat(lyon.warehouseId()).isEqualTo(2);
+        assertThat(lyon.availableQuantity()).isZero();
+        assertThat(lyon.eligible()).isFalse();
+        assertThat(lyon.exclusionReason()).isEqualTo(AllocationExclusionReason.NO_AVAILABLE_STOCK);
+
+        assertThat(jdbc.queryForObject("SELECT quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=1", Integer.class)).isEqualTo(10);
+        assertThat(jdbc.queryForObject("SELECT reserved_quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=1", Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=2", Integer.class)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.outbox", Integer.class)).isZero();
+    }
+
+    @Test
+    void allocationStrategiesAreSelectableAndConfiguredWeightsApply() {
+        jdbc.update("UPDATE inventory.stock SET quantity=30, reserved_quantity=5 WHERE product_id=101 AND warehouse_id=2");
+
+        var firstFit = allocationService.suggest(101, 5, AllocationStrategyType.FIRST_FIT);
+        var maxAvailable = allocationService.suggest(101, 5, AllocationStrategyType.MAX_AVAILABLE);
+        var smart = allocationService.suggest(101, 5);
+
+        assertThat(firstFit.selectedWarehouseId()).isEqualTo(1);
+        assertThat(maxAvailable.selectedWarehouseId()).isEqualTo(2);
+        assertThat(smart.selectedWarehouseId()).isEqualTo(2);
+        assertThat(smart.strategy()).isEqualTo(AllocationStrategyType.SMARTSTOCK);
+        assertThat(smart.weights().availability()).isCloseTo(0.30, within(1e-9));
+        assertThat(smart.weights().capacityHeadroom()).isCloseTo(0.15, within(1e-9));
+        assertThat(smart.weights().unreservedRatio()).isCloseTo(0.15, within(1e-9));
+        assertThat(smart.weights().remainingAfterReservation()).isCloseTo(0.15, within(1e-9));
+        assertThat(smart.weights().interWarehouseBalance()).isCloseTo(0.10, within(1e-9));
+        assertThat(smart.weights().stockoutResilience()).isCloseTo(0.15, within(1e-9));
+        assertThat(smart.candidates()).extracting(CandidateEvaluation::warehouseId).containsExactly(2, 1);
+        assertThat(jdbc.queryForObject("SELECT reserved_quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=2", Integer.class)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+    }
+
+    @Test
+    void recommendationEndpointReturnsRankedCandidatesAndBreakdown() throws Exception {
+        var response = call("POST", "/v1/inventory/allocation/recommend", auth("analyst"),
+                "{\"product_id\":101,\"quantity\":5}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var body = response.body();
+        assertThat(JsonPath.<Integer>read(body, "$.recommended_warehouse_id")).isEqualTo(1);
+        assertThat(JsonPath.<String>read(body, "$.strategy")).isEqualTo("SMARTSTOCK");
+        assertThat(JsonPath.<Double>read(body, "$.score")).isCloseTo(0.82375, within(1e-9));
+        assertThat(JsonPath.<Integer>read(body, "$.available_before")).isEqualTo(8);
+        assertThat(JsonPath.<Integer>read(body, "$.available_after")).isEqualTo(3);
+        assertThat(JsonPath.<String>read(body, "$.risk_level")).isEqualTo("HIGH");
+        assertThat(JsonPath.<Double>read(body, "$.score_breakdown.availability")).isCloseTo(0.30, within(1e-9));
+        assertThat(JsonPath.<Double>read(body, "$.score_breakdown.remaining_after_reservation"))
+                .isCloseTo(0.15, within(1e-9));
+        assertThat(JsonPath.<Integer>read(body, "$.candidates.length()")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(body, "$.candidates[0].warehouse_id")).isEqualTo(1);
+        assertThat(JsonPath.<String>read(body, "$.candidates[0].risk_level")).isEqualTo("HIGH");
+        assertThat(JsonPath.<Integer>read(body, "$.excluded_candidates.length()")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(body, "$.excluded_candidates[0].warehouse_id")).isEqualTo(2);
+        assertThat(JsonPath.<String>read(body, "$.excluded_candidates[0].exclusion_reason"))
+                .isEqualTo("NO_AVAILABLE_STOCK");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.outbox", Integer.class)).isZero();
+        assertStock(10, 2);
+    }
+
+    @Test
+    void recommendationEndpointSupportsStrategiesAndNoSelection() throws Exception {
+        var firstFit = call("POST", "/v1/inventory/allocation/recommend", auth("analyst"),
+                "{\"product_id\":101,\"quantity\":5,\"strategy\":\"first_fit\"}");
+        assertThat(firstFit.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<String>read(firstFit.body(), "$.strategy")).isEqualTo("FIRST_FIT");
+        assertThat(JsonPath.<Integer>read(firstFit.body(), "$.recommended_warehouse_id")).isEqualTo(1);
+
+        jdbc.update("UPDATE inventory.stock SET quantity=30, reserved_quantity=5 WHERE product_id=101 AND warehouse_id=2");
+        var max = call("POST", "/v1/inventory/allocation/recommend", auth("analyst"),
+                "{\"product_id\":101,\"quantity\":5,\"strategy\":\"MAX_AVAILABLE\"}");
+        assertThat(max.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<String>read(max.body(), "$.strategy")).isEqualTo("MAX_AVAILABLE");
+        assertThat(JsonPath.<Integer>read(max.body(), "$.recommended_warehouse_id")).isEqualTo(2);
+
+        var none = call("POST", "/v1/inventory/allocation/recommend", auth("analyst"),
+                "{\"product_id\":101,\"quantity\":100}");
+        assertThat(none.statusCode()).isEqualTo(200);
+        assertThat((Object) JsonPath.read(none.body(), "$.recommended_warehouse_id")).isNull();
+        assertThat((Object) JsonPath.read(none.body(), "$.score")).isNull();
+        assertThat((Object) JsonPath.read(none.body(), "$.risk_level")).isNull();
+        assertThat((Object) JsonPath.read(none.body(), "$.score_breakdown")).isNull();
+        assertThat(JsonPath.<Integer>read(none.body(), "$.candidates.length()")).isZero();
+        assertThat(JsonPath.<Integer>read(none.body(), "$.excluded_candidates.length()")).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"product_id\":0,\"quantity\":1}", "{\"product_id\":101,\"quantity\":0}",
+            "{\"product_id\":101,\"quantity\":1.5}", "{\"product_id\":101,\"quantity\":\"1\"}",
+            "{\"product_id\":101,\"quantity\":1,\"strategy\":\"UNKNOWN\"}",
+            "{\"product_id\":101,\"quantity\":1,\"strategy\":\" \"}",
+            "{\"product_id\":101,\"quantity\":1,\"extra\":true}"})
+    void invalidRecommendationDoesNotWrite(String body) throws Exception {
+        assertThat(call("POST", "/v1/inventory/allocation/recommend", auth("analyst"), body).statusCode())
+                .isEqualTo(400);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
+        assertStock(10, 2);
+    }
+
+    @Test
+    void allocationServiceReportsExclusionsWhenNoStockCanFulfill() {
+        var insufficient = allocationService.suggest(101, 30, AllocationStrategyType.SMARTSTOCK);
+
+        assertThat(insufficient.selectedWarehouseId()).isNull();
+        assertThat(insufficient.selectedScore()).isNull();
+        assertThat(insufficient.candidates()).extracting(CandidateEvaluation::exclusionReason).containsExactly(
+                AllocationExclusionReason.INSUFFICIENT_AVAILABLE,
+                AllocationExclusionReason.NO_AVAILABLE_STOCK);
+        assertThat(insufficient.candidates()).allSatisfy(candidate -> {
+            assertThat(candidate.rank()).isNull();
+            assertThat(candidate.score()).isNull();
+        });
+
+        var missing = allocationService.suggest(999, 1, AllocationStrategyType.MAX_AVAILABLE);
+        assertThat(missing.selectedWarehouseId()).isNull();
+        assertThat(missing.candidates()).extracting(CandidateEvaluation::warehouseId).containsExactly(1, 2);
+        assertThat(missing.candidates()).extracting(CandidateEvaluation::availableQuantity).containsExactly(0L, 0L);
+        assertThat(missing.candidates()).extracting(CandidateEvaluation::exclusionReason).containsExactly(
+                AllocationExclusionReason.NO_AVAILABLE_STOCK,
+                AllocationExclusionReason.NO_AVAILABLE_STOCK);
     }
 
     @Test

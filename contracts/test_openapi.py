@@ -68,7 +68,40 @@ class ContractTests(unittest.TestCase):
         published = {(path, method) for path, operations in self.documents["inventory"]["paths"].items()
                      for method in operations if path.startswith("/v1/") and method in {"get", "post", "put"}}
         self.assertEqual(actual, published)
-        self.assertEqual(len(actual), 8)
+        self.assertEqual(len(actual), 10)
+        self.assertEqual(self.documents["inventory"]["paths"]["/v1/inventory/allocation/compare"]["post"]["x-required-scope"], "inventory:read")
+
+    def test_inventory_lot2_allocation_and_automatic_reservation_contract(self):
+        document = self.documents["inventory"]
+        schemas = document["components"]["schemas"]
+        self.assertNotIn("warehouse_id", schemas["CreateReservation"]["required"])
+        self.assertIn("warehouse_id", schemas["CreateReservation"]["properties"])
+        request = schemas["AllocationRecommendationRequest"]
+        self.assertEqual(set(request["required"]), {"product_id", "quantity"})
+        self.assertEqual(set(request["properties"]), {"product_id", "quantity", "strategy"})
+        self.assertEqual(request["properties"]["strategy"]["enum"],
+                         ["FIRST_FIT", "MAX_AVAILABLE", "SMARTSTOCK", None])
+        response = schemas["AllocationRecommendationResponse"]
+        self.assertEqual(set(response["properties"]), {
+            "recommended_warehouse_id", "strategy", "score", "candidates",
+            "excluded_candidates", "available_before", "available_after",
+            "risk_level", "score_breakdown"})
+        candidate = schemas["AllocationCandidate"]
+        self.assertEqual(set(candidate["properties"]), {
+            "rank", "warehouse_id", "warehouse_name", "eligible", "exclusion_reason",
+            "available_quantity", "product_quantity", "reserved_quantity",
+            "capacity_units", "free_capacity_units", "criteria", "score",
+            "risk_level", "score_breakdown"})
+        self.assertEqual(set(candidate["properties"]["criteria"]["properties"]), {
+            "availability", "capacity_headroom", "unreserved_ratio",
+            "remaining_after_reservation", "inter_warehouse_balance",
+            "stockout_resilience"})
+        operations = {path: methods for path, methods in document["paths"].items()
+                      if path.startswith("/v1/")}
+        self.assertEqual(operations["/v1/inventory/allocation/recommend"]["post"]
+                         ["x-required-scope"], "inventory:read")
+        self.assertEqual(operations["/v1/reservations"]["post"]
+                         ["x-required-scope"], "inventory:write")
 
     def test_inventory_schemas_match_dto_fields_and_integer_constraints(self):
         directory = ROOT / "services/inventory/src/main/java/fr/aquasave/inventory/dto"

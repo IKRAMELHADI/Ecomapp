@@ -9,7 +9,7 @@ def describe(document, service):
         if not path.startswith("/v1/"):
             continue
         for method, operation in methods.items():
-            operation["x-required-scope"] = service + (":read" if method=="get" else ":write")
+            operation.setdefault("x-required-scope", service + (":read" if method=="get" else ":write"))
             operation["responses"].update({"401":{"description":"JWT absent ou invalide"},
                                            "403":{"description":"Permission insuffisante"}})
     for endpoint in ("health","ready","metrics"):

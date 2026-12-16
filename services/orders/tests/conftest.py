@@ -1,6 +1,10 @@
 """Real Inventory + Payments + Catalog on a disposable PostgreSQL + disposable MongoDB; never the project database."""
 from pathlib import Path
 import os
+from contextlib import contextmanager
+import io
+import tempfile
+import zipfile
 import secrets
 import socket
 import subprocess
@@ -35,12 +39,19 @@ def free_port():
 
 @pytest.fixture(scope="session")
 def platform():
+    with temporary_platform() as services:
+        yield services
+
+
+@contextmanager
+def temporary_platform():
     name="aquasave-orders-test-"+secrets.token_hex(6)
     owner_password=secrets.token_urlsafe(24)
     credentials={role:secrets.token_urlsafe(24) for role in ("orders_service","payments_service","inventory_service")}
     processes={}
     mongo_name=name+"-mongo"
     mongo_started=False
+    postgres_started=False
     env=os.environ.copy()
     env["POSTGRES_PASSWORD"]=owner_password
     patch=pytest.MonkeyPatch()
@@ -58,7 +69,14 @@ def platform():
             except subprocess.TimeoutExpired:
                 process.kill(); process.wait(timeout=5)
 
+    archive_dir = tempfile.TemporaryDirectory(prefix="smartstock-catalog-")
     try:
+        # Keep collaborators' sources out of the working directory.
+        catalog_ref = os.environ.get("TEST_CATALOG_REF", "b738d33f4f7abde0ee1e2840dafe01cf46b2c016")
+        snapshot = subprocess.check_output(["git","archive","--format=zip",catalog_ref,
+            "services/catalog","services/security.py","services/telemetry.py"],cwd=ROOT)
+        with zipfile.ZipFile(io.BytesIO(snapshot)) as archive:
+            archive.extractall(archive_dir.name)
         jar=Path(os.environ.get("TEST_INVENTORY_JAR", ROOT/"services/inventory/target/inventory-0.1.0-SNAPSHOT-app.jar"))
         assert jar.exists(),"Build the Inventory JAR before running Orders integration tests"
         sources=list((ROOT/"services/inventory/src/main").rglob("*.java"))+list((ROOT/"services/inventory/src/main").rglob("*.properties"))
@@ -67,6 +85,7 @@ def platform():
                "--mount","type=tmpfs,destination=/var/lib/postgresql/data,tmpfs-size=536870912",
                "-p","127.0.0.1::5432","-e","POSTGRES_USER=aquasave","-e","POSTGRES_DB=aquasave",
                "-e","POSTGRES_PASSWORD","-e","POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256","postgres:16")
+        postgres_started=True
         pg_port=int(docker("port",name,"5432/tcp").rsplit(":",1)[1])
 
         def connect():
@@ -82,7 +101,7 @@ def platform():
         else:
             pytest.fail("Disposable PostgreSQL did not become ready")
         with connect() as connection:
-            for filename in ("00_schema_snapshot.sql","03_create_roles.sql","05_partitioning.sql","06_payments_currency.sql","07_orders_checkout.sql","08_orders_outbox.sql","09_payments_outbox.sql","10_inventory_outbox.sql","11_saga_correlation.sql","12_inventory_delivery.sql"):
+            for filename in ("00_schema_snapshot.sql","03_create_roles.sql","05_partitioning.sql","06_payments_currency.sql","07_orders_checkout.sql","08_orders_outbox.sql","09_payments_outbox.sql","10_inventory_outbox.sql","11_saga_correlation.sql","12_inventory_delivery.sql", "15_smartstock.sql"):
                 connection.execute(script(filename))
             for role,password in credentials.items():
                 connection.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role),sql.Literal(password)))
@@ -142,7 +161,7 @@ def platform():
                 )
                 args = [sys.executable, "-B", "-m", "uvicorn", "services.catalog.app:app", "--host", "127.0.0.1",
                       "--port", str(catalog_port), "--no-access-log", "--log-level", "warning"]
-                cwd = ROOT
+                cwd = Path(archive_dir.name)
                 probe = catalog_url + "/health"
             process = subprocess.Popen(args, cwd=cwd, env=child_env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -163,16 +182,24 @@ def platform():
                           "ORDERS_DB_USER": "orders_service", "ORDERS_DB_PASSWORD": credentials["orders_service"],
                           "INVENTORY_URL": inventory_url, "PAYMENTS_URL": payments_url, "CATALOG_URL": catalog_url}.items():
             patch.setenv(key, value)
-        yield {"connect": connect, "start": start, "stop": stop}
+        yield {"connect": connect, "start": start, "stop": stop, "products": products_collection}
     finally:
         close_runtime()
         stop("payments"); stop("inventory"); stop("catalog")
         patch.undo()
         if mongo_started:
             docker("rm","-fv",mongo_name)
-        cleanup = subprocess.run(["docker", "rm", "-f", name], capture_output=True, text=True, timeout=30)
-        if cleanup.returncode:
-            pytest.fail("Disposable Orders container cleanup failed")
+        if postgres_started:
+            docker("rm","-fv",name)
+        # Windows can hold the working directory for a moment after process exit.
+        for attempt in range(20):
+            try:
+                archive_dir.cleanup()
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(.25)
 
 
 @pytest.fixture(autouse=True)

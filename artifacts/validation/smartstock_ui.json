@@ -1,0 +1,71 @@
+{
+  "origin": "http://127.0.0.1:8765",
+  "selected": "Lyon Est",
+  "raw_points": 81.24862957732972,
+  "displayed_parts": [
+    29.02,
+    5.96,
+    13.61,
+    14.39,
+    8.46,
+    9.81
+  ],
+  "weights": {
+    "availability": 0.3,
+    "remaining_after_reservation": 0.15,
+    "inter_warehouse_balance": 0.1,
+    "stockout_resilience": 0.15,
+    "capacity_headroom": 0.15,
+    "unreserved_ratio": 0.15
+  },
+  "sagas": [
+    [
+      "confirmed",
+      "confirmed",
+      "SMARTSTOCK",
+      2
+    ],
+    [
+      "released",
+      "released",
+      "SMARTSTOCK",
+      2
+    ]
+  ],
+  "events": [
+    [
+      1,
+      1,
+      [
+        "order_confirmed",
+        "order_created",
+        "payment_succeeded",
+        "stock_confirmed",
+        "stock_reserved"
+      ]
+    ],
+    [
+      2,
+      1,
+      [
+        "order_created",
+        "order_failed",
+        "payment_failed",
+        "stock_released",
+        "stock_reserved"
+      ]
+    ]
+  ],
+  "browser": "158.0.8127.108",
+  "unchanged_after_estimate": true,
+  "replay": true,
+  "compensation": true,
+  "analyst_checkout": 403,
+  "shop_admin_api": 403,
+  "anonymous": 401,
+  "price_mismatch": 409,
+  "customer_override": 422,
+  "empty_and_error_ui": true,
+  "strategy_switch": true,
+  "mobile_width": 390
+}

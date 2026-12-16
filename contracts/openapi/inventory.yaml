@@ -213,6 +213,90 @@ paths:
         '403':
           description: Permission insuffisante
       x-required-scope: inventory:write
+  /v1/inventory/allocation/compare:
+    post:
+      operationId: compareAllocation
+      summary: Comparer les trois stratégies sur une seule lecture du stock
+      x-required-scope: inventory:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - product_id
+              - quantity
+              properties:
+                product_id:
+                  $ref: '#/components/schemas/PositiveInteger'
+                quantity:
+                  $ref: '#/components/schemas/PositiveInteger'
+      responses:
+        '200':
+          description: Simulations sans réservation et paramètres actifs
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - decisions
+                - weights
+                - threshold
+                properties:
+                  decisions:
+                    type: array
+                    minItems: 3
+                    maxItems: 3
+                    items:
+                      $ref: '#/components/schemas/AllocationRecommendationResponse'
+                  weights:
+                    type: object
+                    additionalProperties:
+                      type: number
+                  threshold:
+                    type: number
+        '400':
+          description: Demande invalide
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+  /v1/inventory/allocation/recommend:
+    post:
+      operationId: recommendAllocation
+      summary: Recommander un entrepôt sans écrire ni réserver de stock
+      description: 'Route de lecture seule : elle classe les entrepôts candidats et retourne une recommandation
+        sans modifier inventory.stock. Sans strategy, SMARTSTOCK est utilisé. Les stratégies acceptées sont FIRST_FIT,
+        MAX_AVAILABLE et SMARTSTOCK (insensibles à la casse et aux espaces périphériques). Les critères, le score,
+        le score_breakdown et le niveau de risque sont calculés pour les candidats éligibles ; les candidats exclus
+        sont retournés séparément avec leur raison. Si aucun entrepôt ne peut couvrir la quantité, recommended_warehouse_id
+        et les champs de sélection associés valent null.'
+      x-required-scope: inventory:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationRecommendationRequest'
+      responses:
+        '200':
+          description: Recommandation et classement des candidats
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationRecommendationResponse'
+        '400':
+          description: Corps, identifiants, quantité ou stratégie invalides ; champs inconnus refusés
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
   /v1/reservations:
     post:
       operationId: reserveStock
@@ -220,7 +304,9 @@ paths:
       description: La clé est persistée dans PostgreSQL avec la réservation. Une même clé et les mêmes champs renvoient
         la réservation existante dans son état courant, sans modifier le stock, y compris après confirmation ou
         libération. Changer un champ avec cette clé est refusé. Un échec de réservation ne conserve ni réservation
-        ni clé et peut être retenté avec la même demande.
+        ni clé et peut être retenté avec la même demande. Sans warehouse_id, l'entrepôt est choisi automatiquement
+        avec la stratégie SMARTSTOCK sous verrou des lignes de stock du produit ; en replay, l'absence de warehouse_id
+        accepte l'entrepôt déjà choisi.
       parameters:
       - in: header
         name: Idempotency-Key
@@ -254,13 +340,13 @@ paths:
         '400':
           description: Corps ou clé absent ou invalide ; entiers positifs requis, champs inconnus refusés
         '404':
-          description: Aucun stock pour ce couple produit/entrepôt
+          description: Aucun stock pour ce produit (sélection automatique) ou ce couple produit/entrepôt
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: Stock insuffisant ou clé déjà utilisée avec une demande différente
+          description: Stock insuffisant, aucun entrepôt éligible ou clé déjà utilisée avec une demande différente
           content:
             application/problem+json:
               schema:
@@ -431,7 +517,6 @@ components:
       required:
       - order_id
       - product_id
-      - warehouse_id
       - quantity
       properties:
         order_id:
@@ -439,9 +524,262 @@ components:
         product_id:
           $ref: '#/components/schemas/PositiveInteger'
         warehouse_id:
+          description: Optionnel ; absent ou null déclenche la sélection automatique SMARTSTOCK.
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          nullable: true
+        quantity:
+          $ref: '#/components/schemas/PositiveInteger'
+    AllocationRecommendationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - product_id
+      - quantity
+      properties:
+        product_id:
           $ref: '#/components/schemas/PositiveInteger'
         quantity:
           $ref: '#/components/schemas/PositiveInteger'
+        strategy:
+          type: string
+          nullable: true
+          enum:
+          - FIRST_FIT
+          - MAX_AVAILABLE
+          - SMARTSTOCK
+          - null
+          description: Stratégie optionnelle ; SMARTSTOCK par défaut.
+    AllocationCandidate:
+      type: object
+      required:
+      - rank
+      - warehouse_id
+      - warehouse_name
+      - eligible
+      - exclusion_reason
+      - available_quantity
+      - product_quantity
+      - reserved_quantity
+      - capacity_units
+      - free_capacity_units
+      - criteria
+      - score
+      - risk_level
+      - score_breakdown
+      properties:
+        rank:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+        warehouse_id:
+          $ref: '#/components/schemas/PositiveInteger'
+        warehouse_name:
+          type: string
+        eligible:
+          type: boolean
+        exclusion_reason:
+          type: string
+          nullable: true
+          enum:
+          - NO_AVAILABLE_STOCK
+          - INSUFFICIENT_AVAILABLE
+          - null
+        available_quantity:
+          type: integer
+          format: int64
+        product_quantity:
+          type: integer
+          format: int64
+        reserved_quantity:
+          type: integer
+          format: int64
+        capacity_units:
+          type: integer
+          format: int64
+        free_capacity_units:
+          type: integer
+          format: int64
+        criteria:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required:
+          - availability
+          - capacity_headroom
+          - unreserved_ratio
+          - remaining_after_reservation
+          - inter_warehouse_balance
+          - stockout_resilience
+          properties:
+            availability:
+              type: number
+              minimum: 0
+              maximum: 1
+            capacity_headroom:
+              type: number
+              minimum: 0
+              maximum: 1
+            unreserved_ratio:
+              type: number
+              minimum: 0
+              maximum: 1
+            remaining_after_reservation:
+              type: number
+              minimum: 0
+              maximum: 1
+            inter_warehouse_balance:
+              type: number
+              minimum: 0
+              maximum: 1
+            stockout_resilience:
+              type: number
+              minimum: 0
+              maximum: 1
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        risk_level:
+          type: string
+          nullable: true
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+          - CRITICAL
+          - null
+        score_breakdown:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required:
+          - availability
+          - capacity_headroom
+          - unreserved_ratio
+          - remaining_after_reservation
+          - inter_warehouse_balance
+          - stockout_resilience
+          properties:
+            availability:
+              type: number
+              minimum: 0
+              maximum: 1
+            capacity_headroom:
+              type: number
+              minimum: 0
+              maximum: 1
+            unreserved_ratio:
+              type: number
+              minimum: 0
+              maximum: 1
+            remaining_after_reservation:
+              type: number
+              minimum: 0
+              maximum: 1
+            inter_warehouse_balance:
+              type: number
+              minimum: 0
+              maximum: 1
+            stockout_resilience:
+              type: number
+              minimum: 0
+              maximum: 1
+    AllocationRecommendationResponse:
+      type: object
+      required:
+      - recommended_warehouse_id
+      - strategy
+      - score
+      - candidates
+      - excluded_candidates
+      - available_before
+      - available_after
+      - risk_level
+      - score_breakdown
+      properties:
+        recommended_warehouse_id:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          maximum: 2147483647
+        strategy:
+          type: string
+          enum:
+          - FIRST_FIT
+          - MAX_AVAILABLE
+          - SMARTSTOCK
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/AllocationCandidate'
+        excluded_candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/AllocationCandidate'
+        available_before:
+          type: integer
+          format: int64
+          nullable: true
+        available_after:
+          type: integer
+          format: int64
+          nullable: true
+        risk_level:
+          type: string
+          nullable: true
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+          - CRITICAL
+          - null
+        score_breakdown:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required:
+          - availability
+          - capacity_headroom
+          - unreserved_ratio
+          - remaining_after_reservation
+          - inter_warehouse_balance
+          - stockout_resilience
+          properties:
+            availability:
+              type: number
+              minimum: 0
+              maximum: 1
+            capacity_headroom:
+              type: number
+              minimum: 0
+              maximum: 1
+            unreserved_ratio:
+              type: number
+              minimum: 0
+              maximum: 1
+            remaining_after_reservation:
+              type: number
+              minimum: 0
+              maximum: 1
+            inter_warehouse_balance:
+              type: number
+              minimum: 0
+              maximum: 1
+            stockout_resilience:
+              type: number
+              minimum: 0
+              maximum: 1
     Reservation:
       type: object
       required:
@@ -469,6 +807,14 @@ components:
           - reserved
           - confirmed
           - released
+        allocation_strategy:
+          type: string
+          nullable: true
+          enum:
+          - FIRST_FIT
+          - MAX_AVAILABLE
+          - SMARTSTOCK
+          - null
     CreateWarehouse:
       type: object
       additionalProperties: false

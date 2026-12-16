@@ -38,7 +38,7 @@ $SCRIPTS = @(
     "03_create_roles.sql",
     "05_partitioning.sql",
     "06_payments_currency.sql",
-    "07_orders_checkout.sql", "08_orders_outbox.sql", "09_payments_outbox.sql", "10_inventory_outbox.sql", "11_saga_correlation.sql", "12_inventory_delivery.sql"
+    "07_orders_checkout.sql", "08_orders_outbox.sql", "09_payments_outbox.sql", "10_inventory_outbox.sql", "11_saga_correlation.sql", "12_inventory_delivery.sql", "15_smartstock.sql"
 )
 
 $CONTAINER_PREFIX = "aquasave-integration-pg-"

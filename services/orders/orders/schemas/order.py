@@ -11,7 +11,7 @@ class CreateOrderRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     customer_id: PositiveInt
     product_id: PositiveInt
-    warehouse_id: PositiveInt
+    warehouse_id: PositiveInt | None = Field(default=None, description="Omit for automatic fulfillment")
     quantity: PositiveInt
     unit_price_cents: PositiveInt
     currency: Literal["EUR"]
@@ -33,6 +33,7 @@ class OrderResponse(BaseModel):
     reservation_id: UUID | None
     payment_id: int | None
     retryable: bool
+    allocation_strategy: Literal["SMARTSTOCK","FIRST_FIT","MAX_AVAILABLE"] | None = None
 
 
 class OrderListParams(BaseModel):

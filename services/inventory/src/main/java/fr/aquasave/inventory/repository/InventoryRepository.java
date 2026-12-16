@@ -1,5 +1,6 @@
 package fr.aquasave.inventory.repository;
 
+import fr.aquasave.inventory.entity.AllocationWarehouseStock;
 import fr.aquasave.inventory.entity.Stock;
 import fr.aquasave.inventory.entity.Warehouse;
 import java.util.List;
@@ -82,6 +83,24 @@ public class InventoryRepository {
                 ORDER BY product_id, warehouse_id LIMIT ?
                 """, (rs, row) -> new Stock(rs.getInt("product_id"), rs.getInt("warehouse_id"),
                 rs.getInt("quantity"), rs.getInt("reserved_quantity")), product, warehouse, limit);
+    }
+
+    public List<AllocationWarehouseStock> allocationCandidates(int productId) {
+        return jdbc.query("""
+                SELECT w.id, w.name, w.capacity_units,
+                       COALESCE(s.quantity, 0) AS product_quantity,
+                       COALESCE(s.reserved_quantity, 0) AS product_reserved_quantity,
+                       COALESCE(t.total_quantity, 0) AS warehouse_stock_units
+                FROM inventory.warehouses w
+                LEFT JOIN inventory.stock s ON s.warehouse_id = w.id AND s.product_id = ?
+                LEFT JOIN (
+                    SELECT warehouse_id, SUM(quantity) AS total_quantity
+                    FROM inventory.stock GROUP BY warehouse_id
+                ) t ON t.warehouse_id = w.id
+                ORDER BY w.id
+                """, (rs, row) -> new AllocationWarehouseStock(rs.getInt("id"), rs.getString("name"),
+                rs.getLong("capacity_units"), rs.getLong("warehouse_stock_units"),
+                rs.getLong("product_quantity"), rs.getLong("product_reserved_quantity")), productId);
     }
 
     public void emitWarehouse(Warehouse warehouse, UUID correlation) {

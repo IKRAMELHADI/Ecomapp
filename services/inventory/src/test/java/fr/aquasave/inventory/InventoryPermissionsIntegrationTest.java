@@ -96,7 +96,7 @@ class InventoryPermissionsIntegrationTest {
              var statement = connection.createStatement()) {
             var directory = Path.of(System.getProperty("aquasave.root"), "database", "postgres");
             for (String file : new String[]{"00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql",
-                    "10_inventory_outbox.sql", "12_inventory_delivery.sql"}) {
+                    "10_inventory_outbox.sql", "12_inventory_delivery.sql", "15_smartstock.sql"}) {
                 String sql = Files.readString(directory.resolve(file)).lines()
                         .filter(line -> !line.startsWith("\\"))
                         .collect(Collectors.joining("\n"));
@@ -218,6 +218,14 @@ class InventoryPermissionsIntegrationTest {
         assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", orders, null)
                 .statusCode()).isEqualTo(404);
 
+        for (String token : List.of(orders, dashboard, auth("customer"))) {
+            assertThat(call("POST", "/v1/inventory/allocation/compare", token, "{}").statusCode()).isEqualTo(403);
+            assertThat(call("POST", "/v1/inventory/allocation/recommend", token, "{}").statusCode()).isEqualTo(403);
+        }
+        for (String role : List.of("admin", "logistics", "analyst")) {
+            assertThat(call("POST", "/v1/inventory/allocation/compare", auth(role),
+                    "{\"product_id\":101,\"quantity\":1}").statusCode()).isEqualTo(200);
+        }
         String unknown = authSubject("random-service", Map.of("roles", List.of("service_account")));
         assertThat(call("GET", "/v1/inventory", unknown, null).statusCode()).isEqualTo(403);
         assertThat(call("POST", "/v1/reservations", unknown, "{}").statusCode()).isEqualTo(403);

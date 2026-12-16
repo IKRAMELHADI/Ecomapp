@@ -126,6 +126,8 @@ public class ServiceFilter extends OncePerRequestFilter {
             return reservation;
         }
         boolean reader = roles.contains("analyst") || roles.contains("logistics");
+        if ("POST".equals(method) && ("/v1/inventory/allocation/recommend".equals(path)
+                || "/v1/inventory/allocation/compare".equals(path))) return reader;
         if ("GET".equals(method) && ("/v1/inventory".equals(path) || "/v1/warehouses".equals(path))) return reader;
         if ("POST".equals(method) && ("/v1/warehouses".equals(path) || "/v1/inventory".equals(path))) {
             return roles.contains("logistics");

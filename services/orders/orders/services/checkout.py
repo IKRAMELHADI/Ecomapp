@@ -10,6 +10,7 @@ from orders.clients.business import ProductNotFound, ProductArchived as BizProdu
 def response(checkout):
     return OrderResponse(order_id=checkout.order_id, created_at=checkout.order_created_at, status=checkout.status,
                          stage=checkout.stage, total_cents=checkout.total_cents, currency=checkout.request["currency"],
+                         allocation_strategy=checkout.request.get("allocation_strategy"),
                          reservation_id=checkout.reservation_id, payment_id=checkout.payment_id,
                          retryable=checkout.stage not in ("confirmed", "released", "stock_rejected", "product_not_found", "product_archived", "price_mismatch"))
 
@@ -125,7 +126,13 @@ class CheckoutService:
                                 })
                             raise OrderError(409, "Stock indisponible ; commande annulée.", stage="stock_rejected", order_id=checkout.order_id, retryable=False)
                         else:
-                            checkout = repository.advance(checkout, "reserved", reservation_id=reservation.id)
+                            with connection.transaction():
+                                if checkout.request["warehouse_id"] is None:
+                                    repository.update_request(key, {
+                                        **checkout.request, "allocated_warehouse_id": reservation.warehouse_id,
+                                        "allocation_strategy": reservation.allocation_strategy,
+                                    })
+                                checkout = repository.advance(checkout, "reserved", reservation_id=reservation.id)
                     if checkout.stage == "reserved":
                         payment = self.runtime.payments.pay(checkout, correlation_id)
                         checkout = repository.advance(checkout, "payment_succeeded" if payment.status == "succeeded" else "payment_failed", payment_id=payment.id)
@@ -138,6 +145,8 @@ class CheckoutService:
                                 repository.write_outbox("order_confirmed", checkout.order_id, correlation_id, {
                                     "order_id": checkout.order_id,
                                     "status": "paid",
+                                    **{k: checkout.request[k] for k in ("allocated_warehouse_id", "allocation_strategy")
+                                       if k in checkout.request},
                                     "total_cents": checkout.total_cents,
                                     "currency": checkout.request["currency"],
                                 })

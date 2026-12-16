@@ -326,3 +326,23 @@ def test_paginated_orders(client):
         assert client.get("/v1/orders?"+query).json()["items"]==[]
     for query in ("cursor=0","limit=101","limit=0","customer_id=-1","cursor=x","status=bad"):
         assert client.get("/v1/orders?"+query).status_code==422
+
+
+def test_auto_checkout_keeps_decision_across_payment_outage(client, inspect, platform):
+    body = {k:v for k,v in BODY.items() if k != "warehouse_id"}
+    def send():
+        return client.post("/v1/orders", data=json.dumps(body), content_type="application/json",
+                           HTTP_IDEMPOTENCY_KEY="auto")
+    platform["stop"]("payments")
+    try:
+        assert send().status_code == 503
+    finally:
+        platform["start"]("payments")
+    close_runtime()
+    response = send()
+    assert response.status_code == 200 and response.json()["allocation_strategy"] == "SMARTSTOCK"
+    assert response.json()["stage"] == "confirmed" and send().json() == response.json()
+    assert order(client,"auto").status_code == 409
+    assert counts(inspect) == (1,1,1,1)
+    assert inspect("SELECT payload->>'allocation_strategy' FROM orders.outbox WHERE event_type='order_confirmed'") == [("SMARTSTOCK",)]
+    assert inspect("SELECT count(distinct correlation_id) FROM (SELECT correlation_id FROM orders.outbox UNION ALL SELECT correlation_id FROM payments.outbox UNION ALL SELECT correlation_id FROM inventory.outbox) e") == [(1,)]
