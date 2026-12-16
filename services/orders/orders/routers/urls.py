@@ -1,7 +1,8 @@
 from django.urls import path
 from orders.routers import order
+from orders.supervision import probe
 
-urlpatterns=[path("v1/orders",order.collection),path("v1/orders/<str:order_id>",order.get_order),
+urlpatterns=[path(name,probe) for name in ("health","ready","metrics")] + [path("v1/orders",order.collection),path("v1/orders/<str:order_id>",order.get_order),
              path("openapi.json",order.openapi)]
 handler404=order.not_found
 handler500=order.server_error

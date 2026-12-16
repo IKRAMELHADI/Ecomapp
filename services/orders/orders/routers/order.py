@@ -123,7 +123,8 @@ def openapi(request):
         (409,"Clé incompatible ou stock refusé"),(422,"Données invalides"),(500,"Erreur interne"),(503,"Interruption rejouable"))}
     list_errors={str(status):{"description":description} for status,description in (
         (422,"Paramètres de pagination invalides"),(500,"Erreur interne"),(503,"Interruption rejouable"))}
-    return JsonResponse({"openapi":"3.1.0","info":{"title":"AquaSave Orders","version":"0.1.0"},
+    from api_contract import describe
+    return JsonResponse(describe({"openapi":"3.1.0","info":{"title":"AquaSave Orders","version":"0.1.0"},
         "paths":{"/v1/orders":{"post":{"summary":"Commande EUR mono-produit avec validation Catalog",
             "parameters":[{"in":"header","name":"Idempotency-Key","required":True,"schema":{"type":"string","pattern":"^[!-~]{1,200}$"}}],
             "requestBody":{"required":True,"content":{"application/json":{"schema":CreateOrderRequest.model_json_schema()}}},
@@ -138,4 +139,4 @@ def openapi(request):
             ],
             "responses":{"200":{"description":"Liste paginée des commandes","content":{"application/json":{"schema":OrderListResponse.model_json_schema()}}},**list_errors}}},
             "/v1/orders/{order_id}":{"get":{"parameters":[{"in":"path","name":"order_id","required":True,"schema":{"type":"integer","minimum":1}}],
-                "responses":{"200":{"description":"Avancement de la commande","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},"404":{"description":"Commande introuvable"},**errors}}}}})
+                "responses":{"200":{"description":"Avancement de la commande","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},"404":{"description":"Commande introuvable"},**errors}}}}}, "orders"))

@@ -2,8 +2,8 @@
 openapi: 3.1.0
 info:
   title: AquaSave Payments
-  description: 'Simulateur EUR : accepté jusqu''à 20000 centimes inclus, refusé au-dessus. Saga Orders existante
-    en accès direct ; JWT et vérification Catalog futurs. Les GET peuvent lire l''historique BRL.'
+  description: 'Simulateur EUR : accepté jusqu''à 20000 centimes inclus, refusé au-dessus. Acces via JWT Gateway.
+    Les GET peuvent lire l''historique BRL.'
   version: 0.1.0
 paths:
   /v1/payments:
@@ -76,12 +76,17 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemResponse'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
         '405':
           description: Méthode indisponible
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemResponse'
+      x-required-scope: payments:write
   /v1/payments/{payment_id}:
     get:
       tags:
@@ -130,12 +135,37 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemResponse'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
         '405':
           description: Méthode indisponible
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemResponse'
+      x-required-scope: payments:read
+  /health:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Processus actif
+  /ready:
+    get:
+      security: []
+      responses:
+        '200':
+          description: PostgreSQL et cle JWT disponibles
+        '503':
+          description: Service indisponible
+  /metrics:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Exposition Prometheus
 components:
   schemas:
     CreatePaymentRequest:
@@ -250,11 +280,17 @@ components:
       - instance
       title: ProblemResponse
       type: object
+  securitySchemes:
+    gatewayJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+- gatewayJWT: []
 servers:
 - url: http://127.0.0.1:8082
 x-publication:
   generator: scripts/export_openapi.py
   service: payments
   source: payments.main.create_app().openapi()
-  note: Métadonnées complétées d'après contrôleurs/modèles/SQL ; aucune authentification métier implémentée. Ne
-    pas éditer cet export.
+  note: JWT HS256 Gateway requis pour les routes /v1. Supervision sur le reseau interne.

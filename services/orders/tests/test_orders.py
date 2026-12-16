@@ -307,6 +307,8 @@ def test_internal_errors_never_expose_sql_or_keys(client,monkeypatch,inspect):
 
 def test_openapi_contract(client):
     spec=client.get("/openapi.json").json()
+    assert spec["security"] == [{"gatewayJWT": []}]
+    assert spec["paths"]["/ready"]["get"]["security"] == []
     assert spec["info"]["title"]=="AquaSave Orders"
     assert spec["paths"]["/v1/orders"]["post"]["parameters"][0]["required"]
 

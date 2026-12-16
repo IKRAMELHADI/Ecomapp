@@ -44,6 +44,7 @@ def platform():
     env=os.environ.copy()
     env["POSTGRES_PASSWORD"]=owner_password
     patch=pytest.MonkeyPatch()
+    patch.setenv("AQUASAVE_JWT_SECRET",secrets.token_urlsafe(48))
 
     def docker(*args):
         return subprocess.run(["docker",*args],env=env,text=True,capture_output=True,timeout=60,check=True).stdout.strip()
@@ -122,7 +123,7 @@ def platform():
                 java = str(Path(os.environ["JAVA_HOME"])/"bin/java.exe") if os.name=="nt" else "java"
                 args = [java, "-jar", str(jar), "--debug=false", "--logging.level.root=WARN"]
                 cwd = ROOT/"services/inventory"
-                probe = inventory_url + "/v1/warehouses"
+                probe = inventory_url + "/ready"
             elif service == "payments":
                 child_env.update(PAYMENTS_DB_HOST="127.0.0.1", PAYMENTS_DB_PORT=str(pg_port), PAYMENTS_DB_NAME="aquasave",
                                  PAYMENTS_DB_USER="payments_service", PAYMENTS_DB_PASSWORD=credentials["payments_service"])
@@ -193,7 +194,8 @@ def clean(platform):
 
 @pytest.fixture
 def client():
-    return Client(raise_request_exception=False)
+    from aquasave_runtime import bearer
+    return Client(raise_request_exception=False, HTTP_AUTHORIZATION=bearer("tests","order_operator"))
 
 
 @pytest.fixture

@@ -1,5 +1,6 @@
 """Bounded calls with safe retries and one circuit breaker per dependency."""
 import threading
+from aquasave_runtime import bearer
 import time
 import httpx2 as httpx
 
@@ -49,6 +50,8 @@ class HttpClient:
                 for _ in range(2):
                     try:
                         headers = {"Idempotency-Key": key} if key else {}
+                        if path != "/graphql":
+                            headers["Authorization"] = bearer("orders", "orders_service")
                         if correlation_id:
                             headers["X-Correlation-ID"] = str(correlation_id)
                         response = self.client.post(path, json=body, headers=headers)

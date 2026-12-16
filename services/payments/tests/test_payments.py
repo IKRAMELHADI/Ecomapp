@@ -240,7 +240,8 @@ def test_unavailable_database_is_503_without_credentials():
         blocked.bind(("127.0.0.1", 0))
         settings = Settings(password="private-test-password", port=blocked.getsockname()[1])
         with TestClient(create_app(settings), raise_server_exceptions=False) as local:
-            response = local.get("/v1/payments/1")
+            from aquasave_runtime import bearer
+            response = local.get("/v1/payments/1", headers={"Authorization":bearer("tests","payment_operator")})
     assert response.status_code == 503 and "private-test-password" not in response.text
 
 
@@ -294,6 +295,8 @@ def test_currency_migration_is_repeatable_and_blocks_unqualified_history(postgre
 
 def test_openapi_documents_threshold_currency_and_idempotency(client):
     spec = client.get("/openapi.json").json()
+    assert spec["security"] == [{"gatewayJWT": []}]
+    assert spec["paths"]["/ready"]["get"]["security"] == []
     route = spec["paths"]["/v1/payments"]["post"]
     assert "20000" in route["description"]
     assert any(p["name"] == "Idempotency-Key" and p["required"] for p in route["parameters"])

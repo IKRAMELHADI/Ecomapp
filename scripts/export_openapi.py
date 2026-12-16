@@ -16,6 +16,9 @@ import yaml
 from openapi_spec_validator import validate
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT / "services"))
+from api_contract import describe
+
 DESTINATION = ROOT / "contracts/openapi"
 SERVICES = ("inventory", "payments", "orders")
 INT32_MAX = 2147483647
@@ -248,7 +251,7 @@ def build_documents(payments_python=None, orders_python=None):
         document["x-publication"] = {"generator": "scripts/export_openapi.py", "service": service,
             "source": "services/inventory/openapi.yaml" if service == "inventory" else
                       ("payments.main.create_app().openapi()" if service == "payments" else "orders.routers.order.openapi()"),
-            "note": "Métadonnées complétées d'après contrôleurs/modèles/SQL ; aucune authentification métier implémentée. Ne pas éditer cet export."}
+            "note": "JWT HS256 Gateway requis pour les routes /v1. Supervision sur le reseau interne."}
         if service == "inventory":
             document["components"]["schemas"]["Problem"] = {
                 "type": "object", "required": ["type", "title", "status", "detail"],
@@ -266,14 +269,17 @@ def build_documents(payments_python=None, orders_python=None):
             post = document["paths"]["/v1/payments"]["post"]
             problem = post["responses"]["422"]["content"]["application/problem+json"]["schema"]
             document["components"]["schemas"]["ProblemResponse"] = deepcopy(problem)
-            for operation in document["paths"].values():
+            for path, operation in document["paths"].items():
+                if not path.startswith("/v1/"):
+                    continue
                 for method, entry in operation.items():
                     if method in {"get", "post"}:
                         entry["responses"]["405"] = problem_response("Méthode indisponible", {"$ref": "#/components/schemas/ProblemResponse"})
                         for code, response in entry["responses"].items():
                             if int(code) >= 400:
                                 response["content"] = {"application/problem+json": {"schema": {"$ref": "#/components/schemas/ProblemResponse"}}}
-            document["info"]["description"] = "Simulateur EUR : accepté jusqu'à 20000 centimes inclus, refusé au-dessus. Saga Orders existante en accès direct ; JWT et vérification Catalog futurs. Les GET peuvent lire l'historique BRL."
+            document["info"]["description"] = "Simulateur EUR : accepté jusqu'à 20000 centimes inclus, refusé au-dessus. Acces via JWT Gateway. Les GET peuvent lire l'historique BRL."
+        describe(document, service)
         for schema in document.get("components", {}).get("schemas", {}).values():
             bound_identifiers(schema)
         for operations in document["paths"].values():

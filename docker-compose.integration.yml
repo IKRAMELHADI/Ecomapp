@@ -98,6 +98,7 @@ services:
     environment:
       OUTBOX_ENABLED: "false"
       INVENTORY_HOST: "0.0.0.0"
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET:-}
       INVENTORY_PORT: "8081"
       INVENTORY_DB_URL: "jdbc:postgresql://postgres:5432/aquasave"
       INVENTORY_DB_USER: "inventory_service"
@@ -110,7 +111,7 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8081/v1/warehouses"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/ready"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -124,11 +125,12 @@ services:
   # ============================================================
   payments:
     build:
-      context: ./services/payments
-      dockerfile: Dockerfile
+      context: ./services
+      dockerfile: payments/Dockerfile
     container_name: aquasave-integration-payments
     restart: "no"
     environment:
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET:-}
       PAYMENTS_DB_HOST: "postgres"
       PAYMENTS_DB_PORT: "5432"
       PAYMENTS_DB_NAME: "aquasave"
@@ -145,7 +147,7 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8082/docs"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/ready',timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -159,11 +161,12 @@ services:
   # ============================================================
   orders:
     build:
-      context: ./services/orders
-      dockerfile: Dockerfile
+      context: ./services
+      dockerfile: orders/Dockerfile
     container_name: aquasave-integration-orders
     restart: "no"
     environment:
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET:-}
       ORDERS_DB_HOST: "postgres"
       ORDERS_DB_PORT: "5432"
       ORDERS_DB_NAME: "aquasave"
@@ -187,7 +190,7 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8083/openapi.json"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/ready',timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 5

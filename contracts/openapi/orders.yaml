@@ -66,6 +66,10 @@ paths:
                 enum:
                 - '1'
               description: Rejouer le même corps avec la même clé ; résultat potentiellement déjà engagé.
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
         '405':
           description: Méthode indisponible
           content:
@@ -96,6 +100,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+      x-required-scope: orders:write
       description: '201/200 ne suffit pas : lire status, stage et retryable. Paiement refusé : payment_failed/released.
         Stock refusé : 409. Après 503, rejouer la même clé et le même corps ; ne pas libérer un paiement de résultat
         inconnu.'
@@ -169,6 +174,10 @@ paths:
                 enum:
                 - '1'
               description: Rejouer le même corps avec la même clé ; résultat potentiellement déjà engagé.
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
         '405':
           description: Méthode indisponible
           content:
@@ -181,6 +190,7 @@ paths:
                 type: string
                 enum:
                 - GET, POST
+      x-required-scope: orders:read
       description: Liste paginée des commandes avec filtres optionnels.
   /v1/orders/{order_id}:
     get:
@@ -237,6 +247,10 @@ paths:
                 enum:
                 - '1'
               description: Rejouer le même corps avec la même clé ; résultat potentiellement déjà engagé.
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
         '405':
           description: Méthode indisponible
           content:
@@ -249,6 +263,27 @@ paths:
                 type: string
                 enum:
                 - GET
+      x-required-scope: orders:read
+  /health:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Processus actif
+  /ready:
+    get:
+      security: []
+      responses:
+        '200':
+          description: PostgreSQL et cle JWT disponibles
+        '503':
+          description: Service indisponible
+  /metrics:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Exposition Prometheus
 components:
   schemas:
     CreateOrderRequest:
@@ -467,11 +502,17 @@ components:
         retryable:
           title: Retryable
           type: boolean
+  securitySchemes:
+    gatewayJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+- gatewayJWT: []
 servers:
 - url: http://127.0.0.1:8083
 x-publication:
   generator: scripts/export_openapi.py
   service: orders
   source: orders.routers.order.openapi()
-  note: Métadonnées complétées d'après contrôleurs/modèles/SQL ; aucune authentification métier implémentée. Ne
-    pas éditer cet export.
+  note: JWT HS256 Gateway requis pour les routes /v1. Supervision sur le reseau interne.

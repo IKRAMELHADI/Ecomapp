@@ -64,6 +64,14 @@ def postgres():
             pytest.fail("Disposable Payments container cleanup failed")
 
 
+@pytest.fixture(scope="session", autouse=True)
+def jwt_key():
+    import secrets
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("AQUASAVE_JWT_SECRET", secrets.token_urlsafe(48))
+        yield
+
+
 @pytest.fixture(scope="session")
 def app(postgres):
     return create_app(postgres["settings"])
@@ -72,6 +80,8 @@ def app(postgres):
 @pytest.fixture(scope="session")
 def client(app):
     with TestClient(app, raise_server_exceptions=False) as test_client:
+        from aquasave_runtime import bearer
+        test_client.headers["authorization"] = bearer("tests","payment_operator")
         yield test_client
 
 

@@ -4,9 +4,9 @@ info:
   title: AquaSave Inventory
   version: 0.1.0
   description: Consultation, initialisation, ajustement et réservations du stock. product_id est un entier positif
-    partagé avec Catalog. Une ligne représente le stock d'un produit dans un entrepôt. Authentification Gateway
-    à intégrer dans un prochain lot. Les erreurs métier 404/409/503 utilisent ProblemDetail ; le corps des 400 de
-    validation framework n'est pas normalisé ici.
+    partagé avec Catalog. Une ligne représente le stock d'un produit dans un entrepôt. JWT Gateway requis sur /v1.
+    Les erreurs métier 404/409/503 utilisent ProblemDetail ; le corps des 400 de validation framework n'est pas
+    normalisé ici.
 servers:
 - url: http://127.0.0.1:8081
 paths:
@@ -38,6 +38,11 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: inventory:write
     get:
       operationId: listWarehouses
       summary: Lister les entrepôts par identifiant croissant
@@ -52,6 +57,11 @@ paths:
                   $ref: '#/components/schemas/Warehouse'
         '503':
           $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: inventory:read
   /v1/inventory:
     post:
       operationId: createInitialStock
@@ -88,6 +98,11 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: inventory:write
     get:
       operationId: getProductStock
       summary: Consulter le stock d'un produit, trié par entrepôt
@@ -135,6 +150,11 @@ paths:
           description: Identifiant, limite, curseur ou combinaison de filtres invalide
         '503':
           $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: inventory:read
   /v1/inventory/{product_id}:
     put:
       operationId: updateStockQuantity
@@ -188,6 +208,11 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: inventory:write
   /v1/reservations:
     post:
       operationId: reserveStock
@@ -242,6 +267,11 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: inventory:write
   /v1/reservations/{id}/confirm:
     post:
       operationId: confirmReservation
@@ -274,6 +304,11 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: inventory:write
   /v1/reservations/{id}/release:
     post:
       operationId: releaseReservation
@@ -306,6 +341,31 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           $ref: '#/components/responses/Unavailable'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: inventory:write
+  /health:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Processus actif
+  /ready:
+    get:
+      security: []
+      responses:
+        '200':
+          description: PostgreSQL et cle JWT disponibles
+        '503':
+          description: Service indisponible
+  /metrics:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Exposition Prometheus
 components:
   parameters:
     ReservationId:
@@ -517,9 +577,15 @@ components:
           type: string
         instance:
           type: string
+  securitySchemes:
+    gatewayJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
 x-publication:
   generator: scripts/export_openapi.py
   service: inventory
   source: services/inventory/openapi.yaml
-  note: Métadonnées complétées d'après contrôleurs/modèles/SQL ; aucune authentification métier implémentée. Ne
-    pas éditer cet export.
+  note: JWT HS256 Gateway requis pour les routes /v1. Supervision sur le reseau interne.
+security:
+- gatewayJWT: []

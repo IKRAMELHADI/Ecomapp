@@ -42,6 +42,22 @@ class InventoryIntegrationTest {
             .withDatabaseName("aquasave").withUsername("aquasave");
     static final String servicePassword = UUID.randomUUID().toString();
 
+    static final String jwtSecret = UUID.randomUUID().toString();
+
+    static String auth(String role) {
+        try {
+            var now = java.time.Instant.now();
+            var claims = new com.nimbusds.jwt.JWTClaimsSet.Builder().subject("test").issuer("aquasave-gateway")
+                    .audience("aquasave-api").issueTime(java.util.Date.from(now))
+                    .expirationTime(java.util.Date.from(now.plusSeconds(600))).claim("role",role).build();
+            var jwt = new com.nimbusds.jwt.SignedJWT(new com.nimbusds.jose.JWSHeader(com.nimbusds.jose.JWSAlgorithm.HS256),claims);
+            jwt.sign(new com.nimbusds.jose.crypto.MACSigner(jwtSecret));
+            return "Bearer " + jwt.serialize();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) throws Exception {
         // Reuse the repository's real schema and grants in the disposable database only.
@@ -56,6 +72,7 @@ class InventoryIntegrationTest {
             }
             statement.execute("ALTER ROLE inventory_service PASSWORD '" + servicePassword + "'");
         }
+        properties.add("AQUASAVE_JWT_SECRET", () -> jwtSecret);
         properties.add("spring.datasource.url", postgres::getJdbcUrl);
         properties.add("spring.datasource.username", () -> "inventory_service");
         properties.add("spring.datasource.password", () -> servicePassword);
@@ -81,25 +98,40 @@ class InventoryIntegrationTest {
         }
     }
 
+    HttpRequest.Builder authorized(URI uri) {
+        return HttpRequest.newBuilder(uri).header("Authorization", auth("logistics_operator"));
+    }
+
+    @Test
+    void probesAndScopes() throws Exception {
+        var url = URI.create("http://127.0.0.1:" + port + "/v1/inventory");
+        assertThat(http.send(HttpRequest.newBuilder(url).build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(401);
+        assertThat(http.send(HttpRequest.newBuilder(url).header("Authorization",auth("viewer")).build(),
+                HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
+        assertThat(get("/ready").statusCode()).isEqualTo(200);
+        assertThat(get("/metrics").body()).contains("aquasave_service_ready 1.0", "aquasave_http_requests_total",
+                "aquasave_http_request_duration_seconds_bucket", "aquasave_outbox_events");
+    }
+
     HttpResponse<String> get(String path) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).GET().build(),
+        return http.send(authorized(URI.create("http://127.0.0.1:" + port + path)).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 
     HttpResponse<String> post(String path, String body) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+        return http.send(authorized(URI.create("http://127.0.0.1:" + port + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     CompletableFuture<Integer> concurrentStock(String body) {
-        return http.sendAsync(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/inventory"))
+        return http.sendAsync(authorized(URI.create("http://127.0.0.1:" + port + "/v1/inventory"))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString()).thenApply(HttpResponse::statusCode);
     }
 
     CompletableFuture<HttpResponse<String>> updateStock(int productId, String body) {
-        return http.sendAsync(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/inventory/" + productId))
+        return http.sendAsync(authorized(URI.create("http://127.0.0.1:" + port + "/v1/inventory/" + productId))
                 .timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json")
                 .PUT(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -256,7 +288,7 @@ class InventoryIntegrationTest {
     }
 
     CompletableFuture<HttpResponse<String>> reservationCall(String path, String body, String key) {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+        var request = authorized(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json");
         if (key != null) {
             request.header("Idempotency-Key", key);

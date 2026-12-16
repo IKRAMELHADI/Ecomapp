@@ -66,7 +66,7 @@ class ContractTests(unittest.TestCase):
             actual.update((path, method.lower()) for method, path in re.findall(
                 r'@(Get|Post|Put)Mapping\("([^"]+)"\)', (directory / name).read_text(encoding="utf-8")))
         published = {(path, method) for path, operations in self.documents["inventory"]["paths"].items()
-                     for method in operations if method in {"get", "post", "put"}}
+                     for method in operations if path.startswith("/v1/") and method in {"get", "post", "put"}}
         self.assertEqual(actual, published)
         self.assertEqual(len(actual), 8)
 
@@ -117,8 +117,14 @@ class ContractTests(unittest.TestCase):
     def test_api_surface_does_not_invent_future_features(self):
         self.assertEqual(set(self.documents["orders"]["paths"]["/v1/orders"]), {"post", "get"})
         for document in self.documents.values():
-            self.assertFalse(any(path in document["paths"] for path in ("/health", "/ready", "/metrics")))
-            self.assertNotIn("security", document)
+            self.assertEqual(document["security"], [{"gatewayJWT":[]}])
+            for path in ("/health", "/ready", "/metrics"):
+                self.assertEqual(document["paths"][path]["get"]["security"], [])
+            self.assertIn("503",document["paths"]["/ready"]["get"]["responses"])
+            for path, methods in document["paths"].items():
+                if path.startswith("/v1/"):
+                    for operation in methods.values():
+                        self.assertTrue({"401","403"} <= operation["responses"].keys())
         header = self.documents["orders"]["paths"]["/v1/orders"]["post"]["responses"]["503"]["headers"]["Retry-After"]
         self.assertEqual(header["schema"]["enum"], ["1"])
 
@@ -140,7 +146,8 @@ class ContractTests(unittest.TestCase):
     def test_python_handlers_and_serializers_without_database(self):
         # Actual middleware/routers/serializers; no successful business transaction is claimed.
         common = '''
-import json, socket, sys
+import json, socket, sys, os, secrets
+os.environ["AQUASAVE_JWT_SECRET"]=secrets.token_urlsafe(48)
 from unittest.mock import patch
 sys.path.insert(0, sys.argv[1])
 def forbidden(*args, **kwargs): raise AssertionError("Unexpected database/network access")
@@ -153,6 +160,8 @@ from payments.schemas.payment import PaymentResponse
 from fastapi.testclient import TestClient
 with patch("payments.main.create_pool", forbidden), patch("psycopg.connect",forbidden):
  c=TestClient(create_app(Settings(password="offline-test-placeholder")))
+ from aquasave_runtime import bearer
+ c.headers["authorization"]=bearer("test","payment_operator")
  for path in ["0","-1","abc","2147483648"]:
   r=c.get("/v1/payments/"+path); assert r.status_code==422
  r=c.post("/v1/payments",json={}); assert r.status_code==422
@@ -175,7 +184,8 @@ django.setup()
 from django.test import Client
 from orders.schemas.order import OrderResponse
 with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers.order.get_runtime",forbidden),patch("psycopg.connect",forbidden):
- c=Client()
+ from aquasave_runtime import bearer
+ c=Client(HTTP_AUTHORIZATION=bearer("test","order_operator"))
  assert c.get("/v1/orders?limit=0").status_code==422
  r=c.put("/v1/orders")
  assert r.status_code==405 and r["Allow"]=="GET, POST"

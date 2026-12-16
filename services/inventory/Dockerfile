@@ -9,7 +9,7 @@ COPY .mvn .mvn
 COPY pom.xml .
 
 # Télécharger les dépendances (cache layer)
-RUN chmod +x mvnw && ./mvnw -B -ntp dependency:go-offline
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw -B -ntp compile
 
 # Copier le code source
 COPY src src

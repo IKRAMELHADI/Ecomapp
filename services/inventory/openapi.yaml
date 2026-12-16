@@ -5,7 +5,7 @@ info:
   description: >-
     Consultation, initialisation, ajustement et réservations du stock. product_id est un entier positif partagé
     avec Catalog. Une ligne représente le stock d'un produit dans un entrepôt.
-    Authentification Gateway à intégrer dans un prochain lot.
+    JWT Gateway requis sur /v1.
 servers:
   - url: http://127.0.0.1:8081
 paths:
