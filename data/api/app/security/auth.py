@@ -24,7 +24,7 @@ def decode(credentials, action):
     try:
         claims = jwt.decode(
             credentials.credentials, config.JWT_SECRET, algorithms=["HS256"], issuer=config.JWT_ISSUER,
-            audience=config.JWT_AUDIENCE, options={"require": ["iss", "aud", "sub", "roles", "exp"]},
+            audience=config.JWT_AUDIENCE, options={"require": ["iss", "aud", "sub", "roles", "iat", "exp"]},
         )
     except jwt.PyJWTError as e:
         refuse(401, None, action, type(e).__name__)

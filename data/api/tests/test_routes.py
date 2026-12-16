@@ -15,9 +15,10 @@ URL = "/v1/dashboard/summary"
 
 
 def token(roles, sub="ikram", minutes=15, secret=None, **other):
-    claims = {"iss": config.JWT_ISSUER, "aud": config.JWT_AUDIENCE, "sub": sub, "roles": roles,
-              "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes), **other}
-    # None retire le champ : un jeton sans émetteur ou sans audience.
+    now = datetime.now(timezone.utc)
+    claims = {"iss": config.JWT_ISSUER, "aud": config.JWT_AUDIENCE, "sub": sub, "roles": roles, "iat": now,
+              "exp": now + timedelta(minutes=minutes), **other}
+    # None retire le champ : un jeton sans émetteur, sans audience ou sans date d'émission.
     claims = {k: v for k, v in claims.items() if v is not None}
     return jwt.encode(claims, secret or config.JWT_SECRET, algorithm="HS256")
 
@@ -40,7 +41,8 @@ def table(tmp_path, monkeypatch):
 @pytest.mark.parametrize("tok", [None, "pas-un-jwt", token(["analyst"], minutes=-1), token(["analyst"], secret="x" * 32),
                                  token("analyst"), jwt.encode({"sub": "ikram", "roles": ["analyst"]}, "s" * 32),
                                  token(["analyst"], iss="autre-emetteur"), token(["analyst"], iss=None),
-                                 token(["analyst"], aud="autre-api"), token(["analyst"], aud=None)])
+                                 token(["analyst"], aud="autre-api"), token(["analyst"], aud=None),
+                                 token(["analyst"], iat=None)])
 def test_missing_invalid_or_expired_token_gives_401(table, tok):
     response = get(tok)
 
