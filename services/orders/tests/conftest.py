@@ -195,7 +195,7 @@ def clean(platform):
 @pytest.fixture
 def client():
     from aquasave_runtime import bearer
-    return Client(raise_request_exception=False, HTTP_AUTHORIZATION=bearer("tests","order_operator"))
+    return Client(raise_request_exception=False, HTTP_AUTHORIZATION=bearer("tests",["admin"]))
 
 
 @pytest.fixture

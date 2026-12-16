@@ -161,7 +161,7 @@ from fastapi.testclient import TestClient
 with patch("payments.main.create_pool", forbidden), patch("psycopg.connect",forbidden):
  c=TestClient(create_app(Settings(password="offline-test-placeholder")))
  from aquasave_runtime import bearer
- c.headers["authorization"]=bearer("test","payment_operator")
+ c.headers["authorization"]=bearer("test",["admin"])
  for path in ["0","-1","abc","2147483648"]:
   r=c.get("/v1/payments/"+path); assert r.status_code==422
  r=c.post("/v1/payments",json={}); assert r.status_code==422
@@ -185,7 +185,7 @@ from django.test import Client
 from orders.schemas.order import OrderResponse
 with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers.order.get_runtime",forbidden),patch("psycopg.connect",forbidden):
  from aquasave_runtime import bearer
- c=Client(HTTP_AUTHORIZATION=bearer("test","order_operator"))
+ c=Client(HTTP_AUTHORIZATION=bearer("test",["admin"]))
  assert c.get("/v1/orders?limit=0").status_code==422
  r=c.put("/v1/orders")
  assert r.status_code==405 and r["Allow"]=="GET, POST"
@@ -204,6 +204,48 @@ with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers
             result = subprocess.run([str(export.service_python(service)), "-I", "-B", "-c", common + case,
                                      str(ROOT / "services" / service)], capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 0, service + ": " + result.stderr.decode(errors="replace"))
+
+
+    def test_authorize_role_and_subject_matrix(self):
+        case = '''
+import os,sys,time,jwt
+from pathlib import Path
+os.environ["AQUASAVE_JWT_SECRET"]="x"*48
+sys.path.insert(0,str(Path(sys.argv[1]).parent))
+from aquasave_runtime import authorize,bearer,ISSUER,AUDIENCE
+def token(subject,roles,**over):
+    now=int(time.time())
+    claims=dict(iss=ISSUER,aud=AUDIENCE,sub=subject,roles=roles,iat=now,exp=now+600)
+    claims.update(over)
+    return "Bearer "+jwt.encode(claims,"x"*48,algorithm="HS256")
+def orders(subject,roles,method="GET",**over):
+    return authorize([token(subject,roles,**over)],"orders",method)
+assert orders("u",["admin"]) is None and orders("u",["admin"],"POST") is None
+for role in (["analyst"],["logistics"],["catalog_manager"],["customer"]):
+    assert orders("u",role)==403 and orders("u",role,"POST")==403
+assert orders("orders",["service_account"]) is None
+assert orders("orders",["service_account"],"POST") is None
+assert authorize([token("orders",["service_account"])],"payments","POST") is None
+assert authorize([token("dashboard",["service_account"])],"orders","GET")==403
+assert authorize([token("dashboard",["service_account"])],"payments","POST")==403
+assert authorize([token("random-service",["service_account"])],"orders","GET")==403
+for legacy in (["order_operator"],["payment_operator"],["logistics_operator"],["orders_service"],["viewer"],["data_service"]):
+    assert orders("u",legacy)==401
+assert orders("u",[])==401
+assert orders("u",["admin"],iss="wrong")==401
+assert orders("u",["admin"],aud="wrong")==401
+now=int(time.time())
+assert authorize(["Bearer "+jwt.encode(dict(iss=ISSUER,aud=AUDIENCE,sub="u",roles=["admin"],iat=now-700,exp=now-1),"x"*48,algorithm="HS256")],"orders","GET")==401
+assert authorize(["Bearer "+jwt.encode(dict(iss=ISSUER,aud=AUDIENCE,sub="u",roles=["admin"],iat=now,exp=now+600),"y"*48,algorithm="HS256")],"orders","GET")==401
+assert authorize(["Bearer "+jwt.encode(dict(iss=ISSUER,aud=AUDIENCE,sub="u",iat=now,exp=now+600),"x"*48,algorithm="HS256")],"orders","GET")==401
+assert authorize(["Bearer "+jwt.encode(dict(iss=ISSUER,aud=AUDIENCE,sub="u",role="admin",roles="admin",iat=now,exp=now+600),"x"*48,algorithm="HS256")],"orders","GET")==401
+assert authorize([],"orders","GET")==401
+claims=jwt.decode(bearer("u",["admin"]).removeprefix("Bearer "),options=dict(verify_signature=False))
+assert claims["roles"]==["admin"] and "role" not in claims
+'''
+        result = subprocess.run([str(export.service_python("payments")), "-I", "-B", "-c", case,
+                                 str(ROOT / "services" / "payments")], capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
 
 
 if __name__ == "__main__":

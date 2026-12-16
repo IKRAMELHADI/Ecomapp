@@ -81,7 +81,7 @@ def app(postgres):
 def client(app):
     with TestClient(app, raise_server_exceptions=False) as test_client:
         from aquasave_runtime import bearer
-        test_client.headers["authorization"] = bearer("tests","payment_operator")
+        test_client.headers["authorization"] = bearer("tests",["admin"])
         yield test_client
 
 

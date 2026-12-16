@@ -49,7 +49,7 @@ class InventoryIntegrationTest {
             var now = java.time.Instant.now();
             var claims = new com.nimbusds.jwt.JWTClaimsSet.Builder().subject("test").issuer("aquasave-gateway")
                     .audience("aquasave-api").issueTime(java.util.Date.from(now))
-                    .expirationTime(java.util.Date.from(now.plusSeconds(600))).claim("role",role).build();
+                    .expirationTime(java.util.Date.from(now.plusSeconds(600))).claim("roles",java.util.List.of(role)).build();
             var jwt = new com.nimbusds.jwt.SignedJWT(new com.nimbusds.jose.JWSHeader(com.nimbusds.jose.JWSAlgorithm.HS256),claims);
             jwt.sign(new com.nimbusds.jose.crypto.MACSigner(jwtSecret));
             return "Bearer " + jwt.serialize();
@@ -99,14 +99,14 @@ class InventoryIntegrationTest {
     }
 
     HttpRequest.Builder authorized(URI uri) {
-        return HttpRequest.newBuilder(uri).header("Authorization", auth("logistics_operator"));
+        return HttpRequest.newBuilder(uri).header("Authorization", auth("logistics"));
     }
 
     @Test
     void probesAndScopes() throws Exception {
         var url = URI.create("http://127.0.0.1:" + port + "/v1/inventory");
         assertThat(http.send(HttpRequest.newBuilder(url).build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(401);
-        assertThat(http.send(HttpRequest.newBuilder(url).header("Authorization",auth("viewer")).build(),
+        assertThat(http.send(HttpRequest.newBuilder(url).header("Authorization",auth("customer")).build(),
                 HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
         assertThat(get("/ready").statusCode()).isEqualTo(200);
         assertThat(get("/metrics").body()).contains("aquasave_service_ready 1.0", "aquasave_http_requests_total",

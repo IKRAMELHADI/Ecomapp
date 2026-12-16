@@ -53,7 +53,7 @@ assert lake["raw/kafka_events"]==lake["staging/events"]==[r[:3] for r in message
 assert not lake["staging/quarantine_events"]
 dashboard=json.loads(dc("exec","-T","dashboard-api","python","-",code='''
 import os,jwt,time,urllib.request,json
-token=jwt.encode(dict(sub="validation",roles=["analyst"],exp=int(time.time())+100),os.environ['JWT_SECRET'],algorithm='HS256')
+ now=int(time.time()); token=jwt.encode(dict(sub="validation",roles=["analyst"],iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+100),os.environ['JWT_SECRET'],algorithm='HS256')
 out={}
 for path in ['summary','alerts']:
  req=urllib.request.Request('http://localhost:8000/v1/dashboard/'+path,headers={'Authorization':'Bearer '+token})

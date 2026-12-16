@@ -6,13 +6,18 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
 
 ISSUER = "aquasave-gateway"
 AUDIENCE = "aquasave-api"
+OFFICIAL_ROLES = frozenset({"admin", "catalog_manager", "analyst", "logistics", "service_account", "customer"})
+TECHNICAL_SUBJECTS = frozenset({"orders", "dashboard"})
 SCOPES = {
-    "viewer": set(),
-    "catalog_manager": {"catalog:write"},
-    "logistics_operator": {"inventory:read", "inventory:write"},
-    "payment_operator": {"payments:read", "payments:write"},
-    "order_operator": {"orders:read", "orders:write"},
-    "orders_service": {"inventory:read", "inventory:write", "payments:write"},
+    "admin": {"orders:read", "orders:write", "payments:read", "payments:write"},
+    "catalog_manager": set(),
+    "analyst": set(),
+    "logistics": set(),
+    "customer": set(),
+}
+TECHNICAL_SCOPES = {
+    "orders": {"orders:read", "orders:write", "payments:read", "payments:write"},
+    "dashboard": set(),
 }
 
 
@@ -21,9 +26,11 @@ def signing_key():
     return key if len(key) >= 32 else None
 
 
-def bearer(subject, role, **overrides):
+def bearer(subject, roles, **overrides):
+    if isinstance(roles, str):
+        roles = [roles]
     now = int(time.time())
-    claims = dict(iss=ISSUER, aud=AUDIENCE, sub=subject, role=role, iat=now, exp=now+900)
+    claims = dict(iss=ISSUER, aud=AUDIENCE, sub=subject, roles=list(roles), iat=now, exp=now+900)
     return "Bearer " + jwt.encode({**claims, **overrides}, signing_key(), algorithm="HS256")
 
 
@@ -38,17 +45,25 @@ def authorize(headers, service, method):
         return 401
     try:
         claims = jwt.decode(token, key, algorithms=["HS256"], issuer=ISSUER, audience=AUDIENCE,
-                            options={"require": ["iss", "aud", "sub", "role", "iat", "exp"]})
-        role = claims["role"]
-        if (not isinstance(role, str) or role not in SCOPES or not claims["sub"]
-                or not isinstance(claims["sub"], str)
+                            options={"require": ["iss", "aud", "sub", "roles", "iat", "exp"]})
+        raw_roles = claims["roles"]
+        subject = claims["sub"]
+        known = [role for role in raw_roles if isinstance(role, str) and role in OFFICIAL_ROLES] \
+            if isinstance(raw_roles, list) else []
+        if (not known or not subject or not isinstance(subject, str)
                 or type(claims["iat"]) is not int or type(claims["exp"]) is not int
                 or not 0 < claims["exp"] - claims["iat"] <= 900):
             return 401
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
         return 401
+    if "service_account" in known:
+        if subject not in TECHNICAL_SUBJECTS:
+            return 403
+        scopes = TECHNICAL_SCOPES[subject]
+    else:
+        scopes = set().union(*(SCOPES.get(role, set()) for role in known))
     permission = "read" if method in ("GET", "HEAD") else "write"
-    return None if f"{service}:{permission}" in SCOPES[role] else 403
+    return None if f"{service}:{permission}" in scopes else 403
 
 
 class Telemetry:

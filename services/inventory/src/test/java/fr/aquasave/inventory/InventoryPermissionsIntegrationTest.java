@@ -44,12 +44,22 @@ class InventoryPermissionsIntegrationTest {
     static final String audience = "aquasave-api";
 
     static String auth(String role) {
-        return authorization(Map.of("role", role), Instant.now(), Instant.now().plusSeconds(600), null, jwtSecret);
+        return authorization(Map.of("roles", List.of(role)), Instant.now(), Instant.now().plusSeconds(600), null,
+                jwtSecret);
     }
 
-    static String authRoles(String... roles) {
-        return authorization(Map.of("roles", List.of(roles)), Instant.now(), Instant.now().plusSeconds(600), null,
-                jwtSecret);
+    static String authSubject(String subject, Map<String, Object> claims) {
+        Instant now = Instant.now();
+        try {
+            var builder = new JWTClaimsSet.Builder().subject(subject).issuer(issuer).audience(audience)
+                    .issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(600)));
+            claims.forEach(builder::claim);
+            var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), builder.build());
+            jwt.sign(new MACSigner(jwtSecret));
+            return "Bearer " + jwt.serialize();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static String authClaims(Map<String, Object> claims) {
@@ -141,42 +151,37 @@ class InventoryPermissionsIntegrationTest {
     }
 
     @Test
-    void rbacMatrixCoversAgreedRolesAndRouteFamilies() throws Exception {
-        for (String role : List.of("admin", "logistics_operator", "orders_service", "order_operator", "analyst",
-                "data_service")) {
+    void rbacMatrixCoversOfficialRolesAndRouteFamilies() throws Exception {
+        for (String role : List.of("admin", "analyst", "logistics")) {
             assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(200);
-            assertThat(call("GET", "/v1/inventory", authRoles(role), null).statusCode()).as(role).isEqualTo(200);
-        }
-        for (String role : List.of("admin", "logistics_operator", "orders_service", "order_operator", "analyst")) {
+            assertThat(call("GET", "/v1/inventory?product_id=101", auth(role), null).statusCode()).as(role)
+                    .isEqualTo(200);
             assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(200);
         }
-        assertThat(call("GET", "/v1/warehouses", auth("data_service"), null).statusCode()).isEqualTo(403);
-        for (String role : List.of("viewer", "payment_operator", "catalog_manager", "customer")) {
+        for (String role : List.of("catalog_manager", "customer")) {
             assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(403);
             assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(403);
         }
 
-        for (String role : List.of("admin", "logistics_operator")) {
+        for (String role : List.of("admin", "logistics")) {
             assertThat(call("POST", "/v1/warehouses", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
             assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
             assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
         }
-        for (String role : List.of("orders_service", "order_operator", "analyst", "data_service", "viewer",
-                "payment_operator", "catalog_manager", "customer")) {
+        for (String role : List.of("analyst", "catalog_manager", "customer")) {
             assertThat(call("POST", "/v1/warehouses", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
             assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
             assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
         }
 
-        for (String role : List.of("admin", "logistics_operator", "orders_service")) {
+        for (String role : List.of("admin", "logistics")) {
             assertThat(call("POST", "/v1/reservations", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
             assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", auth(role), null)
                     .statusCode()).as(role).isEqualTo(404);
             assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", auth(role), null)
                     .statusCode()).as(role).isEqualTo(404);
         }
-        for (String role : List.of("order_operator", "analyst", "data_service", "viewer", "payment_operator",
-                "catalog_manager", "customer")) {
+        for (String role : List.of("analyst", "catalog_manager", "customer")) {
             assertThat(call("POST", "/v1/reservations", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
             assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", auth(role), null)
                     .statusCode()).as(role).isEqualTo(403);
@@ -187,45 +192,59 @@ class InventoryPermissionsIntegrationTest {
     }
 
     @Test
+    void technicalServiceAccountsAreRestrictedBySubject() throws Exception {
+        String dashboard = authSubject("dashboard", Map.of("roles", List.of("service_account")));
+        assertThat(call("GET", "/v1/inventory", dashboard, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/v1/inventory?product_id=101", dashboard, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/v1/warehouses", dashboard, null).statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/warehouses", dashboard, "{}").statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/inventory", dashboard, "{}").statusCode()).isEqualTo(403);
+        assertThat(call("PUT", "/v1/inventory/101", dashboard, "{}").statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/reservations", dashboard, "{}").statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", dashboard, null)
+                .statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", dashboard, null)
+                .statusCode()).isEqualTo(403);
+
+        String orders = authSubject("orders", Map.of("roles", List.of("service_account")));
+        assertThat(call("GET", "/v1/inventory", orders, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/v1/warehouses", orders, null).statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/inventory", orders, "{}").statusCode()).isEqualTo(403);
+        assertThat(call("PUT", "/v1/inventory/101", orders, "{}").statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/warehouses", orders, "{}").statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/reservations", orders, "{}").statusCode()).isEqualTo(400);
+        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", orders, null)
+                .statusCode()).isEqualTo(404);
+        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", orders, null)
+                .statusCode()).isEqualTo(404);
+
+        String unknown = authSubject("random-service", Map.of("roles", List.of("service_account")));
+        assertThat(call("GET", "/v1/inventory", unknown, null).statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/v1/reservations", unknown, "{}").statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/v1/inventory", authSubject("", Map.of("roles", List.of("service_account"))), null)
+                .statusCode()).isEqualTo(401);
+        assertStockUnchanged();
+    }
+
+    @Test
+    void legacyRolesAreRejectedWithoutAdminConversion() throws Exception {
+        for (String role : List.of("viewer", "order_operator", "payment_operator", "logistics_operator",
+                "orders_service", "data_service")) {
+            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(401);
+            assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(401);
+            assertThat(call("POST", "/v1/reservations", auth(role), "{}").statusCode()).as(role).isEqualTo(401);
+            assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(401);
+        }
+        assertStockUnchanged();
+    }
+
+    @Test
     void requiredRegressionsAndTokenValidation() throws Exception {
-        for (String role : List.of("order_operator", "analyst")) {
-            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(200);
-            assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
-            assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
-        }
-
-        assertThat(call("GET", "/v1/inventory", auth("data_service"), null).statusCode()).isEqualTo(200);
-        assertThat(call("GET", "/v1/inventory", authRoles("data_service"), null).statusCode()).isEqualTo(200);
-        assertThat(call("GET", "/v1/inventory?product_id=101", auth("data_service"), null).statusCode())
-                .isEqualTo(200);
-        assertThat(call("GET", "/v1/warehouses", auth("data_service"), null).statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/v1/warehouses", auth("data_service"), "{}").statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/v1/inventory", auth("data_service"), "{}").statusCode()).isEqualTo(403);
-        assertThat(call("PUT", "/v1/inventory/101", auth("data_service"), "{}").statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/v1/reservations", auth("data_service"), "{}").statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm",
-                auth("data_service"), null).statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release",
-                auth("data_service"), null).statusCode()).isEqualTo(403);
-
-        assertThat(call("GET", "/v1/inventory", auth("logistics_operator"), null).statusCode()).isEqualTo(200);
-        assertThat(call("POST", "/v1/warehouses", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
-        assertThat(call("POST", "/v1/inventory", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
-        assertThat(call("PUT", "/v1/inventory/101", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
-        assertThat(call("POST", "/v1/reservations", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
-        assertThat(call("GET", "/v1/inventory", auth("orders_service"), null).statusCode()).isEqualTo(200);
-        assertThat(call("POST", "/v1/warehouses", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/v1/inventory", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
-        assertThat(call("PUT", "/v1/inventory/101", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/v1/reservations", auth("orders_service"), "{}").statusCode()).isEqualTo(400);
-        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm",
-                auth("orders_service"), null).statusCode()).isEqualTo(404);
-        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release",
-                auth("orders_service"), null).statusCode()).isEqualTo(404);
-        for (String role : List.of("viewer", "customer")) {
-            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(403);
-            assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(403);
-        }
+        assertThat(call("GET", "/v1/inventory", auth("analyst"), null).statusCode()).isEqualTo(200);
+        assertThat(call("POST", "/v1/inventory", auth("analyst"), "{}").statusCode()).isEqualTo(403);
+        assertThat(call("PUT", "/v1/inventory/101", auth("analyst"), "{}").statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/v1/inventory", auth("customer"), null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/v1/warehouses", auth("customer"), null).statusCode()).isEqualTo(403);
 
         assertThat(call("GET", "/v1/inventory", null, null).statusCode()).isEqualTo(401);
         for (String authorization : List.of("Basic invalid", "Bearer not-a-jwt", auth("admin") + "tampered")) {
@@ -237,16 +256,16 @@ class InventoryPermissionsIntegrationTest {
         assertThat(call("GET", "/v1/inventory", authClaims(Map.of("roles", "admin")), null).statusCode())
                 .isEqualTo(401);
         Instant now = Instant.now();
-        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
+        assertThat(call("GET", "/v1/inventory", authorization(Map.of("roles", List.of("admin")),
                 now.minusSeconds(600), now.minusSeconds(1), null, jwtSecret), null).statusCode()).isEqualTo(401);
-        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
+        assertThat(call("GET", "/v1/inventory", authorization(Map.of("roles", List.of("admin")),
                 now, now.plusSeconds(60), now.plusSeconds(30), jwtSecret), null).statusCode()).isEqualTo(401);
-        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
+        assertThat(call("GET", "/v1/inventory", authorization(Map.of("roles", List.of("admin")),
                 now, now.plusSeconds(600), null, UUID.randomUUID().toString()), null).statusCode()).isEqualTo(401);
-        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("role", "admin"),
+        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("roles", List.of("admin")),
                 "wrong-issuer", audience, now, now.plusSeconds(600), null, jwtSecret), null).statusCode())
                 .isEqualTo(401);
-        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("role", "admin"),
+        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("roles", List.of("admin")),
                 issuer, "wrong-audience", now, now.plusSeconds(600), null, jwtSecret), null).statusCode())
                 .isEqualTo(401);
         assertStockUnchanged();

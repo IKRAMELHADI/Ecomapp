@@ -241,7 +241,7 @@ def test_unavailable_database_is_503_without_credentials():
         settings = Settings(password="private-test-password", port=blocked.getsockname()[1])
         with TestClient(create_app(settings), raise_server_exceptions=False) as local:
             from aquasave_runtime import bearer
-            response = local.get("/v1/payments/1", headers={"Authorization":bearer("tests","payment_operator")})
+            response = local.get("/v1/payments/1", headers={"Authorization":bearer("tests",["admin"])})
     assert response.status_code == 503 and "private-test-password" not in response.text
 
 

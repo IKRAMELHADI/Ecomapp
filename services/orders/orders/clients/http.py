@@ -51,7 +51,7 @@ class HttpClient:
                     try:
                         headers = {"Idempotency-Key": key} if key else {}
                         if path != "/graphql":
-                            headers["Authorization"] = bearer("orders", "orders_service")
+                            headers["Authorization"] = bearer("orders", ["service_account"])
                         if correlation_id:
                             headers["X-Correlation-ID"] = str(correlation_id)
                         response = self.client.post(path, json=body, headers=headers)
