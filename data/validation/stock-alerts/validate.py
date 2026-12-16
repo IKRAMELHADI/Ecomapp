@@ -127,6 +127,7 @@ for m in moves:
         at_zero.add(line)
 print(json.dumps({
     "messages_attendus": todo, "messages_lus": read, "mouvements": len(moves),
+    "lignes": len({m["line"] for m in moves}),
     "alertes": {k: v for k, v in lows.items() if v <= threshold},
     "premier_passage": {k: v for k, v in first_low.items() if lows[k] <= threshold},
     "contre_seuil": {k: v for k, v in lows.items() if v <= threshold - 1},
@@ -407,7 +408,7 @@ def main():
         "execution_utc": STAMP, "seuil": THRESHOLD, "mesure": MEASURE, "rafale": BURST, "doublons": DUPLICATES,
         "arret_apres_s": KILL_AFTER, "duree_panne_s": OUTAGE, "marge_avant_arret_s": MARGIN_S, "table": TABLE,
         "ecart_horloge_conteneurs_s": round(offset, 3), "arret_job_horloge_conteneurs": killed_at,
-        "reference_kafka": {k: oracle[k] for k in ("messages_attendus", "messages_lus", "mouvements")},
+        "reference_kafka": {k: oracle[k] for k in ("messages_attendus", "messages_lus", "mouvements", "lignes")},
         "alertes_attendues": len(expected), "alertes_critiques": sum(v == 0 for v in expected.values()),
         "alertes_table": len(found), "lignes_table": table["lignes"], "version_table": table["version"],
         "lots_avec_donnees": len(worked), "delai_evenement_api": latency, "avant_la_rupture": before_rupture,
@@ -423,9 +424,9 @@ def main():
         "",
         f"Exécution UTC : {STAMP}. Statut : **{results['statut']}**.",
         "",
-        f"Scénario : {MEASURE['count']} mouvements de stock à {MEASURE['rate']}/s sur 20 lignes produit/entrepôt, "
-        f"{int(DUPLICATES * 100)} % de doublons, seuil {THRESHOLD}. Le job est tué (`docker kill`) {KILL_AFTER} s après "
-        f"le début de l'envoi, reste arrêté {OUTAGE} s, puis repart sur son checkpoint. Ensuite, une rafale de "
+        f"Scénario : {MEASURE['count']} mouvements de stock à {MEASURE['rate']}/s sur {oracle['lignes']} lignes "
+        f"produit/entrepôt, {int(DUPLICATES * 100)} % de doublons, seuil {THRESHOLD}. Le job est tué (`docker kill`) "
+        f"{KILL_AFTER} s après le début de l'envoi, reste arrêté {OUTAGE} s, puis repart sur son checkpoint. Ensuite, une rafale de "
         f"{BURST['count']} mouvements envoyés sans limite mesure le débit. Pas d'événement en retard (voir l'en-tête du script).",
         "",
         "Référence indépendante : relecture de Kafka sur la plage exacte, doublons retirés, disponible le plus bas par "

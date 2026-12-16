@@ -9,8 +9,8 @@ Lancer depuis la racine du dépôt : python data/validation/payment-alerts/valid
 Prérequis : Docker Desktop, JWT_SECRET, LAKE_API_SECRET et LAKE_STREAMING_SECRET dans l'environnement ou dans .env,
 Kafka (topics créés) et MinIO (comptes créés) démarrés : docker start market-kafka market-minio
 Le compte root de MinIO n'est pas utilisé : job, API et relectures passent par lake-streaming et lake-api.
-Seuil du pic à 100 refus par minute pour la preuve (20 par défaut) : le flux de mesure, 2 commandes/s dont environ la
-moitié au-dessus de 200 €, refuse environ 60 paiements par minute. Avec 20, chaque minute serait un pic.
+Seuil du pic à 20 refus par minute, la valeur par défaut du job : aux prix du catalogue, environ 9 % des commandes
+dépassent 200 €, soit une dizaine de refus par minute à 2 commandes/s et un peu plus de 25 à 5 commandes/s.
 Pas d'événement en retard ici, pour la même raison que la preuve de la rupture proche (data/validation/stock-alerts) ;
 les retards sont couverts par data/tests/test_payment_failures.py et test_stream_payments.py.
 """
@@ -32,7 +32,7 @@ JOB, PRODUCER, API, POLLER, CONSUMER = "market-paiements-preuve", "market-produc
 NETWORK = ["--network", "ecomapp_default"]
 PREFIX = f"consumption/preuve-paiements/{STAMP}"
 CHECKPOINTS = f"checkpoints/preuve-paiements/{STAMP}"
-THRESHOLD = 100
+THRESHOLD = 20
 # 240 commandes refusées d'affilée à 2/s couvrent forcément une minute entière : 120 refus, un pic garanti.
 MEASURE = {"count": 480, "rate": 2, "failure-burst": "150:240"}
 # Panne plus longue que le watermark de 2 min, avec plus d'un paquet de 500 messages à rattraper sur trois partitions :
@@ -584,7 +584,7 @@ def write_report(r, checks):
         "",
         f"Scénario de chaque phase : des commandes avec leur paiement, {int(DUPLICATES * 100)} % de doublons et "
         f"{int(REPLAYS * 100)} % de paiements republiés avec un nouvel event_id. À {MEASURE['rate']}/s, 240 commandes "
-        f"refusées d'affilée font un pic ; à {LONG['rate']}/s, chaque minute en est un. Seuil du pic : {THRESHOLD} refus "
+        f"refusées d'affilée font un pic ; à {LONG['rate']}/s, les refus ordinaires suffisent. Seuil du pic : {THRESHOLD} refus "
         "par minute (voir l'en-tête du script). Chaque phase a ses tables, ses checkpoints et son API.",
         "",
         "Les refus sont écrits par le consommateur `data/payment_failures.py`, les pics par le job Spark "
