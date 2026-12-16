@@ -121,6 +121,11 @@ class SmartStock extends HTMLElement {
     this.render()
   }
   async action(a){
+    if(a==='twin'){
+      const {openTwin}=await import('./twin.js')
+      return openTwin(this,brand)
+    }
+    if(a==='stock')return this.render()
     if(a==='reload')return this.load(this.role)
     if(a.startsWith('tab')){
       this.tab=+a.slice(3)
@@ -143,7 +148,7 @@ class SmartStock extends HTMLElement {
     const sum=k=>stock.reduce((a,x)=>a+x[k],0)
     const low=new Set(stock.filter(x=>x.available_quantity<=(this.params?.threshold??.2)*x.quantity).map(x=>x.product_id)).size
     const metrics=[['Entrepôts',warehouses.length],['Unités disponibles',sum('available_quantity')],['Unités réservées',sum('reserved_quantity')],['Produits à surveiller',low]]
-    this.view.innerHTML=`<div class="shell"><aside>${brand}<div><div class="eyebrow">Logistics Intelligence</div><div class="nav">${icon('M12 2l10 6-10 6L2 8ZM2 12l10 6 10-6M2 16l10 6 10-6')} SmartStock</div></div>
+    this.view.innerHTML=`<div class="shell"><aside>${brand}<div><div class="eyebrow">Logistics Intelligence</div><div class="nav">${icon('M12 2l10 6-10 6L2 8ZM2 12l10 6 10-6M2 16l10 6 10-6')} SmartStock</div><button class="nav switch" data-action="twin">◇ Digital Twin</button></div>
     <div class="footer"><small>Espace interne</small><h3>${({admin:'Administration',logistics:'Logistique',analyst:'Analyse'})[this.role]}</h3></div></aside>
     <main><header><div><div class="eyebrow">Logistics Intelligence</div><h1>SmartStock</h1></div><div class="actions"><span class="tag">${check} Simulation sans écriture${this.session?"":" · données synthétiques"}</span>${btn('reload','Actualiser','secondary')}</div></header>
     <nav class="tabs">${forms.map((s,i)=>`<button data-action="tab${i}" aria-selected="${i===this.tab}">${s}</button>`).join('')}</nav>

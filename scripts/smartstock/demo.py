@@ -61,6 +61,9 @@ class Checkout(Demand):
 
 def app_for(port, orders, passwords):
     app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+    sys.path.insert(0,str(ROOT/"scripts/digital_twin"))
+    from api import install
+    install(app,demo=True)
     sessions = {}
     inv = os.environ["INVENTORY_URL"]
     client = http.Client(timeout=12,trust_env=False)
@@ -166,7 +169,7 @@ def app_for(port, orders, passwords):
 
     @app.get("/{name}")
     def asset(name:str):
-        if name not in ("app.js","style.css"):
+        if name not in ("app.js","style.css","twin.js","twin.css"):
             raise HTTPException(404)
         return FileResponse(WEB/name)
     return app

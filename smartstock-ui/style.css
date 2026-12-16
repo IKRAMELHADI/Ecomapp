@@ -57,3 +57,6 @@ input,select{width:100%;min-width:0;background:white;border:1px solid #cfe0da;pa
 :focus-visible{outline:3px solid #3274bd;outline-offset:3px}
 @media(max-width:760px){.journey{display:grid}.journey li+li:before{display:none}.shop header{flex-wrap:wrap}.intel{padding:14px}}
 .explain{padding:10px 0;border-bottom:1px solid #dfece7;font-size:13px}.explain p{margin:4px 0}.intel strong{color:#08634b}.intel .journey{flex-wrap:wrap}
+.nav.switch{box-shadow:none;background:transparent;color:#bcf4de;margin-top:5px;width:100%}.nav.switch:hover{background:#225652}
+@media(max-width:1100px){aside>div:nth-child(2){display:flex;flex-wrap:wrap}.nav.switch{width:auto;margin:0}}
+@media(max-width:540px){aside{flex-wrap:wrap}.nav{font-size:13px}}
