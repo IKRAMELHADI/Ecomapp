@@ -10,19 +10,13 @@ from confluent_kafka import Producer
 
 from events import TOPICS, check_event, make_event, to_bytes
 
-# Provisoire, en attendant le format de product_id.
-PRICES = {
-    1001: 4990,
-    1002: 1290,
-    1003: 8990,
-    1004: 15900,
-    1005: 2490,
-    1006: 3990,
-    1007: 6490,
-    1008: 990,
-    1009: 12900,
-    1010: 5490,
-}
+# Catalogue de départ d'AquaSave, le même que celui chargé dans Catalog et Inventory. Orders refuse un produit archivé
+# ou un prix différent du catalogue : seuls les produits actifs, à leur prix.
+CATALOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed", "aquasave_catalog.json")
+with open(CATALOG, encoding="utf-8") as f:
+    PRICES = {p["product_id"]: p["price_cents"] for p in json.load(f)["products"] if p["status"] == "active"}
+
+WAREHOUSES = (1, 2)
 
 
 BROKEN_KINDS = ["json_illisible", "montant_decimal", "event_id_absent", "heure_hors_utc"]
@@ -76,15 +70,23 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
     # Ce que compte le KPI du flux : la première confirmation de chaque commande.
     kpi = {}
 
+    # Le produit le plus cher, en quantité suffisante pour dépasser la limite de paiement.
+    top = max(PRICES, key=PRICES.get)
+    over_limit = PAYMENT_LIMIT_CENTS // PRICES[top] + 1
+
     for n in range(count):
+        # Un entrepôt par commande, comme la demande reçue par Orders.
+        warehouse = rng.choice(WAREHOUSES)
         items = [
-            {"product_id": pid, "quantity": rng.randint(1, 3), "unit_price_cents": PRICES[pid]}
+            {"product_id": pid, "warehouse_id": warehouse, "quantity": rng.randint(1, 3),
+             "unit_price_cents": PRICES[pid]}
             for pid in rng.sample(sorted(PRICES), rng.randint(1, 3))
         ]
         order_id = first_id + n
         # Rafale de refus : des commandes au-dessus de 200 €, pour faire un pic d'échecs de paiement.
         if failure_burst and failure_burst[0] <= n < failure_burst[0] + failure_burst[1]:
-            items = [{"product_id": 1004, "quantity": 2, "unit_price_cents": PRICES[1004]}]
+            items = [{"product_id": top, "warehouse_id": warehouse, "quantity": over_limit,
+                      "unit_price_cents": PRICES[top]}]
             stats["burst"] += 1
         total = sum(i["quantity"] * i["unit_price_cents"] for i in items)
         event_time = now + timedelta(seconds=n / rate if rate else 0)
@@ -108,7 +110,7 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
         outcome = {"order_id": order_id, "status": "paid" if paid else "payment_failed",
                    "total_cents": total + 100 if kind == "montant_issue" else total, "currency": "EUR"}
         if not paid:
-            outcome["reason"] = "paiement_refuse"
+            outcome["reason"] = "payment_failed"
         # Même instant que la création : le délai de la Saga n'a pas d'effet sur les KPI par minute.
         result = make_event("order_confirmed" if paid else "order_failed", order_id, outcome,
                             correlation_id=created["correlation_id"], event_time=event_time)
@@ -129,7 +131,7 @@ def order_events(count, rate=0, seed=0, duplicates=0.0, late=0.0, late_minutes=1
             opposite = {"order_id": order_id, "status": "payment_failed" if paid else "paid", "total_cents": total,
                         "currency": "EUR"}
             if paid:
-                opposite["reason"] = "paiement_refuse"
+                opposite["reason"] = "payment_failed"
             saga.append(make_event("order_failed" if paid else "order_confirmed", order_id, opposite,
                                    correlation_id=created["correlation_id"], event_time=event_time))
         # Hors de la plage des commandes créées : une issue ou un paiement qui ne renvoie à aucune création.

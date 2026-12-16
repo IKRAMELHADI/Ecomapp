@@ -7,9 +7,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from events import iso_utc, make_event
-from produce_orders import PRICES, send
+from produce_orders import PRICES, WAREHOUSES, send
 
-WAREHOUSES = (1, 2)
 # Un mouvement de stock commence par l'un de ces événements : ce sont eux qui rythment le débit.
 OPERATIONS = ("stock_reserved", "stock_adjusted")
 # Part des ventes qui vident la ligne d'un coup : la rupture arrive alors sans alerte préalable possible.

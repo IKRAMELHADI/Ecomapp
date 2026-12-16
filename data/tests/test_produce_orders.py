@@ -1,3 +1,4 @@
+import json
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -6,7 +7,8 @@ from confluent_kafka import Consumer, KafkaException, TopicPartition
 from confluent_kafka.admin import AdminClient
 
 from events import check_event, iso_utc
-from produce_orders import PAYMENT_LIMIT_CENTS, broken_event, operation_id, order_events, payment_id, send
+from produce_orders import (CATALOG, PAYMENT_LIMIT_CENTS, PRICES, WAREHOUSES, broken_event, operation_id,
+                            order_events, payment_id, send)
 
 NOW = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
 
@@ -28,6 +30,25 @@ def test_total_is_sum_of_items():
         items = e["payload"]["items"]
         assert 1 <= len(items) <= 3
         assert e["payload"]["total_cents"] == sum(i["quantity"] * i["unit_price_cents"] for i in items)
+
+
+def test_lines_use_the_catalog_products_and_prices():
+    with open(CATALOG, encoding="utf-8") as f:
+        catalog = {p["product_id"]: p for p in json.load(f)["products"]}
+    events, _ = order_events(300, seed=21, now=NOW)
+
+    lines = [i for e in created(events) for i in e["payload"]["items"]]
+    assert {i["product_id"] for i in lines} == set(PRICES) <= set(catalog)
+    assert all(catalog[i["product_id"]]["status"] == "active" for i in lines)
+    assert all(i["unit_price_cents"] == catalog[i["product_id"]]["price_cents"] for i in lines)
+
+
+def test_each_order_ships_from_one_known_warehouse():
+    events, _ = order_events(100, seed=22, now=NOW)
+
+    per_order = [{i["warehouse_id"] for i in e["payload"]["items"]} for e in created(events)]
+    assert all(len(found) == 1 for found in per_order)
+    assert set().union(*per_order) == set(WAREHOUSES)
 
 
 def test_key_is_order_id():
@@ -110,6 +131,8 @@ def test_failure_burst_forces_refused_payments():
     refused = {e["payload"]["order_id"] for e in of_type(events, "payment_failed")}
     assert stats["burst"] == 25
     assert burst <= refused
+    assert all(e["payload"]["total_cents"] > PAYMENT_LIMIT_CENTS for e in created(events)
+               if e["payload"]["order_id"] in burst)
     assert all(e["event_type"] == "order_failed" for e in events
                if e["event_type"].startswith("order_") and e["event_type"] != "order_created"
                and e["payload"]["order_id"] in burst)
@@ -155,6 +178,15 @@ def test_each_order_ends_paid_or_refused_by_the_payment_limit():
     assert (stats["confirmed"], stats["failed"]) == (len(confirmed), len(outcomes) - len(confirmed))
     assert 0 < stats["failed"] < 300
     assert stats["revenue_cents"] == sum(e["payload"]["total_cents"] for e in confirmed)
+
+
+def test_refused_order_carries_the_orders_service_reason():
+    events, _ = order_events(300, seed=23, now=NOW)
+
+    failed = of_type(events, "order_failed")
+    assert failed and all(e["payload"]["status"] == "payment_failed" for e in failed)
+    assert {e["payload"]["reason"] for e in failed} == {"payment_failed"}
+    assert all("reason" not in e["payload"] for e in of_type(events, "order_confirmed"))
 
 
 def test_outcome_shares_the_correlation_of_its_order():
