@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.core import config
 from app.main import app
+from app.security.auth import service_token
 from tests.test_summary import at, write
 
 client = TestClient(app)
@@ -53,6 +54,14 @@ def test_service_account_gets_403_and_is_logged(table, caplog):
 
     assert response.status_code == 403
     assert "refus 403 utilisateur=orders-service action=GET /v1/dashboard/summary" in caplog.text
+
+
+def test_the_token_sent_to_stock_does_not_open_the_dashboard(caplog):
+    with caplog.at_level(logging.WARNING, logger="dashboard.security"):
+        response = get(service_token())
+
+    assert response.status_code == 403
+    assert "refus 403 utilisateur=dashboard action=GET /v1/dashboard/summary" in caplog.text
 
 
 @pytest.mark.parametrize("url", [URL, "/v1/dashboard/alerts", "/v1/dashboard/warehouses"])

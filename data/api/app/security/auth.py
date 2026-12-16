@@ -1,4 +1,5 @@
 import logging
+import time
 
 import jwt
 from fastapi import Depends, HTTPException, Request
@@ -8,6 +9,9 @@ from app.core import config
 
 log = logging.getLogger("dashboard.security")
 bearer = HTTPBearer(auto_error=False)
+# Jeton du compte technique : court et signé à chaque appel, donc ni cache ni renouvellement. Les services appelés
+# refusent un jeton de plus de 900 s.
+SERVICE_TOKEN_SECONDS = 60
 
 
 def refuse(status, user, action, reason):
@@ -27,6 +31,14 @@ def decode(credentials, action):
     if not isinstance(claims["roles"], list):
         refuse(401, claims["sub"], action, "roles n'est pas une liste")
     return claims
+
+
+def service_token():
+    # Signé avec la clé partagée, comme Commandes : l'appel à Stock ne dépend pas de la gateway.
+    now = int(time.time())
+    claims = {"iss": config.JWT_ISSUER, "aud": config.JWT_AUDIENCE, "sub": "dashboard", "roles": ["service_account"],
+              "iat": now, "exp": now + SERVICE_TOKEN_SECONDS}
+    return jwt.encode(claims, config.JWT_SECRET, algorithm="HS256")
 
 
 def optional_token(request: Request, credentials=Depends(bearer)):

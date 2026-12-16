@@ -1,10 +1,12 @@
 import json
+import logging
 import socket
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import jwt
 import pyarrow as pa
 import pytest
 from deltalake import write_deltalake
@@ -56,10 +58,11 @@ def write_sessions(path, sessions):
 
 
 class Inventory(BaseHTTPRequestHandler):
-    status, body, delay, paths = 503, {"detail": "arrêté"}, 0, []
+    status, body, delay, paths, tokens = 503, {"detail": "arrêté"}, 0, [], []
 
     def do_GET(self):
         Inventory.paths.append(self.path)
+        Inventory.tokens.append(self.headers.get("Authorization"))
         time.sleep(Inventory.delay)
         self.send_response(Inventory.status)
         self.send_header("Content-Type", "application/json")
@@ -74,6 +77,7 @@ class Inventory(BaseHTTPRequestHandler):
 @pytest.fixture(autouse=True)
 def inventory(monkeypatch):
     Inventory.status, Inventory.body, Inventory.delay, Inventory.paths = 503, {"detail": "arrêté"}, 0, []
+    Inventory.tokens = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), Inventory)
     server.handle_error = lambda *args: None
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -172,6 +176,32 @@ def test_no_stock_line_gives_no_rate(table, inventory):
     assert (s["stockout_rate_pct"], s["sources"]["stock"]["products"]) == (None, 0)
 
 
+def test_stock_is_read_with_a_short_service_account_token(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = 200, [line(101, 1, 3)]
+
+    summary.build(date(2026, 12, 2), now=NOW)
+
+    scheme, _, token = inventory.tokens[0].partition(" ")
+    claims = jwt.decode(token, config.JWT_SECRET, algorithms=["HS256"], issuer=config.JWT_ISSUER,
+                        audience=config.JWT_AUDIENCE, options={"require": ["iss", "aud", "sub", "iat", "exp"]})
+    assert (scheme, claims["sub"], claims["roles"]) == ("Bearer", "dashboard", ["service_account"])
+    # Ce que vérifient les services appelés : dates entières, jeton déjà émis et de 900 s au plus.
+    assert type(claims["iat"]) is int and type(claims["exp"]) is int
+    assert claims["iat"] <= time.time() and 0 < claims["exp"] - claims["iat"] <= 900
+
+
+def test_each_stock_call_signs_its_own_token(table, inventory):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = 200, [line(101, 1, 3)]
+
+    summary.build(date(2026, 12, 2), now=NOW)
+    time.sleep(1.1)
+    summary.build(date(2026, 12, 2), now=NOW)
+
+    assert len(set(inventory.tokens)) == 2
+
+
 @pytest.mark.parametrize("status, body", [(503, {"detail": "arrêté"}), (200, {"detail": "pas une liste"}),
                                           (200, [{"product_id": 101}])])
 def test_stock_out_of_reach_leaves_the_rate_empty(table, inventory, status, body):
@@ -183,6 +213,18 @@ def test_stock_out_of_reach_leaves_the_rate_empty(table, inventory, status, body
     assert (s["orders"], s["stockout_rate_pct"], s["low_stock"]) == (2, None, None)
     assert s["sources"]["stock"] == {"status": "indisponible", "read_at": None, "products": None, "out_of_stock": None,
                                      "low_stock_lines": None}
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_token_leaves_the_rate_empty_and_is_logged(table, inventory, caplog, status):
+    write(table, [(at(8, 0), 2, 9_980, at(8, 1))])
+    inventory.status, inventory.body = status, {"status": status}
+
+    with caplog.at_level(logging.WARNING, logger="dashboard.inventory"):
+        s = summary.build(date(2026, 12, 2), now=NOW)
+
+    assert (s["orders"], s["stockout_rate_pct"], s["sources"]["stock"]["status"]) == (2, None, "indisponible")
+    assert f"stock refusé statut={status}" in caplog.text
 
 
 def test_a_slow_stock_service_does_not_hold_the_summary(table, inventory):
