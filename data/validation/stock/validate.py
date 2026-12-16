@@ -2,7 +2,7 @@
 chaque mouvement, null si Stock tombe.
 
 Lancer depuis la racine du dépôt : python data/validation/stock/validate.py
-Prérequis : JWT_SECRET et LAKE_API_SECRET dans l'environnement ou dans .env, MinIO démarré avec ses comptes,
+Prérequis : AQUASAVE_JWT_SECRET et LAKE_API_SECRET dans l'environnement ou dans .env, MinIO démarré avec ses comptes,
 et le service Inventory d'Ameni démarré
 depuis sa branche avec son compose d'intégration (conteneur aquasave-integration-inventory, port 18081) :
   docker compose -f docker-compose.integration.yml -p aquasave-integration up -d postgres inventory
@@ -58,7 +58,7 @@ def token():
     header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     claims = b64(json.dumps({"iss": "aquasave-gateway", "aud": "aquasave-api", "sub": "preuve-stock", "roles": ["logistics"],
                              "exp": int(time.time()) + 900}).encode())
-    signature = hmac.new(ENV["JWT_SECRET"].encode(), f"{header}.{claims}".encode(), hashlib.sha256).digest()
+    signature = hmac.new(ENV["AQUASAVE_JWT_SECRET"].encode(), f"{header}.{claims}".encode(), hashlib.sha256).digest()
     return f"{header}.{claims}.{b64(signature)}"
 
 

@@ -1,7 +1,7 @@
 """Alerte « pic de commandes » : trafic normal sans alerte, puis pic, arrêt brutal du job pendant le pic et reprise.
 
 Lancer depuis la racine du dépôt : python data/validation/alerts/validate.py
-Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET, JWT_SECRET dans l'environnement ou dans .env.
+Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET, AQUASAVE_JWT_SECRET dans l'environnement ou dans .env.
 """
 import base64
 import hashlib
@@ -40,7 +40,7 @@ if (ROOT / ".env").exists():
         key, _, value = line.partition("=")
         if key and not key.startswith("#"):
             ENV.setdefault(key.strip(), value.strip())
-SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET") or k.startswith("LAKE_"))]
+SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "AQUASAVE_JWT_SECRET") or k.startswith("LAKE_"))]
 # L'API et les relectures de table utilisent le compte de l'API Dashboard, en lecture seule sur consumption.
 API_ACCOUNT = ["-e", "MINIO_ACCESS_KEY=lake-api", "-e", f"MINIO_SECRET_KEY={ENV.get('LAKE_API_SECRET', '')}"]
 STEPS = []
@@ -142,7 +142,7 @@ def token():
     claims = {"iss": "aquasave-gateway", "aud": "aquasave-api", "sub": "preuve-alertes", "roles": ["analyst"],
               "exp": int(time.time()) + 3600}
     body = b64(json.dumps(claims).encode())
-    sig = b64(hmac.new(ENV["JWT_SECRET"].encode(), head + b"." + body, hashlib.sha256).digest())
+    sig = b64(hmac.new(ENV["AQUASAVE_JWT_SECRET"].encode(), head + b"." + body, hashlib.sha256).digest())
     return (head + b"." + body + b"." + sig).decode()
 
 
@@ -164,7 +164,7 @@ def produce(phase, params, detach=False):
 
 
 def main():
-    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "LAKE_API_SECRET", "JWT_SECRET") if not ENV.get(k)]
+    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "LAKE_API_SECRET", "AQUASAVE_JWT_SECRET") if not ENV.get(k)]
     if missing:
         raise SystemExit(f"variables absentes : {', '.join(missing)}")
     RUN.mkdir(parents=True, exist_ok=False)
@@ -198,7 +198,7 @@ def main():
             raise SystemExit("le job d'alertes n'a pas démarré")
         time.sleep(2)
     run("api", ["docker", "run", "-d", "--name", API, "--network", "ecomapp_default", "-p", "127.0.0.1:8011:8000",
-                "-e", "MINIO_ENDPOINT=http://minio:9000", *API_ACCOUNT, "-e", "JWT_SECRET",
+                "-e", "MINIO_ENDPOINT=http://minio:9000", *API_ACCOUNT, "-e", "AQUASAVE_JWT_SECRET",
                 "-e", f"ALERTS_TABLE=s3://{TABLE}", "-e", f"PAYMENT_FAILURES_TABLE=s3://{PAYMENTS}/payment_failures",
                 "-e", f"PAYMENT_PEAKS_TABLE=s3://{PAYMENTS}/payment_peaks",
                 "-e", f"CART_SESSIONS_TABLE=s3://consumption/preuve-alertes/{STAMP}/cart_sessions",

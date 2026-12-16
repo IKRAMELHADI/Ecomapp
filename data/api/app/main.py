@@ -11,7 +11,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)sZ %(levelname)s %(nam
 logging.Formatter.converter = time.gmtime
 
 if len(config.JWT_SECRET) < 32:
-    raise RuntimeError("JWT_SECRET absente ou trop courte (32 caractères minimum)")
+    raise RuntimeError("AQUASAVE_JWT_SECRET absente ou trop courte (32 caractères minimum)")
 
 app = FastAPI(title="API Dashboard", version="1.0.0")
 app.middleware("http")(metrics.record)

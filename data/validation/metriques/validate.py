@@ -1,7 +1,7 @@
 """Métriques Prometheus de la partie data : panne détectée en moins de 10 s (avant/après), débit, lag, reprise.
 
 Lancer depuis la racine du dépôt : python data/validation/metriques/validate.py
-Prérequis : Docker Desktop, JWT_SECRET, LAKE_API_SECRET, LAKE_STREAMING_SECRET et LAKE_EXPORTER_SECRET dans
+Prérequis : Docker Desktop, AQUASAVE_JWT_SECRET, LAKE_API_SECRET, LAKE_STREAMING_SECRET et LAKE_EXPORTER_SECRET dans
 l'environnement ou dans .env, Kafka (topics créés) et MinIO (comptes créés) démarrés : docker start market-kafka market-minio
 Deux Prometheus temporaires collectent les mêmes cibles pendant les mêmes pannes : « avant » avec l'ancienne
 configuration (5 s / 4 s / 5 s), « après » avec data/prometheus/. Ils sont supprimés à la fin.
@@ -76,7 +76,7 @@ if (ROOT / ".env").exists():
         key, _, value = line.partition("=")
         if key and not key.startswith("#"):
             ENV.setdefault(key.strip(), value.strip())
-SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET") or k.startswith("LAKE_"))]
+SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "AQUASAVE_JWT_SECRET") or k.startswith("LAKE_"))]
 STEPS = []
 
 
@@ -235,7 +235,7 @@ def summary(rows):
 
 
 def main():
-    missing = [k for k in ("JWT_SECRET", "LAKE_API_SECRET", "LAKE_STREAMING_SECRET", "LAKE_EXPORTER_SECRET")
+    missing = [k for k in ("AQUASAVE_JWT_SECRET", "LAKE_API_SECRET", "LAKE_STREAMING_SECRET", "LAKE_EXPORTER_SECRET")
                if not ENV.get(k)]
     if missing:
         raise SystemExit(f"variables absentes : {', '.join(missing)}")

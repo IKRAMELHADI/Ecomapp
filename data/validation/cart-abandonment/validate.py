@@ -3,7 +3,7 @@ doublons, retards et arrêt brutal ; fraîcheur avec des lots de 30 s puis de 15
 des fichiers Delta.
 
 Lancer depuis la racine du dépôt : python data/validation/cart-abandonment/validate.py
-Prérequis : Docker Desktop, JWT_SECRET, LAKE_API_SECRET et LAKE_STREAMING_SECRET dans l'environnement ou dans .env,
+Prérequis : Docker Desktop, AQUASAVE_JWT_SECRET, LAKE_API_SECRET et LAKE_STREAMING_SECRET dans l'environnement ou dans .env,
 Kafka (topics créés) et MinIO (comptes créés) démarrés : docker start market-kafka market-minio
 Le compte root de MinIO n'est pas utilisé : job, API et relectures passent par lake-streaming et lake-api.
 Temps accéléré (60 s simulées par seconde réelle) : l'écart de 30 min de l'énoncé tient en 30 s réelles. Possible
@@ -47,7 +47,7 @@ if (ROOT / ".env").exists():
         key, _, value = line.partition("=")
         if key and not key.startswith("#"):
             ENV.setdefault(key.strip(), value.strip())
-SECRETS = [v for k, v in ENV.items() if v and (k == "JWT_SECRET" or k.startswith("LAKE_"))]
+SECRETS = [v for k, v in ENV.items() if v and (k == "AQUASAVE_JWT_SECRET" or k.startswith("LAKE_"))]
 API_ACCOUNT = ["-e", "MINIO_ACCESS_KEY=lake-api", "-e", f"MINIO_SECRET_KEY={ENV.get('LAKE_API_SECRET', '')}"]
 STREAMING_ACCOUNT = ["-e", "MINIO_ACCESS_KEY=lake-streaming",
                      "-e", f"MINIO_SECRET_KEY={ENV.get('LAKE_STREAMING_SECRET', '')}"]
@@ -62,7 +62,7 @@ import httpx, jwt
 url, every, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
 claims = {"iss": "aquasave-gateway", "aud": "aquasave-api",
           "sub": "sondeur", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=2)}
-headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["JWT_SECRET"], algorithm="HS256")}
+headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["AQUASAVE_JWT_SECRET"], algorithm="HS256")}
 known = set()
 with httpx.Client(timeout=5) as client, open(out, "a", encoding="utf-8") as f:
     while True:
@@ -260,7 +260,7 @@ import httpx, jwt
 base, day, since, count = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 claims = {"iss": "aquasave-gateway", "aud": "aquasave-api",
           "sub": "mesure", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=1)}
-headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["JWT_SECRET"], algorithm="HS256")}
+headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["AQUASAVE_JWT_SECRET"], algorithm="HS256")}
 out = {}
 with httpx.Client(timeout=10) as client:
     for name, url in (("summary", f"{base}/v1/dashboard/summary?date={day}"),
@@ -380,7 +380,7 @@ def phase(spec):
         time.sleep(2)
     # Les tables de paiement n'existent pas sous ce préfixe : sources « indisponible ».
     run(f"api-{tag}", ["docker", "run", "-d", "--name", API, *NETWORK, "-e", "MINIO_ENDPOINT=http://minio:9000",
-                       *API_ACCOUNT, "-e", "JWT_SECRET", "-e", "INVENTORY_URL=http://127.0.0.1:9",
+                       *API_ACCOUNT, "-e", "AQUASAVE_JWT_SECRET", "-e", "INVENTORY_URL=http://127.0.0.1:9",
                        "-e", f"ORDERS_PER_MINUTE_TABLE=s3://{prefix}/orders_per_minute",
                        "-e", f"ALERTS_TABLE=s3://{prefix}/alerts", "-e", f"ALERTS_STOCK_TABLE=s3://{prefix}/alerts_stock",
                        "-e", f"WAREHOUSE_FILL_TABLE=s3://{prefix}/warehouse_fill",
@@ -390,7 +390,7 @@ def phase(spec):
     polls = RUN / f"sondes-{tag}.jsonl"
     polls.touch()
     since = (started - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:00Z")
-    run(f"sondeur-{tag}", ["docker", "run", "-d", "--name", POLLER, *NETWORK, "-e", "JWT_SECRET", "-v", f"{RUN}:/out",
+    run(f"sondeur-{tag}", ["docker", "run", "-d", "--name", POLLER, *NETWORK, "-e", "AQUASAVE_JWT_SECRET", "-v", f"{RUN}:/out",
                            "market-dashboard-api", "python", "-c", SONDEUR,
                            f"http://{API}:8000/v1/dashboard/alerts?since={since}&limit=500", str(POLL_EVERY),
                            f"/out/{polls.name}"])
@@ -445,12 +445,12 @@ def phase(spec):
 
     end = kafka_offsets()
     sessions_day = max(expected["by_day"], key=lambda d: expected["by_day"][d]["sessions"])
-    calls = last_json(run(f"appels-api-{tag}", ["docker", "run", "--rm", *NETWORK, "-e", "JWT_SECRET",
+    calls = last_json(run(f"appels-api-{tag}", ["docker", "run", "--rm", *NETWORK, "-e", "AQUASAVE_JWT_SECRET",
                                                 "market-dashboard-api", "python", "-c", APPELS, f"http://{API}:8000",
                                                 sessions_day, since, str(API_CALLS)]))
     summaries = {}
     for day in expected["by_day"]:
-        body = last_json(run(f"resume-{tag}-{day}", ["docker", "run", "--rm", *NETWORK, "-e", "JWT_SECRET",
+        body = last_json(run(f"resume-{tag}-{day}", ["docker", "run", "--rm", *NETWORK, "-e", "AQUASAVE_JWT_SECRET",
                                                      "market-dashboard-api", "python", "-c", APPELS,
                                                      f"http://{API}:8000", day, since, "0"]))["summary_reponse"]
         summaries[day] = {"abandoned": body["abandoned_carts"], "rate_pct": body["cart_abandonment_rate_pct"],
@@ -546,7 +546,7 @@ def verdict(stat, target):
 
 
 def main():
-    missing = [k for k in ("JWT_SECRET", "LAKE_API_SECRET", "LAKE_STREAMING_SECRET") if not ENV.get(k)]
+    missing = [k for k in ("AQUASAVE_JWT_SECRET", "LAKE_API_SECRET", "LAKE_STREAMING_SECRET") if not ENV.get(k)]
     if missing:
         raise SystemExit(f"variables absentes : {', '.join(missing)}")
     for name in ("market-kafka", "market-minio"):

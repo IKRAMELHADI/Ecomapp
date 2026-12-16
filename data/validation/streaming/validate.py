@@ -1,7 +1,7 @@
 """Délai entre l'événement et le KPI servi par l'API, avec un lot toutes les 10 s puis toutes les 2 s.
 
 Lancer depuis la racine du dépôt : python data/validation/streaming/validate.py
-Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET, JWT_SECRET dans l'environnement ou dans .env.
+Prérequis : Docker Desktop, et MINIO_ROOT_USER, MINIO_ROOT_PASSWORD, LAKE_*_SECRET, AQUASAVE_JWT_SECRET dans l'environnement ou dans .env.
 Stock n'est pas lancé : INVENTORY_URL pointe vers un port fermé, le résumé répond sans attendre son délai de 2 s.
 """
 import json
@@ -30,7 +30,7 @@ if (ROOT / ".env").exists():
         key, _, value = line.partition("=")
         if key and not key.startswith("#"):
             ENV.setdefault(key.strip(), value.strip())
-SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "JWT_SECRET") or k.startswith("LAKE_"))]
+SECRETS = [v for k, v in ENV.items() if v and (k in ("MINIO_ROOT_PASSWORD", "AQUASAVE_JWT_SECRET") or k.startswith("LAKE_"))]
 # L'API et les relectures de table utilisent le compte de l'API Dashboard, en lecture seule sur consumption.
 API_ACCOUNT = ["-e", "MINIO_ACCESS_KEY=lake-api", "-e", f"MINIO_SECRET_KEY={ENV.get('LAKE_API_SECRET', '')}"]
 STEPS = []
@@ -43,7 +43,7 @@ import httpx, jwt
 url, every, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
 claims = {"iss": "aquasave-gateway", "aud": "aquasave-api",
           "sub": "sondeur", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=1)}
-headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["JWT_SECRET"], algorithm="HS256")}
+headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["AQUASAVE_JWT_SECRET"], algorithm="HS256")}
 with httpx.Client(timeout=5) as client, open(out, "a", encoding="utf-8") as f:
     while True:
         asked = time.time()
@@ -176,12 +176,12 @@ def measure(trigger):
         time.sleep(2)
     network = ["--network", "ecomapp_default"]
     run(f"api-{trigger}s", ["docker", "run", "-d", "--name", API, *network, "-e", "MINIO_ENDPOINT=http://minio:9000",
-                            *API_ACCOUNT, "-e", "JWT_SECRET", "-e", "INVENTORY_URL=http://127.0.0.1:9",
+                            *API_ACCOUNT, "-e", "AQUASAVE_JWT_SECRET", "-e", "INVENTORY_URL=http://127.0.0.1:9",
                             "-e", f"ORDERS_PER_MINUTE_TABLE=s3://{table}", "market-dashboard-api"])
     polls = RUN / f"sondes-{trigger}s.jsonl"
     polls.touch()
     today = datetime.now(timezone.utc).date().isoformat()
-    run(f"sondeur-{trigger}s", ["docker", "run", "-d", "--name", POLLER, *network, "-e", "JWT_SECRET",
+    run(f"sondeur-{trigger}s", ["docker", "run", "-d", "--name", POLLER, *network, "-e", "AQUASAVE_JWT_SECRET",
                                 "-v", f"{RUN}:/out", "market-dashboard-api", "python", "-c", SONDEUR,
                                 f"http://{API}:8000/v1/dashboard/summary?date={today}", str(POLL_EVERY), f"/out/{polls.name}"])
     time.sleep(5)
@@ -243,7 +243,7 @@ def measure(trigger):
 
 
 def main():
-    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "LAKE_API_SECRET", "JWT_SECRET") if not ENV.get(k)]
+    missing = [k for k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "LAKE_API_SECRET", "AQUASAVE_JWT_SECRET") if not ENV.get(k)]
     if missing:
         raise SystemExit(f"variables absentes : {', '.join(missing)}")
     RUN.mkdir(parents=True, exist_ok=False)
