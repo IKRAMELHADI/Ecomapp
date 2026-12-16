@@ -274,7 +274,8 @@ CATALOG = ((1001, "robinetterie", 790), (1003, "douche", 2490), (1008, "jardin",
 
 def catalog(spark, rows=CATALOG):
     # (product_id, catégorie, prix), au format de la table de staging.
-    staged_products = [(p, f"SKU-{p}", f"Produit {p}", category, price, "EUR", "active") for p, category, price in rows]
+    staged_products = [(p, f"SKU-{p}", f"Produit {p}", category, price, "EUR", "active", None, None)
+                       for p, category, price in rows]
     return products(spark.createDataFrame(staged_products, CATALOG_SCHEMA))
 
 

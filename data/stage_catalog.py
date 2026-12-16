@@ -12,10 +12,11 @@ from spark import spark_session
 PRODUCTS_TABLE = os.environ.get("CATALOG_PRODUCTS_TABLE", "s3a://staging/catalog_products")
 QUARANTINE_TABLE = os.environ.get("CATALOG_QUARANTINE_TABLE", "s3a://staging/quarantine_catalog")
 
-FIELDS = ["product_id", "sku", "name", "category", "price_cents", "currency", "status"]
+FIELDS = ["product_id", "sku", "name", "category", "price_cents", "currency", "status", "description", "attributes"]
 REQUIRED = ["product_id", "name", "category", "price_cents", "currency", "status"]
 # Tout est lu en texte : un prix « 7.9 » ou un identifiant « abc » part en quarantaine avec sa valeur d'origine,
-# au lieu de devenir null ou de faire échouer la lecture. Les attributs libres et les images restent en zone raw.
+# au lieu de devenir null ou de faire échouer la lecture. Les attributs libres, différents d'un produit à l'autre,
+# gardent leur texte JSON ; les images restent en zone raw.
 RAW = "products array<struct<" + ", ".join(f"{f}: string" for f in FIELDS) + ">>"
 POSITIVE_INT = r"^[1-9]\d{0,8}$"
 STATUSES = ["active", "inactive"]
@@ -39,7 +40,7 @@ def split(raw):
     ))
     good = checked.where(F.col("motif").isNull()).select(
         F.col("product_id").cast("long").alias("product_id"), "sku", "name", "category",
-        F.col("price_cents").cast("long").alias("price_cents"), "currency", "status")
+        F.col("price_cents").cast("long").alias("price_cents"), "currency", "status", "description", "attributes")
     return good, checked.where(F.col("motif").isNotNull())
 
 

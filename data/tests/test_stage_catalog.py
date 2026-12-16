@@ -17,7 +17,8 @@ def spark():
 
 def product(**changes):
     fields = {"product_id": 1001, "sku": "AQS-MOU-001", "name": "Mousseur", "category": "robinetterie",
-              "price_cents": 790, "currency": "EUR", "status": "active", "attributes": {"debit_l_min": 6}, "images": []}
+              "price_cents": 790, "currency": "EUR", "status": "active", "description": "Limite le débit",
+              "attributes": {"debit_l_min": 6, "finition": "Chromé"}, "images": []}
     fields.update(changes)
     # None retire le champ de la fiche.
     return {k: v for k, v in fields.items() if v is not None}
@@ -31,14 +32,16 @@ def staged(spark, tmp_path, products):
 
 
 def test_valid_products_are_typed_and_kept(spark, tmp_path):
-    good, quarantine = staged(spark, tmp_path, [product(), product(product_id=1002, status="inactive", sku=None)])
+    bare = product(product_id=1002, status="inactive", sku=None, description=None, attributes=None)
+    good, quarantine = staged(spark, tmp_path, [product(), bare])
 
     assert quarantine == []
     assert sorted(good, key=lambda r: r["product_id"]) == [
         {"product_id": 1001, "sku": "AQS-MOU-001", "name": "Mousseur", "category": "robinetterie", "price_cents": 790,
-         "currency": "EUR", "status": "active"},
+         "currency": "EUR", "status": "active", "description": "Limite le débit",
+         "attributes": '{"debit_l_min":6,"finition":"Chromé"}'},
         {"product_id": 1002, "sku": None, "name": "Mousseur", "category": "robinetterie", "price_cents": 790,
-         "currency": "EUR", "status": "inactive"},
+         "currency": "EUR", "status": "inactive", "description": None, "attributes": None},
     ]
 
 
@@ -87,3 +90,14 @@ def test_the_seed_catalog_passes_whole(spark):
 
     assert quarantine.count() == 0
     assert good.count() == good.select("product_id").distinct().count() == describe(SOURCE_FILE)["enregistrements"]
+
+
+def test_the_seed_descriptions_and_attributes_reach_staging_unchanged(spark):
+    source = {p["product_id"]: p for p in json.loads(SOURCE_FILE.read_text(encoding="utf-8"))["products"]}
+    good, _ = split(read_products(spark, str(SOURCE_FILE)))
+
+    for r in good.collect():
+        assert r.description == source[r.product_id]["description"]
+        assert json.loads(r.attributes) == source[r.product_id]["attributes"]
+        # Même texte que la référence de la preuve curated-events.
+        assert r.attributes == json.dumps(source[r.product_id]["attributes"], ensure_ascii=False, separators=(",", ":"))

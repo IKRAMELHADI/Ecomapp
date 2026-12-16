@@ -15,7 +15,7 @@ DAILY_TABLE = os.environ.get("SALES_DAILY_TABLE", "s3a://consumption/sales_daily
 CATEGORY_TABLE = os.environ.get("SALES_DAILY_CATEGORY_TABLE", "s3a://consumption/sales_daily_category")
 CATALOG_TABLE = os.environ.get("CATALOG_PRODUCTS_TABLE", "s3a://staging/catalog_products")
 CATALOG_SCHEMA = ("product_id long, sku string, name string, category string, price_cents long, currency string, "
-                  "status string")
+                  "status string, description string, attributes string")
 # Produit absent du catalogue : rangé à part, jamais écarté.
 UNKNOWN = "unknown"
 
@@ -210,7 +210,7 @@ def sales_daily(orders):
 def products(catalog):
     # Identifiant en texte, comme dans les lignes de commande.
     return catalog.select(F.col("product_id").cast("string").alias("product_id"), "sku", "name", "category",
-                          "price_cents", "currency", "status")
+                          "price_cents", "currency", "status", "description", "attributes")
 
 
 def sales_daily_category(orders, items, products):

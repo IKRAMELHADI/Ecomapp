@@ -286,7 +286,9 @@ def reference(count_replays=False, lines_rule=True):
             "sales_daily": sales, "sales_daily_category": categories, "contre_refusees": with_refused,
             "products": [{"product_id": str(p["product_id"]), "sku": p.get("sku"), "name": p["name"],
                           "category": p["category"], "price_cents": p["price_cents"], "currency": p["currency"],
-                          "status": p["status"]} for p in catalog]}
+                          "status": p["status"], "description": p.get("description"),
+                          "attributes": json.dumps(p["attributes"], ensure_ascii=False, separators=(",", ":"))
+                          if "attributes" in p else None} for p in catalog]}
 
 
 # KPI temps réel : première confirmation valide en euros de chaque commande, au jour de son heure d'événement.
