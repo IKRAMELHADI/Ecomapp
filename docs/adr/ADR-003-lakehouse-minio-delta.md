@@ -86,12 +86,17 @@ Le schéma des quatre zones, avec les sources, les jobs et les comptes, est dans
 | raw | interne, jamais exposée | événements 30 jours ; Olist sans limite (jeu public, source de toute reprise) ; catalogue sans limite (donnée de référence) |
 | `staging/quarantine_events` | interne | 30 jours, comme raw |
 | `staging/events` | interne | 1 an |
-| staging Olist | interne | sans limite (clients pseudonymisés) |
+| staging Olist | interne | sans limite (clients pseudonymisés). Les avis gardent leurs commentaires libres, qui peuvent contenir un nom : jeu public déjà diffusé tel quel, et une purge sur leurs dates (2016 à 2018) viderait la table |
 | curated Olist | équipe data (`analyst`), pas d'API | sans limite |
-| curated des événements | équipe data (`analyst`), pas d'API | recalculée depuis `staging/events` à chaque lancement : suit sa conservation (1 an) |
-| consumption | exposable : agrégats sans donnée personnelle, lus par l'API et `analyst` | sans limite |
+| curated des événements | équipe data (`analyst`), pas d'API | recalculée depuis `staging/events` à chaque lancement : suit sa conservation (1 an), quarantaine comprise. Écart assumé avec les 30 jours de la quarantaine du staging : elle ne garde que des événements valides en staging, sous-ensemble de `staging/events`, dont la seule donnée client est `customer_id` |
+| consumption | exposable : agrégats et alertes, lus par l'API et `analyst` ; seule `cart_sessions` garde un identifiant client (`customer_id`) | sans limite, sauf `cart_sessions` : 1 an, comme `staging/events` dont elle dérive |
+| tables de preuve (`preuve-*`, `t09`) | comme la table de production qu'elles isolent | au rendu, le dernier run réussi de chaque preuve est gardé jusqu'à la fin de l'évaluation, les autres runs sont supprimés |
+| checkpoints | interne : jobs de flux et exporteur | un checkpoint de production vit autant que son job, et n'est supprimé qu'avec une remise à zéro décidée ; ceux des preuves suivent leur run |
+| topics Kafka | services et jobs | 7 jours : rétention par défaut du broker (`log.retention.hours=168`, sans limite de taille), aucun réglage par topic |
 
 La purge se fait par `purge-lake` : un `DELETE` des lignes trop anciennes, d'après la règle écrite dans le catalogue. Un `DELETE` seul ne suffit pas : l'ancienne version reste lisible par time travel tant que ses fichiers existent. C'est le `VACUUM` de `compact-lake` qui les efface, une fois passés les 7 jours de rétention de Delta. Avec une purge et un `VACUUM` par jour, un événement disparaît physiquement de raw environ 38 jours après son arrivée. Ces deux jobs se lancent à la main ou par un planificateur, qui n'est pas fourni dans le compose.
+
+La rétention de Kafka borne aussi la reprise des jobs : un job arrêté plus de 7 jours retrouve dans son checkpoint des offsets déjà effacés, et ne peut plus reprendre sans perte. C'est arrivé à `ingest-raw` le 16/12, avec un checkpoint du 02/12 : ses tables et son checkpoint ont été remis à zéro.
 
 ## Mesures
 
@@ -116,13 +121,13 @@ Ce que l'on gagne :
 
 Ce que l'on accepte, à dire à l'oral :
 
-- un seul écrivain par table : sur S3, le LogStore par défaut de Delta ne protège pas deux écritures simultanées. Les flux compactent donc eux-mêmes leurs tables, et la purge des tables de flux se fait flux arrêtés (`docker compose stop ingest-raw stage-events`, purge, relance ; le checkpoint évite toute perte). Pour plusieurs écrivains, il faudrait un LogStore avec verrou externe ;
+- un seul écrivain par table : sur S3, le LogStore par défaut de Delta ne protège pas deux écritures simultanées. Les flux compactent donc eux-mêmes leurs tables, et la purge des tables de flux se fait flux arrêtés (`docker compose stop ingest-raw stage-events spark-alerts`, purge, relance ; le checkpoint évite toute perte, dans la limite des 7 jours de Kafka). Pour plusieurs écrivains, il faudrait un LogStore avec verrou externe ;
 - MinIO sur un seul nœud et un seul disque : pas de redondance. Un déploiement réel répartirait les objets sur plusieurs disques et plusieurs nœuds (erasure coding) ;
 - pas de TLS entre les conteneurs ni de chiffrement au repos : le réseau du compose est interne, et MinIO sait chiffrer (SSE-KMS) si besoin ;
 - les jobs écrivent dans tout le bucket `checkpoints`, et un compte peut lister les noms d'objets des buckets où il écrit. Restreindre plus finement bloquerait les chemins dédiés des preuves ;
 - le compte `analyst` sert à la démonstration : les personnes passent normalement par l'API et la gateway ;
 - les secrets sont dans `.env`, pas dans un coffre ;
-- les tables de preuve (`preuve-*`, `t09`) restent dans le lake jusqu'au rendu : elles font 321 des 367 tables que décrit le catalogue au 16/12 au soir ;
+- les tables de preuve (`preuve-*`, `t09`) restent dans le lake jusqu'au rendu, où seul le dernier run réussi de chaque preuve est gardé : elles font 321 des 367 tables que décrit le catalogue au 16/12 au soir ;
 - le chargement PostgreSQL d'Olist par Ameni lit le staging Olist avec un dixième compte, `olist-read`, créé par sa recette et absent de `minio-init` : à ajouter au tableau si l'équipe le garde.
 
 ## Compromis CAP et BASE

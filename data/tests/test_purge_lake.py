@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import pytest
 from delta.tables import DeltaTable
 
+from alerts import CART_TABLE_SCHEMA
 from build_catalog import load_entries
 from purge_lake import purge
 from spark import spark_session
@@ -57,4 +58,6 @@ def test_purge_rules_target_real_tables():
         "raw/kafka_events": {"jours": 30, "colonne": "kafka_date"},
         "staging/events": {"jours": 365, "colonne": "kafka_ts"},
         "staging/quarantine_events": {"jours": 30, "colonne": "kafka_ts"},
+        "consumption/cart_sessions": {"jours": 365, "colonne": "window_start"},
     }
+    assert "window_start" in CART_TABLE_SCHEMA.fieldNames()
