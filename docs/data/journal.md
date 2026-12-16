@@ -4,6 +4,18 @@ Je note ici ce que je fais à chaque séance : ce qui marche, ce qui coince, et 
 
 ## Mercredi 16 décembre
 
+### Le rôle `customer` côté API : le jeton et les recommandations
+
+L'enseignant a ajouté un sixième rôle, `customer` : un client consulte le site et le catalogue sans se connecter, commande, et ne lit que ses commandes. Pour ma partie, cela touche l'API Dashboard à deux endroits.
+
+Le jeton d'abord (`cc2129e`). L'API ne vérifiait ni l'émetteur ni l'audience, et refusait de ce fait tout jeton de la gateway d'Ikram : PyJWT rejette un jeton qui porte `aud` quand on ne lui dit pas laquelle attendre. Elle vérifie maintenant `iss` et `aud`, et les exige. Conséquence à connaître : un jeton signé à la main sans ces deux champs reçoit 401. Huit scripts de preuve en signaient un, à dix endroits ; je les ai mis à jour, et j'ai rejoué la preuve `dashboard-api` sur la vraie pile (`run-20261216T111837Z`, OK, p95 de 10,5 ms). Les sept autres ne sont pas rejoués.
+
+Les recommandations ensuite (`82b4a0e`). `GET /v1/recommendations` se lit sans jeton, comme le catalogue : le bloc s'affiche sur une fiche produit, qu'un visiteur consulte sans compte. Un jeton envoyé doit quand même être valide, sinon 401. Le contrat le dit, avec une sécurité facultative et sans 403. Sur l'API du compose, la route répondait 401 sans jeton ; elle répond maintenant 503, parce que les tables AquaSave n'existent pas encore.
+
+Les trois routes du tableau de bord restent fermées à `customer` : il y recevait déjà 403, faute d'être dans une liste, et trois tests le montrent maintenant, avec le refus journalisé et son `sub`. 121 tests pour l'API, contre 108.
+
+Il reste deux points qui attendent Ikram : le nom de la clé, et le compte technique avec lequel mon API appellera Stock. Ses jetons ne passent toujours pas, parce qu'ils portent `role` au lieu de `roles` (décision 113).
+
 ### La première chaîne complète, jouée par Ameni
 
 Ameni a poussé ce matin (`dbd3a3a`) deux choses que j'attendais depuis le 13/12 : ses événements au format proposé, et une recette de bout en bout sur mon compose.

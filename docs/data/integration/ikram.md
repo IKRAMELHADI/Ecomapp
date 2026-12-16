@@ -4,7 +4,7 @@
 
 - **Ce qui est fait.** L'API Dashboard pour Overview (`/v1/dashboard/summary` et `/alerts`) et pour l'onglet Logistique (`/v1/dashboard/warehouses`), la route des recommandations, les métriques Kafka et Spark pour l'onglet Observabilité, et les droits du lake, déjà en place et prouvés.
 - **Trois points bloquent le branchement :**
-  1. tes jetons ne passent pas mon API : `role` au lieu de `roles`, d'autres noms de rôles, et des `iss` et `aud` que je ne vérifie pas encore ;
+  1. tes jetons ne passent pas mon API : `role` au lieu de `roles`, et d'autres noms de rôles. Depuis le 16/12, mon API vérifie `iss` et `aud` : cet obstacle-là est levé ;
   2. la gateway ne route pas encore `/v1/dashboard/*` ni `/v1/recommendations` ;
   3. ton client de recommandations attend `{"product_ids": [...]}`, mais mon contrat renvoie une liste d'objets.
 - **Des écarts avec l'énoncé** sur le JWT, la gateway, les conteneurs et le catalogue (section 3). Je les signale parce que le jury vérifie ces points, et plusieurs touchent aussi ma partie.
@@ -22,16 +22,16 @@
 | Contrat | `data/api/openapi.yaml`, avec `securitySchemes` |
 | Service | `dashboard-api` dans le `docker-compose.yml` racine |
 | Adresse | `http://dashboard-api:8000` sur le réseau du compose, `http://127.0.0.1:8010` depuis la machine |
-| Sécurité | JWT HS256 dans `Authorization: Bearer`, avec la clé `JWT_SECRET` du `.env` |
+| Sécurité | JWT HS256 dans `Authorization: Bearer`, avec la clé `JWT_SECRET` du `.env`. L'API vérifie la signature, `exp`, `iss` (`aquasave-gateway`), `aud` (`aquasave-api`) et `roles` |
 
 | Route | Rôles autorisés | Codes |
 |---|---|---|
 | `GET /v1/dashboard/summary?date=AAAA-MM-JJ` | admin, catalog_manager, analyst, logistics (matrice de l'énoncé) | 200, 401, 403, 422, 503 |
-| `GET /v1/dashboard/alerts?since=…&limit=…` | les mêmes (proposition : l'énoncé ne fixe pas cette route) | 200, 401, 403, 422, 503 |
-| `GET /v1/recommendations?product_id=…&limit=…` | les mêmes (proposition) | 200, 401, 403, 422, 503 |
+| `GET /v1/dashboard/alerts?since=…&limit=…` | les mêmes : c'est le même écran | 200, 401, 403, 422, 503 |
+| `GET /v1/recommendations?product_id=…&limit=…` | aucun : ouverte sans jeton depuis le 16/12, comme la lecture du catalogue | 200, 401, 422, 503 |
 | `GET /v1/dashboard/warehouses` | admin, analyst, logistics (ceux de `GET /v1/warehouses` dans la matrice) | 200, 401, 403, 503 |
 
-`service_account` reçoit 403 sur les quatre routes, comme dans la matrice pour `/summary`. `catalog_manager` reçoit aussi 403 sur `/warehouses`, comme pour `GET /v1/warehouses`.
+`service_account` reçoit 403 sur les trois routes du tableau de bord, comme dans la matrice pour `/summary`, et `customer` aussi. `catalog_manager` reçoit aussi 403 sur `/warehouses`, comme pour `GET /v1/warehouses`. Sur les recommandations, un visiteur sans jeton et tout jeton valide reçoivent la réponse ; un jeton invalide ou expiré reçoit 401, même si la route est ouverte : ton client peut donc l'appeler sans en-tête `Authorization`, comme aujourd'hui.
 
 **Réponse de `/summary`** (forme abrégée) :
 
@@ -237,8 +237,8 @@ Tu proposes 4 identités et une validation « avant d'écrire les politiques ».
 
 | # | Besoin | Pourquoi | Ce que ça bloque |
 |---|---|---|---|
-| 2.1 | **Un JWT conforme à l'énoncé** : `sub`, `roles` (liste) et `exp` ; les 5 rôles admin, catalog_manager, analyst, logistics et service_account ; une seule variable pour la clé dans `.env.example` (`JWT_SECRET` ou `AQUASAVE_JWT_SECRET`, à choisir) | Mon API exige `roles` sous forme de liste, comme l'énoncé. Tes jetons portent `role`, donc mon API répond 401. | Tout appel de l'interface vers mon API |
-| 2.2 | **Les valeurs de `iss` et `aud`** si tu les gardes (`aquasave-gateway`, `aquasave-api`) | Un jeton qui contient `aud` est refusé par PyJWT si le service ne la vérifie pas. J'ajouterai cette vérification de mon côté. | Même chose |
+| 2.1 | **Un JWT conforme à l'énoncé** : `sub`, `roles` (liste) et `exp` ; les 5 rôles admin, catalog_manager, analyst, logistics et service_account, plus `customer`, ajouté par l'enseignant ; une seule variable pour la clé dans `.env.example` (`JWT_SECRET` ou `AQUASAVE_JWT_SECRET`, à choisir) | Mon API exige `roles` sous forme de liste, comme l'énoncé. Tes jetons portent `role`, donc mon API répond 401. | Tout appel de l'interface vers mon API |
+| 2.2 | **Les valeurs de `iss` et `aud`** si tu les gardes (`aquasave-gateway`, `aquasave-api`) | Un jeton qui contient `aud` est refusé par PyJWT si le service ne la vérifie pas. **Fait le 16/12** : mon API vérifie `iss` et `aud`. Un jeton signé à la main doit donc les porter. | Même chose |
 | 2.3 | **Quatre routes dans la gateway**, vers `dashboard-api:8000` : `GET /v1/dashboard/summary`, `GET /v1/dashboard/alerts`, `GET /v1/dashboard/warehouses` et `GET /v1/recommendations`, avec les rôles du 1.1 et la transmission des paramètres de requête | Aujourd'hui, `/v1/{route}` répond 404 pour tout ce qui n'est pas dans `ROUTES` | Overview, Logistique et le bloc de recommandations |
 | 2.4 | **L'onglet Overview** branché sur `/summary` et `/alerts` : chiffres du jour, graphique par heure, alertes, et l'âge de la donnée | L'énoncé : le jury vérifie que l'écran affiche les vraies données | La démo de l'onglet 1 |
 | 2.5 | **Ton client de recommandations aligné** sur mon contrat (proposition du 1.2), ou un autre format décidé ensemble | Le format actuel ne lit pas ma réponse | Le bloc de recommandations |
@@ -291,4 +291,4 @@ Les étapes s'enchaînent sans validation intermédiaire. Une fois les cinq fait
 | 4. Droits du lake | Validation du tableau, compte `analyst` attribué (2.8) | Rejouer `data/validation/lake-acces/validate.py` ensemble | 423 tentatives conformes, et un refus montré en direct |
 | 5. Recommandations | Client aligné (2.5), catalogue de référence unique (2.10) et catalogue lisible par le batch (2.6), une fois les commandes réelles d'Ameni disponibles | Afficher le bloc sur une fiche, puis archiver un produit recommandé | Le produit archivé disparaît du bloc après la mise à jour du catalogue dans le lake ; un visiteur sans historique voit les produits populaires |
 
-Le préfixe des métriques est fait. Je fais la vérification de `iss` et `aud` de mon côté dès ton accord sur le jeton.
+Le préfixe des métriques est fait, et la vérification de `iss` et `aud` aussi, depuis le 16/12.

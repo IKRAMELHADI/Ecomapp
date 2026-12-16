@@ -62,6 +62,7 @@ Le job des KPI temps réel est la seule exception au parcours : il lit Kafka dir
 - Un compte MinIO par étape du pipeline, limité à ses zones (politiques dans `data/minio/policies/`), créé par `minio-init`. Le compte root ne sert qu'à `minio-init`.
 - Un compte ne lit que la zone d'avant et n'écrit que la sienne. L'API Dashboard ne lit que consumption. Le compte `analyst` lit curated et consumption, jamais raw ni staging, qui contiennent les données personnelles en clair ou détaillées.
 - Aucun accès anonyme.
+- Un client du site (rôle `customer`, ajouté par l'enseignant) n'a aucun compte MinIO et n'accède à aucune zone : il lit ses commandes par le service Commandes, jamais par le lake.
 - Secrets dans `.env`, hors du dépôt.
 
 | Compte | Utilisé par | Lecture | Écriture |

@@ -17,6 +17,7 @@ Le streaming coûte plus cher que le batch : il ne se justifie que là où l'att
 | service_account | échec de paiement, fraude | p99 < 2 s, reprise < 30 s | streaming : une alerte par refus, écrite par un consommateur Kafka hors Spark (p99 0,43 s, reprise 0,7 s), et un pic de refus par minute dans Spark |
 | analyst | ventes du jour, pics | fraîcheur < 60 s | micro-lots du flux pour le jour même, batch pour l'historique Olist ; panier abandonné en fenêtre de session de 30 min, lots de 15 s (fraîcheur p95 30,6 s, 61,4 s avec des lots de 30 s) |
 | catalog_manager | prise en compte d'un prix | < 1 min | pas de streaming : l'API du catalogue suffit |
+| customer | commander, lire ses commandes | aucune cible dans l'énoncé | pas de streaming : il lit ses commandes par le service Commandes, et les recommandations qu'il voit sont calculées en batch |
 
 Pour l'analyste, l'historique Olist (1,5 million d'enregistrements, figés) n'a aucune raison d'être traité en continu : un batch à la demande le recharge en une minute. Pour le gestionnaire du catalogue, un prix est lu à la source par le service Commandes à chaque achat : un flux n'apporterait rien. C'est un arbitrage, pas un oubli.
 

@@ -7,7 +7,7 @@
 - **Ce qui est réglé depuis le 16/12.** Tes trois services publient tous leurs événements au format du 1.1, et ta recette a fait passer une chaîne complète sur le compose data : deux ventes et 7 500 centimes dans `/v1/dashboard/summary`, 21 messages retrouvés un pour un dans le lake, aucun en quarantaine, et une alerte de rupture proche servie par l'API. C'était mon premier blocage, il est levé.
 - **Ce qui me bloque encore :**
   1. le taux de rupture n'a pas pu être vérifié dans ta recette : mon API ne joignait pas Inventory à son adresse Docker. Il faut Inventory dans le même compose que `dashboard-api` ;
-  2. le jeton n'est pas validé de bout en bout : tes services ne le vérifient pas, et la gateway d'Ikram émet `role` là où mon API attend `roles` ;
+  2. le jeton n'est pas validé de bout en bout : tes services ne le vérifient pas, et la gateway d'Ikram émet `role` là où mon API attend `roles`. Depuis le 16/12, mon API vérifie aussi `iss` (`aquasave-gateway`) et `aud` (`aquasave-api`) : un jeton signé à part, comme celui de ta recette, doit les porter, sinon il reçoit 401 ;
   3. tes règles de qualité Olist ne sont pas validées, alors que le chargement Olist est notre case commune (C2.3).
 - **Des écarts avec l'énoncé** restent sur le JWT, le rôle `customer`, l'observabilité et le compose unique (section 3). Je les signale parce que le jury vérifie ces points.
 - **Un ordre en 5 étapes, avec une seule validation commune à la fin** (section 4).
