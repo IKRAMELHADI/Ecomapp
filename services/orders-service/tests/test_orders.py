@@ -419,29 +419,36 @@ def test_admin_advances_a_paid_order_through_the_outbox(client, inspect):
     assert advance(paid["order_id"], "cancelled").status_code == 422
 
 
-def test_persistent_registration_login_and_checkout(client, inspect):
+def test_registration_creates_customer_then_account_and_checkout(client, inspect, monkeypatch):
     from aquasave_runtime import bearer
+    from orders.clients.business import AccountExists
+
+    accounts = {}
+
+    def create_customer(username, password, customer_id):
+        if username in accounts:
+            raise AccountExists()
+        accounts[username] = customer_id
+
+    monkeypatch.setattr(get_runtime().auth, "create_customer", create_customer)
+
+    def register(body):
+        return client.post("/v1/customers", data=json.dumps(body), content_type="application/json")
 
     registration = {"username": "nouveau-client", "password": "un-mot-de-passe-de-test", "email": "new@example.invalid"}
-    technical = {"HTTP_AUTHORIZATION": bearer("gateway-customer-auth", ["service_account"])}
-
-    def send(action, body, auth):
-        return client.post(f"/internal/customer/{action}", data=json.dumps(body), content_type="application/json", **auth)
-
-    assert send("register", registration, {}).status_code == 403
-    assert send("register", registration | {"role": "admin"}, technical).status_code == 422
-    created = send("register", registration, technical)
+    assert register(registration | {"role": "admin"}).status_code == 422
+    created = register(registration)
     assert created.status_code == 201, created.content
-    assert send("register", registration, technical).status_code == 409
-    assert inspect("SELECT octet_length(salt),octet_length(verifier) FROM orders.customer_accounts") == [(16,64)]
-    credentials = {"username": registration["username"], "password": registration["password"]}
-    assert send("login", credentials | {"password": "wrong"}, technical).status_code == 401
-    logged_in = send("login", credentials, technical)
-    assert logged_in.status_code == 200 and logged_in.json() == created.json()
-    customer_id = logged_in.json()["customer_id"]
+    customer_id = created.json()["customer_id"]
+    assert accounts == {"nouveau-client": customer_id}
+    assert register(registration).status_code == 409
+    # Auth refuse le compte : la fiche client écrite juste avant est annulée avec la transaction.
+    before = inspect("SELECT count(*) FROM orders.customers")[0]
+    assert register(registration | {"email": "other@example.invalid"}).status_code == 409
+    assert inspect("SELECT count(*) FROM orders.customers")[0] == before
+
     authenticated = {"HTTP_AUTHORIZATION": bearer(registration["username"], ["customer"], customer_id=customer_id)}
     checkout = client.post("/v1/orders", data=json.dumps(BODY | {"customer_id": customer_id, "warehouse_id": None}),
                            content_type="application/json", HTTP_IDEMPOTENCY_KEY="signup-checkout", **authenticated)
     assert checkout.status_code == 201 and checkout.json()["status"] == "paid"
     assert client.get("/v1/orders", **authenticated).json()["items"][0]["order_id"] == checkout.json()["order_id"]
-    assert client.get("/v1/orders", **technical).status_code == 403

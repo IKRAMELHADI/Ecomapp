@@ -2,9 +2,6 @@
 from pathlib import Path
 import os
 from contextlib import contextmanager
-import io
-import tempfile
-import zipfile
 import secrets
 import socket
 import subprocess
@@ -69,14 +66,7 @@ def temporary_platform():
             except subprocess.TimeoutExpired:
                 process.kill(); process.wait(timeout=5)
 
-    archive_dir = tempfile.TemporaryDirectory(prefix="smartstock-catalog-")
     try:
-        # Keep collaborators' sources out of the working directory.
-        catalog_ref = os.environ.get("TEST_CATALOG_REF", "b738d33f4f7abde0ee1e2840dafe01cf46b2c016")
-        snapshot = subprocess.check_output(["git","archive","--format=zip",catalog_ref,
-            "services/catalog","services/security.py","services/telemetry.py"],cwd=ROOT)
-        with zipfile.ZipFile(io.BytesIO(snapshot)) as archive:
-            archive.extractall(archive_dir.name)
         jar=Path(os.environ.get("TEST_INVENTORY_JAR", ROOT/"services/stock-service/target/inventory-0.1.0-SNAPSHOT-app.jar"))
         assert jar.exists(),"Build the Inventory JAR before running Orders integration tests"
         sources=list((ROOT/"services/stock-service/src/main").rglob("*.java"))+list((ROOT/"services/stock-service/src/main").rglob("*.properties"))
@@ -159,9 +149,9 @@ def temporary_platform():
                     AQUASAVE_JWT_SECRET="test-secret-key-for-testing-purposes-only-32chars",
                     AQUASAVE_ACCOUNTS="{}",
                 )
-                args = [sys.executable, "-B", "-m", "uvicorn", "services.catalog.app:app", "--host", "127.0.0.1",
+                args = [sys.executable, "-B", "-m", "uvicorn", "catalog.main:app", "--host", "127.0.0.1",
                       "--port", str(catalog_port), "--no-access-log", "--log-level", "warning"]
-                cwd = Path(archive_dir.name)
+                cwd = ROOT/"services/catalog-service"
                 probe = catalog_url + "/health"
             process = subprocess.Popen(args, cwd=cwd, env=child_env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -191,15 +181,6 @@ def temporary_platform():
             docker("rm","-fv",mongo_name)
         if postgres_started:
             docker("rm","-fv",name)
-        # Windows can hold the working directory for a moment after process exit.
-        for attempt in range(20):
-            try:
-                archive_dir.cleanup()
-                break
-            except PermissionError:
-                if attempt == 19:
-                    raise
-                time.sleep(.25)
 
 
 @pytest.fixture(autouse=True)

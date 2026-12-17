@@ -47,7 +47,7 @@ class CatalogIntegrationTests(unittest.TestCase):
         ensure_indexes(cls.products)
         with patch.dict(os.environ, {"AQUASAVE_JWT_SECRET": TEST_SECRET}):
             cls.manager_token = issue_token(Principal("catalog-tests", "catalog_manager"))
-            cls.viewer_token = issue_token(Principal("viewer-tests", "customer"))
+            cls.viewer_token = issue_token(Principal("viewer-tests", "analyst"))
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen()
