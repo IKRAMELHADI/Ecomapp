@@ -34,6 +34,17 @@ def test_contract_routes_exist_and_are_secured():
                 assert {"200", "401", "403"} <= set(operation["responses"])
 
 
+def test_every_error_of_the_contract_uses_the_common_format():
+    problem = CONTRACT["components"]["schemas"]["Problem"]
+    assert set(problem["required"]) == set(problem["properties"]) == {"type", "title", "status", "detail", "instance"}
+    for methods in CONTRACT["paths"].values():
+        for operation in methods.values():
+            for status, response in operation["responses"].items():
+                if status != "200":
+                    assert response["content"] == {"application/problem+json": {
+                        "schema": {"$ref": "#/components/schemas/Problem"}}}, status
+
+
 def bounds(param):
     schema = param["schema"]
     found = {"required": param.get("required", False)}

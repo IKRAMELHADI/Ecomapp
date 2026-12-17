@@ -50,6 +50,20 @@ def test_missing_invalid_or_expired_token_gives_401(table, tok):
     assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
+@pytest.mark.parametrize("tok, params, status, detail", [
+    (None, {}, 401, "authentification requise"),
+    (token(["service_account"], sub="orders-service"), {}, 403, "rôle non autorisé"),
+    (token(["analyst"]), {"date": "02/12/2026"}, 422, "paramètre mal formé ou hors bornes"),
+])
+def test_errors_use_the_common_problem_format(table, tok, params, status, detail):
+    response = get(tok, **params)
+
+    assert response.status_code == status
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json() == {"type": "about:blank", "title": "Erreur de l'API Dashboard", "status": status,
+                               "detail": detail, "instance": "/v1/dashboard/summary"}
+
+
 def test_service_account_gets_403_and_is_logged(table, caplog):
     with caplog.at_level(logging.WARNING, logger="dashboard.security"):
         response = get(token(["service_account"], sub="orders-service"))
