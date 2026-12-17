@@ -227,7 +227,7 @@ Pas encore fait :
 3. **`sub` du jeton** (tranché) : reste le nom d'utilisateur. Le lien compte-commandes passe par `customer_id`, stable ; changer le `sub` toucherait Auth, les comptes techniques et les journaux sans rien apporter.
 4. **Recettes d'avant la fusion** : `scripts/bc1` et `scripts/smartstock/pipeline.py` ont leurs chemins à jour mais n'ont pas été rejoués ; le `docker-compose.yml` unique les remplace. À garder ou à retirer.
 5. **Kong et le DNS** (corrigé) : Kong gardait l'ancienne adresse d'un conteneur recréé (durée de vie Docker de 600 s, puis adresse périmée resservie jusqu'à 3 600 s) et répondait 502 ou 503. Il relit maintenant le DNS toutes les 5 s (`KONG_DNS_VALID_TTL`, `KONG_DNS_STALE_TTL`, `KONG_DNS_NOT_FOUND_TTL` dans le compose). Mesure : Catalogue recréé sur une nouvelle adresse, un seul 502 pendant son démarrage puis 200, contre plus de 70 s de 502 avant. Délai de connexion ramené de 60 s à 2 s, sans nouvelle tentative, et DNS en adresses A seulement : un service arrêté donne un 503 immédiat au lieu d'une attente.
-6. **Longueur des ADR** : ADR-003, 005 et 006 dépassent une page.
+6. **Longueur des ADR** (corrigé) : les six ADR tiennent sur une page A4 (rendu en 11 pt, marges de 2 cm), aux rubriques de l'énoncé. Les versions longues d'ADR-003, 005 et 006, avec tous les tableaux de droits, de conservation et de mesures, sont rangées telles quelles dans `docs/adr/details/` et liées depuis chaque ADR.
 7. **Fusion vers `main`** : vos branches ont pu avancer depuis le 17/12. Les dossiers ayant changé de nom, une fusion directe fera des conflits ; mieux vaut reporter vos derniers changements sur cette branche, puis fusionner.
 8. **Historique de `main`** (écart 12) : pas touché ici, à décider à trois.
 
