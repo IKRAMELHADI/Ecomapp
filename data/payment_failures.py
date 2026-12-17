@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pyarrow as pa
 import pyarrow.compute as pc
-from confluent_kafka import Consumer, KafkaException, TopicPartition
+from confluent_kafka import Consumer, KafkaError, KafkaException, TopicPartition
 from deltalake import DeltaTable, write_deltalake
 
 from events import event_errors
@@ -167,10 +167,27 @@ def process(consumer, dt, state, values):
     return rows, counts, steps
 
 
+# Codes renvoyés tant que le coordinateur de groupe d'un broker tout neuf n'est pas prêt. Liste explicite :
+# confluent-kafka ne les marque pas comme réessayables.
+COORDINATOR_STARTING = {KafkaError.NOT_COORDINATOR, KafkaError.COORDINATOR_NOT_AVAILABLE,
+                        KafkaError.COORDINATOR_LOAD_IN_PROGRESS}
+
+
+def committed_offsets(consumer, partitions, attempts=15, pause=2):
+    # On attend le coordinateur au lieu de laisser le conteneur s'arrêter et redémarrer.
+    for attempt in range(attempts):
+        try:
+            return consumer.committed(partitions, timeout=10)
+        except KafkaException as error:
+            if attempt == attempts - 1 or error.args[0].code() not in COORDINATOR_STARTING:
+                raise
+            time.sleep(pause)
+
+
 def start_positions(consumer, starting_offsets):
     start = None if starting_offsets == "earliest" else {int(p): o for p, o in json.loads(starting_offsets)[TOPIC].items()}
     partitions = [TopicPartition(TOPIC, p) for p in sorted(consumer.list_topics(TOPIC, timeout=10).topics[TOPIC].partitions)]
-    positions = consumer.committed(partitions, timeout=10)
+    positions = committed_offsets(consumer, partitions)
     for p in positions:
         if p.offset < 0:
             p.offset = start[p.partition] if start else consumer.get_watermark_offsets(p, timeout=10)[0]

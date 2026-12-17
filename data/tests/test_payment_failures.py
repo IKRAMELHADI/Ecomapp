@@ -2,12 +2,12 @@ from datetime import datetime, timedelta, timezone
 
 import pyarrow as pa
 import pytest
-from confluent_kafka import OFFSET_INVALID, TopicPartition
+from confluent_kafka import OFFSET_INVALID, KafkaError, KafkaException, TopicPartition
 from deltalake import DeltaTable
 
 import payment_failures
 from events import make_event, to_bytes
-from payment_failures import (SCHEMA, append, compact, failures, open_table, process, read_state,
+from payment_failures import (SCHEMA, append, committed_offsets, compact, failures, open_table, process, read_state,
                               start_positions)
 from spark import AUTO_COMPACT
 
@@ -58,6 +58,37 @@ class GroupConsumer:
 
     def get_watermark_offsets(self, partition, timeout):
         return (5 + partition.partition, 900)
+
+
+class StartingBroker(GroupConsumer):
+    def __init__(self, code, failures):
+        self.code, self.failures, self.calls = code, failures, 0
+
+    def committed(self, partitions, timeout):
+        self.calls += 1
+        if self.calls <= self.failures:
+            raise KafkaException(KafkaError(self.code))
+        return super().committed(partitions, timeout)
+
+
+def test_a_group_coordinator_not_ready_yet_is_waited_for():
+    consumer = StartingBroker(KafkaError.NOT_COORDINATOR, failures=2)
+
+    positions = committed_offsets(consumer, [TopicPartition("payments.events", 0)], pause=0)
+
+    assert consumer.calls == 3 and positions[0].offset == 70
+
+
+def test_a_lasting_or_fatal_kafka_error_still_stops_the_consumer():
+    lasting = StartingBroker(KafkaError.NOT_COORDINATOR, failures=99)
+    with pytest.raises(KafkaException):
+        committed_offsets(lasting, [TopicPartition("payments.events", 0)], attempts=3, pause=0)
+    assert lasting.calls == 3
+
+    fatal = StartingBroker(KafkaError.TOPIC_AUTHORIZATION_FAILED, failures=99)
+    with pytest.raises(KafkaException):
+        committed_offsets(fatal, [TopicPartition("payments.events", 0)], pause=0)
+    assert fatal.calls == 1
 
 
 @pytest.mark.parametrize("starting_offsets, expected", [
