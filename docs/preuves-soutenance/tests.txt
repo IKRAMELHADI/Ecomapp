@@ -1,0 +1,19 @@
+mvn2  [INFO] Tests run: 149, Failures: 0, Errors: 0, Skipped: 0
+root2  Ran 18 tests in 0.053s
+root2  OK
+c2  Ran 12 tests in 3.670s
+c2  OK
+spec2  3 valid OpenAPI contracts checked; no drift
+pay2  E   psycopg.errors.ConnectionTimeout: connection timeout expired
+pay2  ERROR tests/test_payments.py::test_invalid_bodies_are_422_without_writes[None]
+pay2  63 passed, 1 error in 13.33s
+pay3  64 passed in 11.25s
+orders2  49 passed in 48.05s
+dtunit  ok
+dtunit  Ran 9 tests in 4.520s
+dtunit  OK
+ntest  ℹ pass 9
+ntest  ℹ fail 0
+build  ✓ built in 663ms
+browsersmartstock  SmartStock browser checks passed
+browserdigital_twin  Chrome passed {'browser': '158.0.8127.108', 'url': 'http://127.0.0.1:8765', 'unchanged': True, 'rows': {'inventory.stock': 20, 'inventory.stock_reservations': 0, 'orders.orders': 0, 'payments.payments': 0, 'orders.outbox': 0, 'inventory.outbox': 0, 'payments.outbox': 0}, 'normal': 100.0, 'crisis': 80.6061, 'corrections': [{'strategy': 'SMARTSTOCK', 'extra': 90, 'rate': 86.6667, 'gain': 20}, {'strategy': 'MAX_AVAILABLE', 'extra': 0, 'rate': 80.0, 'gain': -2}, {'strategy': 'FIRST_FIT', 'extra': 0, 'rate': 79.3939, 'gain': -4}], 'advisor': 'rules', 'mobile': 390}

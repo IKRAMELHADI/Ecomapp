@@ -1,0 +1,38 @@
+{
+  "browser": "160.0.8195.19",
+  "url": "http://127.0.0.1:8765",
+  "unchanged": true,
+  "rows": {
+    "inventory.stock": 20,
+    "inventory.stock_reservations": 0,
+    "orders.orders": 0,
+    "payments.payments": 0,
+    "orders.outbox": 0,
+    "inventory.outbox": 0,
+    "payments.outbox": 0
+  },
+  "normal": 100.0,
+  "crisis": 80.6061,
+  "corrections": [
+    {
+      "strategy": "SMARTSTOCK",
+      "extra": 90,
+      "rate": 86.6667,
+      "gain": 20
+    },
+    {
+      "strategy": "MAX_AVAILABLE",
+      "extra": 0,
+      "rate": 80.0,
+      "gain": -2
+    },
+    {
+      "strategy": "FIRST_FIT",
+      "extra": 0,
+      "rate": 79.3939,
+      "gain": -4
+    }
+  ],
+  "advisor": "rules",
+  "mobile": 390
+}

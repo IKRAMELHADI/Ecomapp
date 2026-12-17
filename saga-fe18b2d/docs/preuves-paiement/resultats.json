@@ -1,0 +1,138 @@
+{
+  "chrome": "158.0.8127.108",
+  "initial": [
+    309,
+    0,
+    309
+  ],
+  "reserved": [
+    309,
+    2,
+    307
+  ],
+  "elapsed_ms": 1895,
+  "paid": [
+    307,
+    0,
+    307
+  ],
+  "cancelled": [
+    309,
+    0,
+    309
+  ],
+  "released": [
+    309,
+    0,
+    309
+  ],
+  "interrupted": [
+    308,
+    0,
+    308
+  ],
+  "resumed": [
+    309,
+    0,
+    309
+  ],
+  "restart_after_503": true,
+  "kafka_count": 51,
+  "events": [
+    {
+      "type": "payment_failed",
+      "correlation": "a969b0cf-6a5e-4f62-b44d-e33272f0798a"
+    },
+    {
+      "type": "payment_succeeded",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    },
+    {
+      "type": "payment_refunded",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    },
+    {
+      "type": "payment_succeeded",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "payment_refunded",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "order_created",
+      "correlation": "a969b0cf-6a5e-4f62-b44d-e33272f0798a"
+    },
+    {
+      "type": "order_failed",
+      "correlation": "a969b0cf-6a5e-4f62-b44d-e33272f0798a"
+    },
+    {
+      "type": "order_created",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    },
+    {
+      "type": "order_confirmed",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    },
+    {
+      "type": "order_cancellation_requested",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    },
+    {
+      "type": "order_cancelled",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    },
+    {
+      "type": "order_created",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "order_confirmed",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "order_cancellation_requested",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "order_cancelled",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "stock_confirmed",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "stock_adjusted",
+      "correlation": "3407890e-d0dd-4f4c-b1c8-d5e45537faf6"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "a969b0cf-6a5e-4f62-b44d-e33272f0798a"
+    },
+    {
+      "type": "stock_released",
+      "correlation": "a969b0cf-6a5e-4f62-b44d-e33272f0798a"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    },
+    {
+      "type": "stock_confirmed",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    },
+    {
+      "type": "stock_adjusted",
+      "correlation": "eb41189e-ae7f-4732-95f6-c1a40aba7504"
+    }
+  ],
+  "db_card_markers": false,
+  "logs_card_markers": false,
+  "broker_card_markers": false
+}

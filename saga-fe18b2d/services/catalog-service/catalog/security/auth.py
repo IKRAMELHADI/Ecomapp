@@ -1,0 +1,172 @@
+"""Shared JWT validation and permissions for AquaSave services."""
+
+from dataclasses import dataclass
+import logging
+import os
+import time
+
+from fastapi import HTTPException, Request
+from graphql import GraphQLError, OperationType, get_operation_ast, parse
+import jwt
+
+ISSUER = "aquasave-auth"
+AUDIENCE = "aquasave-api"
+TOKEN_SECONDS = 900
+RESERVATION_SCOPES = frozenset({"inventory:reserve", "inventory:confirm", "inventory:release"})
+ROLE_SCOPES = {
+    "admin": frozenset({"inventory:warehouses", "inventory:read", "inventory:manage", "catalog:write", "dashboard:read",
+                        "dashboard:warehouses", "orders:read", "orders:write",
+                        "payments:read", "payments:write"}) | RESERVATION_SCOPES,
+    # Lecture du stock pour la colonne stock de l'onglet Catalogue (énoncé : nom, catégorie, prix, stock).
+    "catalog_manager": frozenset({"catalog:write", "dashboard:read", "inventory:read"}),
+    "analyst": frozenset({"inventory:warehouses", "inventory:read", "dashboard:read", "dashboard:warehouses", "orders:read"}),
+    "logistics": frozenset({"inventory:warehouses", "inventory:read", "inventory:manage", "dashboard:read",
+                            "dashboard:warehouses", "orders:read"}),
+    "customer": frozenset({"orders:read", "orders:write"}),
+    "service_account": frozenset(),
+}
+SERVICE_SCOPES = {
+    "orders": frozenset({"inventory:read", "payments:write"}) | RESERVATION_SCOPES,
+    "dashboard": frozenset({"inventory:dashboard"}),
+}
+DASHBOARD_TOKEN_SECONDS = 60
+logger = logging.getLogger("uvicorn.error")
+
+
+@dataclass(frozen=True)
+class Principal:
+    subject: str
+    role: str
+    customer_id: int | None = None
+
+
+def signing_key():
+    key = os.getenv("AQUASAVE_JWT_SECRET", "")
+    if len(key.encode()) < 32:
+        logger.error("JWT signing key is missing or too short")
+        raise HTTPException(503, "Authentication unavailable")
+    return key
+
+
+def token_lifetime(principal):
+    return DASHBOARD_TOKEN_SECONDS if principal.role == "service_account" and principal.subject == "dashboard" else TOKEN_SECONDS
+
+
+def issue_token(principal):
+    if (principal.role not in ROLE_SCOPES
+            or principal.role == "service_account" and principal.subject not in SERVICE_SCOPES):
+        raise ValueError("Invalid token principal")
+    now = int(time.time())
+    claims = {
+        "iss": ISSUER, "aud": AUDIENCE, "sub": principal.subject,
+        "roles": [principal.role], "iat": now, "exp": now + token_lifetime(principal),
+    }
+    if principal.role == "customer":
+        if type(principal.customer_id) is not int or not 1 <= principal.customer_id <= 2147483647:
+            raise ValueError("Invalid customer principal")
+        claims["customer_id"] = principal.customer_id
+    return jwt.encode(claims, signing_key(), algorithm="HS256")
+
+
+def unauthorized():
+    return HTTPException(401, "Valid credentials required", headers={"WWW-Authenticate": "Bearer"})
+
+
+def authenticate(request):
+    headers = request.headers.getlist("authorization")
+    if len(headers) != 1:
+        raise unauthorized()
+    scheme, _, token = headers[0].partition(" ")
+    if scheme.lower() != "bearer" or not token or len(token) > 4096:
+        raise unauthorized()
+    try:
+        claims = jwt.decode(
+            token, signing_key(), algorithms=["HS256"], issuer=ISSUER, audience=AUDIENCE,
+            options={"require": ["iss", "aud", "sub", "iat", "exp"]},
+        )
+        subject = claims["sub"]
+        if not isinstance(subject, str) or not subject:
+            raise unauthorized()
+        roles = claims.get("roles")
+        if not isinstance(roles, list) or not roles or any(not isinstance(role, str) for role in roles):
+            raise unauthorized()
+        if any(role not in ROLE_SCOPES for role in roles) or "role" in claims:
+            raise unauthorized()
+        if "service_account" in roles and (roles != ["service_account"] or subject not in SERVICE_SCOPES):
+            raise unauthorized()
+        customer_id = claims.get("customer_id")
+        if "customer" in roles and (
+                roles != ["customer"] or type(customer_id) is not int or not 1 <= customer_id <= 2147483647):
+            raise unauthorized()
+        principal = Principal(subject, roles[0], customer_id if roles == ["customer"] else None)
+        if (type(claims["iat"]) is not int or type(claims["exp"]) is not int
+                or not 0 < claims["exp"] - claims["iat"] <= token_lifetime(principal)):
+            raise unauthorized()
+        request.state.jwt_roles = tuple(roles)
+    except (jwt.InvalidTokenError, TypeError, ValueError, OverflowError):
+        raise unauthorized() from None
+    return principal
+
+
+def require_scope(request, scope):
+    principal = None
+    try:
+        principal = authenticate(request)
+        roles = request.state.jwt_roles
+        scopes = SERVICE_SCOPES[principal.subject] if principal.role == "service_account" else set().union(
+            *(ROLE_SCOPES[role] for role in roles)
+        )
+        dashboard_inventory = (
+            scope == "inventory:read" and "inventory:dashboard" in scopes
+            and request.method == "GET" and request.url.path == "/v1/inventory"
+        )
+        if scope not in scopes and not dashboard_inventory:
+            raise HTTPException(403, "Permission denied")
+    except HTTPException as error:
+        logger.warning("access_denied status=%s sub=%s method=%s path=%s scope=%s", error.status_code,
+                       principal.subject if principal else "-", request.method, request.url.path, scope)
+        raise
+    return principal
+
+
+async def graphql_policy(request: Request):
+    """Apply the same HTTP GraphQL policy at the gateway and at Catalog."""
+    if request.method == "POST":
+        media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if media_type != "application/json":
+            raise HTTPException(415, "Expected application/json")
+        try:
+            payload = await request.json()
+        except (ValueError, RecursionError, UnicodeError):
+            raise HTTPException(400, "Invalid GraphQL JSON") from None
+        if not isinstance(payload, dict):
+            raise HTTPException(400, "Expected a single GraphQL operation")
+        query, operation_name = payload.get("query"), payload.get("operationName")
+    else:
+        query = request.query_params.get("query")
+        operation_name = request.query_params.get("operationName")
+        if query is None:
+            return
+
+    if not isinstance(query, str) or (operation_name is not None and not isinstance(operation_name, str)):
+        raise HTTPException(400, "Invalid GraphQL operation")
+
+    try:
+        operation = get_operation_ast(parse(query, max_tokens=5000), operation_name)
+    except (GraphQLError, RecursionError):
+        raise HTTPException(400, "Invalid GraphQL document") from None
+    if operation is None:
+        raise HTTPException(400, "Select a single GraphQL operation")
+    if operation.operation == OperationType.MUTATION:
+        if request.method != "POST":
+            raise HTTPException(405, "Mutations require POST", headers={"Allow": "POST"})
+        require_scope(request, "catalog:write")
+    elif operation.operation != OperationType.QUERY:
+        raise HTTPException(400, "GraphQL subscriptions are unavailable")
+    elif "authorization" in request.headers:
+        try:
+            authenticate(request)
+        except HTTPException as error:
+            logger.warning("access_denied status=%s sub=- method=%s path=%s scope=catalog:read", error.status_code,
+                           request.method, request.url.path)
+            raise

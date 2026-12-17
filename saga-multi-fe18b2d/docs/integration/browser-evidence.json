@@ -1,0 +1,31 @@
+{
+  "catalog": {
+    "recommendationFromDashboard": true
+  },
+  "assistant": {
+    "mode": "model",
+    "catalogProductVerified": true
+  },
+  "overview": {
+    "realRevenueVisible": true
+  },
+  "orders": {
+    "paidAndDeclinedDisplayed": true,
+    "orderCreated": 3,
+    "status": "paid"
+  },
+  "logistics": {
+    "realWarehouseVerified": true,
+    "availableAfterOrder": 6
+  },
+  "observability": {
+    "runtimeStatusesVisible": true
+  },
+  "trace": {
+    "traceId": "e1f3d57ed143fd61a7042c36773b337c",
+    "services": [
+      "aquasave-catalog",
+      "aquasave-gateway"
+    ]
+  }
+}

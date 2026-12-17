@@ -1,0 +1,345 @@
+git --no-pager diff --cacheddiff --git a/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java b/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
+index 2f255b6..06a8ce4 100644
+--- a/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
++++ b/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
+@@ -21,6 +21,7 @@ import java.io.IOException;
+ import java.nio.charset.StandardCharsets;
+ import java.time.Instant;
+ import java.util.Collections;
++import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
+ 
+@@ -66,6 +67,13 @@ public class ServiceFilter extends OncePerRequestFilter {
+         }
+     }
+ 
++    private static final Set<String> KNOWN_ROLES = Set.of("admin", "logistics_operator", "orders_service",
++            "order_operator", "analyst", "viewer", "payment_operator", "catalog_manager", "customer",
++            "data_service");
++    private static final Set<String> READ_ROLES = Set.of("logistics_operator", "orders_service", "order_operator",
++            "analyst");
++    private static final Set<String> RESERVATION_ROLES = Set.of("logistics_operator", "orders_service");
++
+     private int authorize(HttpServletRequest request) {
+         if (key.length < 32) return 503;
+         var headers = Collections.list(request.getHeaders("Authorization"));
+@@ -86,17 +94,52 @@ public class ServiceFilter extends OncePerRequestFilter {
+                     || claims.getSubject()==null || claims.getSubject().isEmpty()
+                     || claims.getNotBeforeTime()!=null && claims.getNotBeforeTime().toInstant().isAfter(Instant.now()))
+                 return 401;
+-            // Inventory read and write scopes have the same two holders in Gateway.
+-            return switch (claims.getStringClaim("role")) {
+-                case "logistics_operator", "orders_service" -> 0;
+-                case "viewer", "order_operator", "payment_operator", "catalog_manager" -> 403;
+-                default -> 401;
+-            };
++            Set<String> roles = roles(raw, claims);
++            if (roles.stream().noneMatch(KNOWN_ROLES::contains)) return 401;
++            return permitted(roles, request.getMethod(), request.getRequestURI()) ? 0 : 403;
+         } catch (Exception invalid) {
+             return 401;
+         }
+     }
+ 
++    private static Set<String> roles(java.util.Map<String, Object> raw,
++            com.nimbusds.jwt.JWTClaimsSet claims) throws java.text.ParseException {
++        Set<String> roles = new HashSet<>();
++        String role = claims.getStringClaim("role");
++        if (role != null && !role.isBlank()) roles.add(role);
++        if (raw.get("roles") instanceof List<?> list) {
++            for (Object entry : list) {
++                if (entry instanceof String value && !value.isBlank()) roles.add(value);
++            }
++        }
++        return roles;
++    }
++
++    private static boolean permitted(Set<String> roles, String method, String path) {
++        if (roles.contains("admin")) {
++            return true;
++        }
++        if ("GET".equals(method)) {
++            if ("/v1/inventory".equals(path) && roles.contains("data_service")) {
++                return true;
++            }
++            return roles.stream().anyMatch(READ_ROLES::contains);
++        }
++        if ("POST".equals(method) && (path.equals("/v1/reservations")
++                || path.matches("/v1/reservations/[^/]+/(confirm|release)"))) {
++            return roles.stream().anyMatch(RESERVATION_ROLES::contains);
++        }
++        if (roles.contains("logistics_operator")) {
++            if ("POST".equals(method) && (path.equals("/v1/warehouses") || path.equals("/v1/inventory"))) {
++                return true;
++            }
++            if ("PUT".equals(method) && path.matches("/v1/inventory/[^/]+")) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     @Override
+     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+             throws IOException, ServletException {
+diff --git b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java
+new file mode 100644
+index 0000000..d73736d
+--- /dev/null
++++ b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java
+@@ -0,0 +1,254 @@
++package fr.aquasave.inventory;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.nimbusds.jose.JWSAlgorithm;
++import com.nimbusds.jose.JWSHeader;
++import com.nimbusds.jose.crypto.MACSigner;
++import com.nimbusds.jwt.JWTClaimsSet;
++import com.nimbusds.jwt.SignedJWT;
++import java.net.URI;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.sql.DriverManager;
++import java.time.Instant;
++import java.util.Date;
++import java.util.List;
++import java.util.Map;
++import java.util.UUID;
++import java.util.stream.Collectors;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.web.server.LocalServerPort;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.test.context.DynamicPropertyRegistry;
++import org.springframework.test.context.DynamicPropertySource;
++import org.testcontainers.junit.jupiter.Container;
++import org.testcontainers.junit.jupiter.Testcontainers;
++import org.testcontainers.postgresql.PostgreSQLContainer;
++
++@Testcontainers
++@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
++class InventoryPermissionsIntegrationTest {
++    @Container
++    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16")
++            .withDatabaseName("aquasave").withUsername("aquasave");
++    static final String servicePassword = UUID.randomUUID().toString();
++    static final String jwtSecret = UUID.randomUUID().toString();
++    static final String issuer = "aquasave-gateway";
++    static final String audience = "aquasave-api";
++
++    static String auth(String role) {
++        return authorization(Map.of("role", role), Instant.now(), Instant.now().plusSeconds(600), null, jwtSecret);
++    }
++
++    static String authRoles(String... roles) {
++        return authorization(Map.of("roles", List.of(roles)), Instant.now(), Instant.now().plusSeconds(600), null,
++                jwtSecret);
++    }
++
++    static String authClaims(Map<String, Object> claims) {
++        Instant now = Instant.now();
++        return authorization(claims, now, now.plusSeconds(600), null, jwtSecret);
++    }
++
++    static String authorization(Map<String, Object> claims, Instant issued, Instant expires, Instant notBefore,
++            String secret) {
++        return authorizationFor(claims, issuer, audience, issued, expires, notBefore, secret);
++    }
++
++    static String authorizationFor(Map<String, Object> claims, String tokenIssuer, String tokenAudience,
++            Instant issued, Instant expires, Instant notBefore, String secret) {
++        try {
++            var builder = new JWTClaimsSet.Builder().subject("test").issuer(tokenIssuer).audience(tokenAudience)
++                    .issueTime(Date.from(issued)).expirationTime(Date.from(expires));
++            if (notBefore != null) {
++                builder.notBeforeTime(Date.from(notBefore));
++            }
++            claims.forEach(builder::claim);
++            var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), builder.build());
++            jwt.sign(new MACSigner(secret));
++            return "Bearer " + jwt.serialize();
++        } catch (Exception e) {
++            throw new IllegalStateException(e);
++        }
++    }
++
++    @DynamicPropertySource
++    static void database(DynamicPropertyRegistry properties) throws Exception {
++        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
++                postgres.getPassword());
++             var statement = connection.createStatement()) {
++            var directory = Path.of(System.getProperty("aquasave.root"), "database", "postgres");
++            for (String file : new String[]{"00_schema_snapshot.sql", "03_create_roles.sql", "05_partitioning.sql",
++                    "10_inventory_outbox.sql", "12_inventory_delivery.sql"}) {
++                String sql = Files.readString(directory.resolve(file)).lines()
++                        .filter(line -> !line.startsWith("\\"))
++                        .collect(Collectors.joining("\n"));
++                statement.execute(sql);
++            }
++            statement.execute("ALTER ROLE inventory_service PASSWORD '" + servicePassword + "'");
++        }
++        properties.add("AQUASAVE_JWT_SECRET", () -> jwtSecret);
++        properties.add("spring.datasource.url", postgres::getJdbcUrl);
++        properties.add("spring.datasource.username", () -> "inventory_service");
++        properties.add("spring.datasource.password", () -> servicePassword);
++    }
++
++    @LocalServerPort int port;
++    @Autowired JdbcTemplate jdbc;
++    final HttpClient http = HttpClient.newHttpClient();
++
++    @BeforeEach
++    void fixtures() throws Exception {
++        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
++                postgres.getPassword());
++             var statement = connection.createStatement()) {
++            statement.execute("""
++                    TRUNCATE inventory.outbox, inventory.stock_reservations, inventory.stock, inventory.warehouses RESTART IDENTITY CASCADE;
++                    INSERT INTO inventory.warehouses(id, name, capacity_units)
++                    VALUES (1, 'Paris', 100), (2, 'Lyon', 200);
++                    SELECT setval('inventory.warehouses_id_seq', 2);
++                    INSERT INTO inventory.stock(product_id, warehouse_id, quantity, reserved_quantity)
++                    VALUES (101, 1, 10, 2), (101, 2, 5, 5), (102, 1, 0, 0);
++                    """);
++        }
++    }
++
++    HttpResponse<String> call(String method, String path, String authorization, String body) throws Exception {
++        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
++        if (authorization != null) {
++            builder.header("Authorization", authorization);
++        }
++        if (body != null) {
++            builder.header("Content-Type", "application/json");
++        }
++        var publisher = body == null ? HttpRequest.BodyPublishers.noBody()
++                : HttpRequest.BodyPublishers.ofString(body);
++        return http.send(builder.method(method, publisher).build(), HttpResponse.BodyHandlers.ofString());
++    }
++
++    void assertStockUnchanged() {
++        assertThat(jdbc.queryForObject(
++                "SELECT reserved_quantity FROM inventory.stock WHERE product_id=101 AND warehouse_id=1",
++                Integer.class)).isEqualTo(2);
++        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory.stock_reservations", Integer.class)).isZero();
++    }
++
++    @Test
++    void rbacMatrixCoversAgreedRolesAndRouteFamilies() throws Exception {
++        for (String role : List.of("admin", "logistics_operator", "orders_service", "order_operator", "analyst",
++                "data_service")) {
++            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(200);
++            assertThat(call("GET", "/v1/inventory", authRoles(role), null).statusCode()).as(role).isEqualTo(200);
++        }
++        for (String role : List.of("admin", "logistics_operator", "orders_service", "order_operator", "analyst")) {
++            assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(200);
++        }
++        assertThat(call("GET", "/v1/warehouses", auth("data_service"), null).statusCode()).isEqualTo(403);
++        for (String role : List.of("viewer", "payment_operator", "catalog_manager", "customer")) {
++            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(403);
++            assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(403);
++        }
++
++        for (String role : List.of("admin", "logistics_operator")) {
++            assertThat(call("POST", "/v1/warehouses", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
++            assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
++            assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
++        }
++        for (String role : List.of("orders_service", "order_operator", "analyst", "data_service", "viewer",
++                "payment_operator", "catalog_manager", "customer")) {
++            assertThat(call("POST", "/v1/warehouses", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
++            assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
++            assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
++        }
++
++        for (String role : List.of("admin", "logistics_operator", "orders_service")) {
++            assertThat(call("POST", "/v1/reservations", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
++            assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", auth(role), null)
++                    .statusCode()).as(role).isEqualTo(404);
++            assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", auth(role), null)
++                    .statusCode()).as(role).isEqualTo(404);
++        }
++        for (String role : List.of("order_operator", "analyst", "data_service", "viewer", "payment_operator",
++                "catalog_manager", "customer")) {
++            assertThat(call("POST", "/v1/reservations", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
++            assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", auth(role), null)
++                    .statusCode()).as(role).isEqualTo(403);
++            assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", auth(role), null)
++                    .statusCode()).as(role).isEqualTo(403);
++        }
++        assertStockUnchanged();
++    }
++
++    @Test
++    void requiredRegressionsAndTokenValidation() throws Exception {
++        for (String role : List.of("order_operator", "analyst")) {
++            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(200);
++            assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
++            assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
++        }
++
++        assertThat(call("GET", "/v1/inventory", auth("data_service"), null).statusCode()).isEqualTo(200);
++        assertThat(call("GET", "/v1/inventory", authRoles("data_service"), null).statusCode()).isEqualTo(200);
++        assertThat(call("GET", "/v1/inventory?product_id=101", auth("data_service"), null).statusCode())
++                .isEqualTo(200);
++        assertThat(call("GET", "/v1/warehouses", auth("data_service"), null).statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/warehouses", auth("data_service"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/inventory", auth("data_service"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("PUT", "/v1/inventory/101", auth("data_service"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations", auth("data_service"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm",
++                auth("data_service"), null).statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release",
++                auth("data_service"), null).statusCode()).isEqualTo(403);
++
++        assertThat(call("GET", "/v1/inventory", auth("logistics_operator"), null).statusCode()).isEqualTo(200);
++        assertThat(call("POST", "/v1/warehouses", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
++        assertThat(call("POST", "/v1/inventory", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
++        assertThat(call("PUT", "/v1/inventory/101", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
++        assertThat(call("POST", "/v1/reservations", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
++        assertThat(call("GET", "/v1/inventory", auth("orders_service"), null).statusCode()).isEqualTo(200);
++        assertThat(call("POST", "/v1/warehouses", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/inventory", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("PUT", "/v1/inventory/101", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations", auth("orders_service"), "{}").statusCode()).isEqualTo(400);
++        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm",
++                auth("orders_service"), null).statusCode()).isEqualTo(404);
++        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release",
++                auth("orders_service"), null).statusCode()).isEqualTo(404);
++        for (String role : List.of("viewer", "customer")) {
++            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(403);
++            assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(403);
++        }
++
++        assertThat(call("GET", "/v1/inventory", null, null).statusCode()).isEqualTo(401);
++        for (String authorization : List.of("Basic invalid", "Bearer not-a-jwt", auth("admin") + "tampered")) {
++            assertThat(call("GET", "/v1/inventory", authorization, null).statusCode())
++                    .as(authorization).isEqualTo(401);
++        }
++        assertThat(call("GET", "/v1/inventory", auth("unknown_role"), null).statusCode()).isEqualTo(401);
++        assertThat(call("GET", "/v1/inventory", authClaims(Map.of()), null).statusCode()).isEqualTo(401);
++        assertThat(call("GET", "/v1/inventory", authClaims(Map.of("roles", "admin")), null).statusCode())
++                .isEqualTo(401);
++        Instant now = Instant.now();
++        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
++                now.minusSeconds(600), now.minusSeconds(1), null, jwtSecret), null).statusCode()).isEqualTo(401);
++        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
++                now, now.plusSeconds(60), now.plusSeconds(30), jwtSecret), null).statusCode()).isEqualTo(401);
++        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
++                now, now.plusSeconds(600), null, UUID.randomUUID().toString()), null).statusCode()).isEqualTo(401);
++        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("role", "admin"),
++                "wrong-issuer", audience, now, now.plusSeconds(600), null, jwtSecret), null).statusCode())
++                .isEqualTo(401);
++        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("role", "admin"),
++                issuer, "wrong-audience", now, now.plusSeconds(600), null, jwtSecret), null).statusCode())
++                .isEqualTo(401);
++        assertStockUnchanged();
++    }
++}

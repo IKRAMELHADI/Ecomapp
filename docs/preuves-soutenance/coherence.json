@@ -1,0 +1,344 @@
+{
+  "before": {
+    "ms": [
+      0.571,
+      0.544,
+      0.626,
+      0.565,
+      0.622
+    ],
+    "median": 0.571,
+    "plans": [
+      "Seq Scan"
+    ]
+  },
+  "after": {
+    "ms": [
+      0.029,
+      0.03,
+      0.03,
+      0.031,
+      0.03
+    ],
+    "median": 0.03,
+    "plans": [
+      "Index Scan"
+    ]
+  },
+  "pgbench": [
+    {
+      "label": "smoke",
+      "smoke": true,
+      "clients": 1,
+      "threads": 1,
+      "duration_sec": 3,
+      "mode": "read",
+      "rows_before": 240000,
+      "rows_after": 240000,
+      "row_delta": 0,
+      "tps": 8903.726766,
+      "transactions_processed": 26699,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 0.112,
+      "latency_p50_ms": 0.094,
+      "latency_p95_ms": 0.179,
+      "latency_p99_ms": 0.242,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 1.395,
+      "log_samples": 26699,
+      "integrity_rows_match": true
+    },
+    {
+      "label": "read_1c",
+      "smoke": false,
+      "clients": 1,
+      "threads": 1,
+      "duration_sec": 10,
+      "mode": "read",
+      "rows_before": 240000,
+      "rows_after": 240000,
+      "row_delta": 0,
+      "tps": 9008.452162,
+      "transactions_processed": 90070,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 0.111,
+      "latency_p50_ms": 0.094,
+      "latency_p95_ms": 0.175,
+      "latency_p99_ms": 0.23,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 10.842,
+      "log_samples": 90070,
+      "integrity_rows_match": true
+    },
+    {
+      "label": "write_1c",
+      "smoke": false,
+      "clients": 1,
+      "threads": 1,
+      "duration_sec": 10,
+      "mode": "write",
+      "rows_before": 240000,
+      "rows_after": 334005,
+      "row_delta": 94005,
+      "tps": 9402.166064,
+      "transactions_processed": 94005,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 0.106,
+      "latency_p50_ms": 0.087,
+      "latency_p95_ms": 0.176,
+      "latency_p99_ms": 0.224,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 10.044,
+      "log_samples": 94005,
+      "integrity_rows_match": true
+    },
+    {
+      "label": "read_10c",
+      "smoke": false,
+      "clients": 10,
+      "threads": 10,
+      "duration_sec": 10,
+      "mode": "read",
+      "rows_before": 334005,
+      "rows_after": 334005,
+      "row_delta": 0,
+      "tps": 54451.146152,
+      "transactions_processed": 544463,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 0.184,
+      "latency_p50_ms": 0.175,
+      "latency_p95_ms": 0.267,
+      "latency_p99_ms": 0.323,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 4.804,
+      "log_samples": 544463,
+      "integrity_rows_match": true
+    },
+    {
+      "label": "write_10c",
+      "smoke": false,
+      "clients": 10,
+      "threads": 10,
+      "duration_sec": 10,
+      "mode": "write",
+      "rows_before": 334005,
+      "rows_after": 693944,
+      "row_delta": 359939,
+      "tps": 36017.985227,
+      "transactions_processed": 359939,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 0.278,
+      "latency_p50_ms": 0.253,
+      "latency_p95_ms": 0.452,
+      "latency_p99_ms": 0.612,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 21.527,
+      "log_samples": 359939,
+      "integrity_rows_match": true
+    },
+    {
+      "label": "read_25c",
+      "smoke": false,
+      "clients": 25,
+      "threads": 25,
+      "duration_sec": 10,
+      "mode": "read",
+      "rows_before": 693944,
+      "rows_after": 693944,
+      "row_delta": 0,
+      "tps": 75991.7451,
+      "transactions_processed": 759540,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 0.329,
+      "latency_p50_ms": 0.23,
+      "latency_p95_ms": 0.63,
+      "latency_p99_ms": 1.146,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 45.555,
+      "log_samples": 759540,
+      "integrity_rows_match": true
+    },
+    {
+      "label": "write_25c",
+      "smoke": false,
+      "clients": 25,
+      "threads": 25,
+      "duration_sec": 10,
+      "mode": "write",
+      "rows_before": 693944,
+      "rows_after": 1084779,
+      "row_delta": 390835,
+      "tps": 39065.592332,
+      "transactions_processed": 390835,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 0.64,
+      "latency_p50_ms": 0.523,
+      "latency_p95_ms": 1.356,
+      "latency_p99_ms": 2.102,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 17.109,
+      "log_samples": 390835,
+      "integrity_rows_match": true
+    },
+    {
+      "label": "read_50c",
+      "smoke": false,
+      "clients": 50,
+      "threads": 50,
+      "duration_sec": 10,
+      "mode": "read",
+      "rows_before": 1084779,
+      "rows_after": 1084779,
+      "row_delta": 0,
+      "tps": 69489.640764,
+      "transactions_processed": 692241,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 0.72,
+      "latency_p50_ms": 0.58,
+      "latency_p95_ms": 1.43,
+      "latency_p99_ms": 3.185,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 84.904,
+      "log_samples": 692241,
+      "integrity_rows_match": true
+    },
+    {
+      "label": "write_50c",
+      "smoke": false,
+      "clients": 50,
+      "threads": 50,
+      "duration_sec": 10,
+      "mode": "write",
+      "rows_before": 1084779,
+      "rows_after": 1464546,
+      "row_delta": 379767,
+      "tps": 37999.320996,
+      "transactions_processed": 379767,
+      "transactions_failed": 0,
+      "error_rate": 0.0,
+      "latency_average_ms": 1.316,
+      "latency_p50_ms": 0.988,
+      "latency_p95_ms": 3.308,
+      "latency_p99_ms": 5.242,
+      "latency_min_ms": 0.0,
+      "latency_max_ms": 31.336,
+      "log_samples": 379767,
+      "integrity_rows_match": true
+    }
+  ],
+  "writes": 1224546,
+  "olist_source": true,
+  "etl": {
+    "insert_individual": {
+      "samples_sec": [
+        7.330849,
+        7.213029,
+        7.207927
+      ],
+      "median_sec": 7.213029,
+      "min_sec": 7.207927,
+      "max_sec": 7.330849,
+      "median_rows_per_sec": 15617.57,
+      "integrity_all_ok": true
+    },
+    "insert_batch_1000": {
+      "samples_sec": [
+        0.805017,
+        0.764782,
+        0.750079
+      ],
+      "median_sec": 0.764782,
+      "min_sec": 0.750079,
+      "max_sec": 0.805017,
+      "median_rows_per_sec": 147296.88,
+      "integrity_all_ok": true
+    },
+    "copy": {
+      "samples_sec": [
+        0.219194,
+        0.230888,
+        0.21757
+      ],
+      "median_sec": 0.219194,
+      "min_sec": 0.21757,
+      "max_sec": 0.230888,
+      "median_rows_per_sec": 513928.3,
+      "integrity_all_ok": true
+    }
+  },
+  "inserted1": 451464,
+  "inserted2": 0,
+  "smartstock_benchmark": {
+    "rows": 540,
+    "digest": true,
+    "digest_crlf": true,
+    "decisions": 19980000,
+    "oversold": 0
+  },
+  "digital_twin_results": {
+    "rows": 27,
+    "medians": {
+      "20": 116.7,
+      "300": 188.43,
+      "6000": 384.75
+    }
+  },
+  "refs": {
+    "7952227": "795222773dfc1e146f7aacb4fcc081090986f82b",
+    "b738d33": "b738d33f4f7abde0ee1e2840dafe01cf46b2c016",
+    "4787a90": "4787a90386d4d5d72f927a898df70d9707f95159",
+    "6177892": "6177892145f0e87d3a05564558fe22e2577b91ab"
+  },
+  "overlaps": {
+    "7952227...b738d33": {
+      "base": "52906501685aeb5346cac56ed99756f4b3697b96",
+      "unique": "22\t10",
+      "paths": {
+        ".gitignore": false,
+        "README.md": false,
+        "docker-compose.yml": false
+      }
+    },
+    "7952227...4787a90": {
+      "base": "52906501685aeb5346cac56ed99756f4b3697b96",
+      "unique": "22\t165",
+      "paths": {
+        ".gitignore": false,
+        "data/seed/aquasave_catalog.json": true,
+        "docker-compose.yml": false
+      }
+    },
+    "b738d33...4787a90": {
+      "base": "6177892145f0e87d3a05564558fe22e2577b91ab",
+      "unique": "8\t163",
+      "paths": {
+        ".env.example": false,
+        ".gitignore": false
+      }
+    },
+    "7952227...6177892": {
+      "base": "52906501685aeb5346cac56ed99756f4b3697b96",
+      "unique": "22\t2",
+      "paths": {
+        ".gitignore": false,
+        "docker-compose.yml": false
+      }
+    }
+  },
+  "7952227": {
+    "products": 24,
+    "inventory": 24
+  },
+  "4787a90": {
+    "products": 24,
+    "inventory": 24
+  }
+}

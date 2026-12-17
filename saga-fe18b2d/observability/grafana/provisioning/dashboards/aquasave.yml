@@ -1,0 +1,17 @@
+apiVersion: 1
+providers:
+  - name: AquaSave
+    folder: AquaSave
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards
+  # Tableau de la partie data (pipeline Kafka et Spark, indicateurs par rôle), gardé dans data/grafana.
+  - name: AquaSave data
+    folder: AquaSave
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards-data

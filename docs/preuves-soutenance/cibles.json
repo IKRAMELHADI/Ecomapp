@@ -1,0 +1,7 @@
+{
+  "payments": "1",
+  "inventory": "1",
+  "orders": "1",
+  "catalog": "1",
+  "gateway": "1"
+}

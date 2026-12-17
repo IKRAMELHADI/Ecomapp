@@ -1,0 +1,100 @@
+{
+  "uid": "aqua-metier",
+  "title": "AquaSave · Services métier",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "panels": [
+    {
+      "title": "Disponibilité métier",
+      "id": 1,
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{job}}",
+          "expr": "aquasave_service_ready{job=~\"inventory|orders|payments\"}"
+        }
+      ]
+    },
+    {
+      "title": "Collecte Prometheus",
+      "id": 2,
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{job}}",
+          "expr": "up{job=~\"inventory|orders|payments\"}"
+        }
+      ]
+    },
+    {
+      "title": "Requêtes cumulées",
+      "id": 3,
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{job}}",
+          "expr": "sum by(job)(aquasave_http_requests_total{job=~\"inventory|orders|payments\"})"
+        }
+      ]
+    },
+    {
+      "title": "Latence p95 (secondes)",
+      "id": 4,
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{job}}",
+          "expr": "histogram_quantile(0.95,sum by(job,le)(rate(aquasave_http_request_duration_seconds_bucket{job=~\"inventory|orders|payments\"}[5m])))"
+        }
+      ]
+    }
+  ]
+}

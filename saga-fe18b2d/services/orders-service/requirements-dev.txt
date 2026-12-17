@@ -1,0 +1,4 @@
+-r requirements.txt
+-r ../payment-service/requirements.txt
+pymongo==4.20.0
+pytest==9.2.0

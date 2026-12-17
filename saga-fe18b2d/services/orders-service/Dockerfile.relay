@@ -1,0 +1,5 @@
+FROM python:3.14-slim
+WORKDIR /app
+RUN pip install --no-cache-dir "psycopg[binary]==3.3.9" "confluent-kafka==2.16.2"
+COPY orders/outbox_relay.py .
+CMD ["python", "-u", "outbox_relay.py"]

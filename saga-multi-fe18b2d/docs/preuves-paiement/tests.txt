@@ -1,0 +1,30 @@
+Inventory  [INFO] Tests run: 150, Failures: 0, Errors: 0, Skipped: 0
+Orders  67 passed in 65.57s (0:01:05)
+Payments  64 passed, 1 warning in 11.22s
+OpenAPI  13 passed, 5 subtests passed in 5.43s
+Contrats Data  39 passed in 1.10s
+UI  ℹ pass 11
+UI  ℹ fail 0
+Vite  ✓ built in 1.11s
+Contrats  3 valid OpenAPI contracts checked; no drift
+Data events  45 passed in 0.06s
+Scripts  Ran 21 tests in 0.106s
+Scripts  OK
+Digital Twin  Ran 9 tests in 4.193s
+Digital Twin  OK
+SmartStock  SmartStock browser checks passed
+Digital Twin  Chrome passed
+Recette  orders 201
+Recette  pay 200
+Recette  cancel 200
+Recette  cancel 200
+Recette  cancel 200
+Recette  orders 201
+Recette  pay 200
+Recette  orders 201
+Recette  pay 200
+Recette  cancel 200
+Recette  cancel 200
+Recette  cancel 503
+Recette  cancel 200
+Recette  Chrome and Kafka OK

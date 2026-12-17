@@ -1,0 +1,911 @@
+# Toute la plateforme : python scripts/init_env.py, puis docker compose up -d --build.
+# Interface http://localhost:5190 · Grafana http://localhost:3000 · Jaeger http://localhost:16686
+name: ecomapp
+
+x-otel: &otel http://otel-collector:4318
+
+services:
+  # Un seul serveur pour les quatre schémas ; chaque service a son rôle SQL (database/postgres).
+  postgres:
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    container_name: market-postgres
+    environment:
+      POSTGRES_DB: aquasave
+      POSTGRES_USER: ${POSTGRES_USER:-aquasave}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?lancer scripts/init_env.py}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?lancer scripts/init_env.py}
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?lancer scripts/init_env.py}
+      ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:?lancer scripts/init_env.py}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?lancer scripts/init_env.py}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:8
+    container_name: market-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:27022:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:3.9.1
+    container_name: market-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics créés uniquement par kafka-init : une faute de frappe dans un nom échoue au lieu de créer un topic vide.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9094:9094"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  kafka-init:
+    image: apache/kafka:3.9.1
+    container_name: market-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for topic in orders.events payments.events inventory.events logistics.events catalog.events web.events; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic "$$topic" --partitions "$$TOPIC_PARTITIONS" --replication-factor 1
+        done
+    restart: "no"
+
+  # Les images officielles minio/minio ne sont plus publiées ; pgsty/minio est un fork qui garde le même binaire.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    container_name: market-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Un bucket par zone du lake pour pouvoir donner des droits par zone ; checkpoints Spark à part.
+  # Un compte par étape du pipeline, limité à ses zones (data/minio/policies) ; root ne sert qu'ici.
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-11-12T00-00-00Z
+    container_name: market-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      LAKE_INGEST_SECRET: ${LAKE_INGEST_SECRET}
+      LAKE_STAGING_SECRET: ${LAKE_STAGING_SECRET}
+      LAKE_CURATED_SECRET: ${LAKE_CURATED_SECRET}
+      LAKE_STREAMING_SECRET: ${LAKE_STREAMING_SECRET}
+      LAKE_API_SECRET: ${LAKE_API_SECRET}
+      LAKE_EXPORTER_SECRET: ${LAKE_EXPORTER_SECRET}
+      LAKE_MAINTENANCE_SECRET: ${LAKE_MAINTENANCE_SECRET}
+      LAKE_ANALYST_SECRET: ${LAKE_ANALYST_SECRET}
+      LAKE_FEATURES_SECRET: ${LAKE_FEATURES_SECRET}
+    volumes:
+      - ./data/minio/policies:/policies:ro
+    entrypoint: ["/bin/sh", "-c"]
+    # Clés passées par l'entrée standard : une valeur qui commence par un tiret serait lue comme une option de mc.
+    command:
+      - |
+        set -e
+        mc alias set lake http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        for bucket in raw staging curated consumption checkpoints; do
+          mc mb --ignore-existing "lake/$$bucket"
+        done
+        account() {
+          mc admin policy create lake "$$1" "/policies/$$1.json"
+          printf '%s\n%s\n' "$$1" "$$2" | mc admin user add lake
+          mc admin policy attach lake "$$1" --user "$$1"
+        }
+        account lake-ingest "$$LAKE_INGEST_SECRET"
+        account lake-staging "$$LAKE_STAGING_SECRET"
+        account lake-curated "$$LAKE_CURATED_SECRET"
+        account lake-streaming "$$LAKE_STREAMING_SECRET"
+        account lake-api "$$LAKE_API_SECRET"
+        account lake-exporter "$$LAKE_EXPORTER_SECRET"
+        account lake-maintenance "$$LAKE_MAINTENANCE_SECRET"
+        account analyst "$$LAKE_ANALYST_SECRET"
+        account lake-features "$$LAKE_FEATURES_SECRET"
+    restart: "no"
+
+  # --- Services métier ---
+
+  # Comptes, rôles et jetons (JWT de 15 min, renouvellement avec rotation) sur le schéma auth.
+  auth:
+    build: ./services/auth-service
+    image: market-auth
+    container_name: market-auth
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+      AQUASAVE_DEMO_PASSWORD: ${AQUASAVE_DEMO_PASSWORD}
+      AUTH_DB_HOST: postgres
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8084/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  catalog:
+    build: ./services/catalog-service
+    image: market-catalog
+    container_name: market-catalog
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET:?lancer scripts/init_env.py}
+      CATALOG_MONGO_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
+      CATALOG_MONGO_DB: aquasave
+      KAFKA_BOOTSTRAP: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: *otel
+      SHOPPING_MODEL_BASE_URL: ${SHOPPING_MODEL_BASE_URL:-}
+      SHOPPING_MODEL_NAME: ${SHOPPING_MODEL_NAME:-}
+      SHOPPING_MODEL_API_KEY: ${SHOPPING_MODEL_API_KEY:-}
+    restart: unless-stopped
+
+  # Marque les produits commandés (orders.events) : un produit commandé ne peut plus qu'être archivé.
+  catalog-orders-listener:
+    image: market-catalog
+    container_name: market-catalog-orders-listener
+    command: ["python", "-m", "catalog.orders_listener"]
+    depends_on:
+      catalog:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      CATALOG_MONGO_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
+      CATALOG_MONGO_DB: aquasave
+      KAFKA_BOOTSTRAP: kafka:9092
+    restart: unless-stopped
+
+  inventory:
+    build: ./services/stock-service
+    image: market-inventory
+    container_name: market-inventory
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      OUTBOX_ENABLED: "false"
+      # Crée la ligne de stock à zéro d'un produit ajouté au catalogue (catalog.events).
+      CATALOG_EVENTS_ENABLED: "true"
+      KAFKA_BOOTSTRAP: kafka:9092
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/aquasave
+      INVENTORY_DB_USER: inventory_service
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  payments:
+    build:
+      context: ./services/payment-service
+    container_name: market-payments
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+      PAYMENTS_DB_HOST: postgres
+      PAYMENTS_DB_PORT: "5432"
+      PAYMENTS_DB_NAME: aquasave
+      PAYMENTS_DB_USER: payments_service
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD}
+      OTEL_EXPORTER_OTLP_ENDPOINT: *otel
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  # Seul service qui en appelle d'autres : prix au Catalogue, réservation au Stock, encaissement au Paiement.
+  orders:
+    build:
+      context: ./services/orders-service
+    container_name: market-orders
+    depends_on:
+      postgres:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+      catalog:
+        condition: service_started
+      auth:
+        condition: service_healthy
+    environment:
+      SHOP_LOW_STOCK_THRESHOLD: ${SHOP_LOW_STOCK_THRESHOLD:-5}
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+      ORDERS_DB_HOST: postgres
+      ORDERS_DB_PORT: "5432"
+      ORDERS_DB_NAME: aquasave
+      ORDERS_DB_USER: orders_service
+      ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD}
+      INVENTORY_URL: http://inventory:8081
+      CATALOG_URL: http://catalog:8000
+      PAYMENTS_URL: http://payments:8082
+      AUTH_URL: http://auth:8084
+      OTEL_EXPORTER_OTLP_ENDPOINT: *otel
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  # Relais Outbox : publient dans Kafka les événements écrits dans la même transaction que la donnée métier.
+  orders-relay:
+    build:
+      context: ./services/orders-service
+      dockerfile: Dockerfile.relay
+    container_name: market-orders-relay
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      PGPASSWORD: ${ORDERS_DB_PASSWORD}
+      OUTBOX_POLL_INTERVAL: "1.0"
+    restart: unless-stopped
+
+  payments-relay:
+    build:
+      context: ./services/payment-service
+      dockerfile: Dockerfile.relay
+    container_name: market-payments-relay
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      PGPASSWORD: ${PAYMENTS_DB_PASSWORD}
+      OUTBOX_POLL_INTERVAL: "1.0"
+    restart: unless-stopped
+
+  inventory-relay:
+    build: ./services/stock-service
+    image: market-inventory
+    container_name: market-inventory-relay
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/aquasave
+      INVENTORY_DB_USER: inventory_service
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD}
+      OUTBOX_POLL_INTERVAL: "1000"
+    entrypoint: ["java", "-Dloader.main=fr.aquasave.inventory.outbox.OutboxRelayMain", "-cp", "app.jar",
+                 "org.springframework.boot.loader.launch.PropertiesLauncher"]
+    restart: unless-stopped
+
+  # Chargement initial, une fois : 24 produits dans MongoDB, l'entrepôt et leurs stocks via l'API Stock.
+  # Relançable sans risque : rien d'existant n'est écrasé.
+  seed:
+    build: ./services/catalog-service
+    image: market-catalog
+    container_name: market-seed
+    command: ["python", "scripts/seed/seed_catalog.py", "--apply"]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+    environment:
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+      CATALOG_MONGO_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
+      CATALOG_MONGO_DB: aquasave
+      INVENTORY_URL: http://inventory:8081
+    volumes:
+      - ./scripts/seed:/app/scripts/seed:ro
+      - ./data/seed:/app/data/seed:ro
+    restart: "no"
+
+  # Kong sans base : routes, vérification du JWT, quotas, métriques et traces décrits dans gateway/kong.yml.
+  gateway:
+    build: ./gateway
+    image: market-gateway
+    container_name: market-gateway
+    depends_on:
+      auth:
+        condition: service_healthy
+      catalog:
+        condition: service_started
+    environment:
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET:?lancer scripts/init_env.py}
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /tmp/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8080
+      KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_ADMIN_LISTEN: "off"
+      KONG_NGINX_WORKER_PROCESSES: "1"
+      # Docker change l'adresse d'un conteneur recréé : Kong relit le DNS toutes les 5 s au lieu de 600 s,
+      # sans resservir une adresse périmée (3 600 s par défaut) ni garder un nom introuvable 30 s.
+      KONG_DNS_VALID_TTL: "5"
+      KONG_DNS_STALE_TTL: "0"
+      KONG_DNS_NOT_FOUND_TTL: "1"
+      KONG_RESOLVER_VALID_TTL: "5"
+      KONG_RESOLVER_STALE_TTL: "0"
+      # Les services sont des adresses A : sans SRV, un conteneur arrêté donne une erreur immédiate au lieu
+      # d'une question transmise au DNS de la machine, qui peut rester sans réponse plus de 10 s.
+      KONG_DNS_ORDER: LAST,A,CNAME
+      KONG_RESOLVER_FAMILY: A
+      KONG_TRACING_INSTRUMENTATIONS: all
+      KONG_TRACING_SAMPLING_RATE: "1.0"
+      # Le quota par adresse vise le navigateur : l'adresse vient de l'en-tête posé par le nginx de l'interface,
+      # cru seulement depuis le réseau Docker et sans remonter la chaîne (un client ne peut pas la choisir).
+      KONG_TRUSTED_IPS: 172.16.0.0/12,192.168.0.0/16
+      KONG_REAL_IP_HEADER: X-Forwarded-For
+      KONG_REAL_IP_RECURSIVE: "off"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  ui:
+    build: ./ui
+    container_name: market-ui
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AQUASAVE_WEB_PORT:-5190}:80"
+    restart: unless-stopped
+
+  # --- Streaming ---
+
+  spark-orders:
+    build: ./data
+    image: market-data
+    container_name: market-spark-orders
+    command: ["python", "stream_orders.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-streaming
+      MINIO_SECRET_KEY: ${LAKE_STREAMING_SECRET}
+      ORDERS_TRIGGER_SECONDS: ${ORDERS_TRIGGER_SECONDS:-2}
+    ports:
+      - "127.0.0.1:4040:4040"
+    restart: unless-stopped
+
+  spark-alerts:
+    build: ./data
+    image: market-data
+    container_name: market-spark-alerts
+    command: ["python", "alerts.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-streaming
+      MINIO_SECRET_KEY: ${LAKE_STREAMING_SECRET}
+      ORDER_PEAK_PER_MINUTE: ${ORDER_PEAK_PER_MINUTE:-900}
+      LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-5}
+      WAREHOUSE_FILL_THRESHOLD_PCT: ${WAREHOUSE_FILL_THRESHOLD_PCT:-90}
+      CART_SESSION_GAP_MINUTES: ${CART_SESSION_GAP_MINUTES:-30}
+      CART_TRIGGER_SECONDS: ${CART_TRIGGER_SECONDS:-15}
+    restart: unless-stopped
+
+  # À part de spark-alerts : la cible p99 < 2 s ne partage pas le driver avec les autres alertes.
+  spark-payments:
+    build: ./data
+    image: market-data
+    container_name: market-spark-payments
+    command: ["python", "stream_payments.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-streaming
+      MINIO_SECRET_KEY: ${LAKE_STREAMING_SECRET}
+      PAYMENT_FAILURE_PEAK_PER_MINUTE: ${PAYMENT_FAILURE_PEAK_PER_MINUTE:-20}
+      PAYMENTS_TRIGGER_SECONDS: ${PAYMENTS_TRIGGER_SECONDS:-2}
+    restart: unless-stopped
+
+  payment-failures:
+    build: ./data
+    image: market-data
+    container_name: market-payment-failures
+    command: ["python", "payment_failures.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-streaming
+      MINIO_SECRET_KEY: ${LAKE_STREAMING_SECRET}
+    restart: unless-stopped
+
+  ingest-raw:
+    build: ./data
+    image: market-data
+    container_name: market-ingest-raw
+    command: ["python", "ingest_raw.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-ingest
+      MINIO_SECRET_KEY: ${LAKE_INGEST_SECRET}
+    restart: unless-stopped
+
+  stage-events:
+    build: ./data
+    image: market-data
+    container_name: market-stage-events
+    command: ["python", "stage_events.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-staging
+      MINIO_SECRET_KEY: ${LAKE_STAGING_SECRET}
+    restart: unless-stopped
+
+  # --- Batch ---
+
+  # Planificateur : catalogue → staging → curated → recommandations → catalogue de données, au démarrage puis
+  # toutes les BATCH_INTERVAL_MINUTES. Passe manuelle pour une preuve : docker compose exec batch python run_batch.py --once
+  batch:
+    build: ./data
+    image: market-data
+    container_name: market-batch
+    command: ["python", "run_batch.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+      catalog:
+        condition: service_started
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      # Lecture publique du catalogue, sans passer par la gateway : le batch tourne sur le réseau interne.
+      CATALOG_GRAPHQL_URL: http://catalog:8000/graphql
+      LAKE_INGEST_SECRET: ${LAKE_INGEST_SECRET}
+      LAKE_STAGING_SECRET: ${LAKE_STAGING_SECRET}
+      LAKE_CURATED_SECRET: ${LAKE_CURATED_SECRET}
+      LAKE_FEATURES_SECRET: ${LAKE_FEATURES_SECRET}
+      LAKE_MAINTENANCE_SECRET: ${LAKE_MAINTENANCE_SECRET}
+      BATCH_INTERVAL_MINUTES: ${BATCH_INTERVAL_MINUTES:-15}
+      CATALOG_OUT: /out
+      # Cinq fois le pic mesuré le 15/12 pour build_catalog : 283 Mo pour 267 tables.
+      SPARK_DRIVER_MEMORY: 1536m
+    volumes:
+      - batch_reports:/out
+    restart: unless-stopped
+
+  # Jeu Olist (profil olist, CSV à déposer dans data/raw/olist) : docker compose run --rm load-olist
+  load-olist:
+    build: ./data
+    image: market-data
+    profiles: ["olist"]
+    command: ["python", "load_olist_raw.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-ingest
+      MINIO_SECRET_KEY: ${LAKE_INGEST_SECRET}
+      OLIST_DIR: /olist
+    volumes:
+      - ./data/raw/olist:/olist:ro
+
+  # Après load-olist : docker compose run --rm stage-olist
+  stage-olist:
+    build: ./data
+    image: market-data
+    profiles: ["olist"]
+    command: ["python", "stage_olist.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-staging
+      MINIO_SECRET_KEY: ${LAKE_STAGING_SECRET}
+      PSEUDO_KEY: ${PSEUDO_KEY}
+
+  # Rapport de qualité après stage-olist : docker compose run --rm quality-olist
+  quality-olist:
+    build: ./data
+    image: market-data
+    profiles: ["olist"]
+    command: ["python", "quality_olist.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-staging
+      MINIO_SECRET_KEY: ${LAKE_STAGING_SECRET}
+      QUALITY_OUT: /out
+    volumes:
+      - ./data/validation/olist-qualite:/out
+
+  # Zone curated et KPI par date et catégorie, après stage-olist : docker compose run --rm curate-olist
+  curate-olist:
+    build: ./data
+    image: market-data
+    profiles: ["olist"]
+    command: ["python", "curate_olist.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-curated
+      MINIO_SECRET_KEY: ${LAKE_CURATED_SECRET}
+
+  # Feature store Olist, un instantané par mois, après curate-olist : docker compose run --rm features-olist
+  features-olist:
+    build: ./data
+    image: market-data
+    profiles: ["olist"]
+    command: ["python", "features_olist.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-features
+      MINIO_SECRET_KEY: ${LAKE_FEATURES_SECRET}
+
+  # Modèle de recommandation Olist et son évaluation, après features-olist : docker compose run --rm reco-olist
+  reco-olist:
+    build: ./data
+    image: market-data
+    profiles: ["olist"]
+    command: ["python", "reco_olist.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-features
+      MINIO_SECRET_KEY: ${LAKE_FEATURES_SECRET}
+
+  # Les étapes du planificateur restent lançables une à une pour les preuves, sous le profil batch.
+  # Catalogue de données avec rapport dans le dépôt : docker compose run --rm build-catalog
+  build-catalog:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "build_catalog.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-maintenance
+      MINIO_SECRET_KEY: ${LAKE_MAINTENANCE_SECRET}
+      CATALOG_OUT: /out
+      SPARK_DRIVER_MEMORY: 1536m
+    volumes:
+      - ./data/validation/catalogue:/out
+
+  # Compaction des tables batch et VACUUM de tout le lake ; les flux compactent leurs tables eux-mêmes :
+  # docker compose run --rm compact-lake
+  compact-lake:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "compact_lake.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-maintenance
+      MINIO_SECRET_KEY: ${LAKE_MAINTENANCE_SECRET}
+      COMPACT_OUT: /out
+      SPARK_DRIVER_MEMORY: 1536m
+    volumes:
+      - ./data/validation/compaction:/out
+
+  # Purge des tables qui ont une durée de conservation dans data/catalog.json. Le LogStore S3 ne protège
+  # qu'un écrivain : arrêter d'abord les flux, qui reprennent ensuite sur leur checkpoint.
+  #   docker compose stop ingest-raw stage-events spark-alerts
+  #   docker compose run --rm purge-lake
+  #   docker compose start ingest-raw stage-events spark-alerts
+  purge-lake:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "purge_lake.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-maintenance
+      MINIO_SECRET_KEY: ${LAKE_MAINTENANCE_SECRET}
+
+  load-catalog:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "load_catalog.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-ingest
+      MINIO_SECRET_KEY: ${LAKE_INGEST_SECRET}
+
+  stage-catalog:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "stage_catalog.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-staging
+      MINIO_SECRET_KEY: ${LAKE_STAGING_SECRET}
+
+  curate-events:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "curate_events.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-curated
+      MINIO_SECRET_KEY: ${LAKE_CURATED_SECRET}
+
+  reco-aquasave:
+    build: ./data
+    image: market-data
+    profiles: ["batch"]
+    command: ["python", "reco_aquasave.py"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-features
+      MINIO_SECRET_KEY: ${LAKE_FEATURES_SECRET}
+
+  # --- Lecture des chiffres ---
+
+  # API Dashboard en lecture seule : http://localhost:8010/v1/dashboard/summary
+  # Clics et panier de la boutique vers web.events, au format commun ; écrit seulement dans Kafka.
+  collector:
+    build:
+      context: ./data
+      dockerfile: collector/Dockerfile
+    image: market-collector
+    container_name: market-collector
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+    restart: unless-stopped
+
+  dashboard-api:
+    build: ./data/api
+    image: market-dashboard-api
+    container_name: market-dashboard-api
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-api
+      MINIO_SECRET_KEY: ${LAKE_API_SECRET}
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+      INVENTORY_URL: http://inventory:8081
+      LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-5}
+      WAREHOUSE_FILL_THRESHOLD_PCT: ${WAREHOUSE_FILL_THRESHOLD_PCT:-90}
+      PROMETHEUS_URL: http://prometheus:9090
+    ports:
+      - "127.0.0.1:8010:8000"
+    restart: unless-stopped
+
+  # Métriques Kafka et lag des flux, lus dans les checkpoints : http://data-exporter:9108/metrics
+  data-exporter:
+    build: ./data
+    image: market-data
+    container_name: market-data-exporter
+    command: ["python", "exporter.py"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: lake-exporter
+      MINIO_SECRET_KEY: ${LAKE_EXPORTER_SECRET}
+    restart: unless-stopped
+
+  # --- Supervision ---
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: market-prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus:/etc/prometheus/aquasave:ro
+      - ./data/prometheus/alerts.yml:/etc/prometheus/data/alerts.yml:ro
+      - prometheus_data:/prometheus
+    configs:
+      - source: scrape_targets
+        target: /etc/prometheus/targets.json
+    command:
+      - --config.file=/etc/prometheus/aquasave/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    container_name: market-grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./data/grafana:/var/lib/grafana/dashboards-data:ro
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.132.0
+    container_name: market-otel-collector
+    volumes:
+      - ./observability/otel-collector.yml:/etc/otelcol/config.yaml:ro
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/jaeger:2.9.0
+    container_name: market-jaeger
+    ports:
+      - "127.0.0.1:16686:16686"
+    restart: unless-stopped
+
+configs:
+  scrape_targets:
+    content: |
+      [
+        {"targets": ["catalog:8000"], "labels": {"job": "catalog"}},
+        {"targets": ["gateway:8100"], "labels": {"job": "gateway"}},
+        {"targets": ["collector:8000"], "labels": {"job": "collector"}},
+        {"targets": ["auth:8084"], "labels": {"job": "auth"}},
+        {"targets": ["orders:8083"], "labels": {"job": "orders"}},
+        {"targets": ["inventory:8081"], "labels": {"job": "inventory"}},
+        {"targets": ["payments:8082"], "labels": {"job": "payments"}},
+        {"targets": ["dashboard-api:8000"], "labels": {"job": "dashboard-api"}},
+        {"targets": ["spark-orders:9108"], "labels": {"job": "spark-orders"}},
+        {"targets": ["spark-orders:9108", "spark-alerts:9108", "spark-payments:9108", "payment-failures:9108",
+                     "ingest-raw:9108", "stage-events:9108"], "labels": {"job": "spark"}},
+        {"targets": ["data-exporter:9108"], "labels": {"job": "data-exporter"}}
+      ]
+
+volumes:
+  postgres_data:
+  mongodb_data:
+  kafka_data:
+  minio_data:
+  prometheus_data:
+  grafana_data:
+  batch_reports:

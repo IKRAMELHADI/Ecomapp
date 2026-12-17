@@ -1,0 +1,165 @@
+{
+  "recorded_at": "2026-12-12T14:37:21.702375+00:00",
+  "provider_label": "Qwen2.5 1.5B Instruct Q4_K_M via llama.cpp b13171, CPU arm64",
+  "catalog_namespace": "catalog.products",
+  "catalog_products": 3,
+  "catalog_active": 2,
+  "verification": [
+    "all fields match MongoDB",
+    "only active products",
+    "source snapshot unchanged"
+  ],
+  "latency_ms": {
+    "samples": 7,
+    "min": 5.5,
+    "median": 6.1,
+    "max": 17.3
+  },
+  "samples": [
+    {
+      "case": "fuite_evier",
+      "iteration": 1,
+      "question": "Quel produit me prévient d'une fuite sous mon évier pour moins de 35 € ?",
+      "options": {},
+      "mode": "classic",
+      "fallback": "model_unavailable",
+      "intent": "search",
+      "filters": {
+        "category": null,
+        "min_price_cents": null,
+        "max_price_cents": 3499
+      },
+      "latency_ms": 6.1,
+      "catalog_results": [
+        {
+          "product_id": "1",
+          "price_cents": 2990
+        }
+      ]
+    },
+    {
+      "case": "economies_robinet",
+      "iteration": 1,
+      "question": "Je veux réduire le débit de mon robinet pour économiser de l’eau, que choisir ?",
+      "options": {
+        "category": "Robinetterie"
+      },
+      "mode": "classic",
+      "fallback": "model_unavailable",
+      "intent": "search",
+      "filters": {
+        "category": "Robinetterie",
+        "min_price_cents": null,
+        "max_price_cents": null
+      },
+      "latency_ms": 5.8,
+      "catalog_results": [
+        {
+          "product_id": "2",
+          "price_cents": 890
+        }
+      ]
+    },
+    {
+      "case": "fourchette_budget",
+      "iteration": 1,
+      "question": "Je cherche un mousseur pour un budget entre 5 et 15 €.",
+      "options": {},
+      "mode": "classic",
+      "fallback": "model_unavailable",
+      "intent": "search",
+      "filters": {
+        "category": null,
+        "min_price_cents": 500,
+        "max_price_cents": 1500
+      },
+      "latency_ms": 5.8,
+      "catalog_results": [
+        {
+          "product_id": "2",
+          "price_cents": 890
+        }
+      ]
+    },
+    {
+      "case": "comparaison",
+      "iteration": 1,
+      "question": "Compare le détecteur de fuite et le mousseur pour moins de 35 €.",
+      "options": {},
+      "mode": "classic",
+      "fallback": "model_unavailable",
+      "intent": "compare",
+      "filters": {
+        "category": null,
+        "min_price_cents": null,
+        "max_price_cents": 3499
+      },
+      "latency_ms": 6.8,
+      "catalog_results": [
+        {
+          "product_id": "1",
+          "price_cents": 2990
+        },
+        {
+          "product_id": "2",
+          "price_cents": 890
+        }
+      ]
+    },
+    {
+      "case": "comparaison_budget_max",
+      "iteration": 1,
+      "question": "Compare le détecteur de fuite et le mousseur pour moins de 35 €.",
+      "options": {
+        "max_price_cents": 1500
+      },
+      "mode": "classic",
+      "fallback": "model_unavailable",
+      "intent": "compare",
+      "filters": {
+        "category": null,
+        "min_price_cents": null,
+        "max_price_cents": 1500
+      },
+      "latency_ms": 6.1,
+      "catalog_results": [
+        {
+          "product_id": "2",
+          "price_cents": 890
+        }
+      ]
+    },
+    {
+      "case": "budget_sans_resultat",
+      "iteration": 1,
+      "question": "Y a-t-il un mousseur pour moins de 1 € ?",
+      "options": {},
+      "mode": "classic",
+      "fallback": "model_unavailable",
+      "intent": "search",
+      "filters": {
+        "category": null,
+        "min_price_cents": null,
+        "max_price_cents": 99
+      },
+      "latency_ms": 5.5,
+      "catalog_results": []
+    },
+    {
+      "case": "recherche_archive",
+      "iteration": 1,
+      "question": "Je cherche un programmateur d’arrosage.",
+      "options": {},
+      "mode": "classic",
+      "fallback": "model_unavailable",
+      "intent": "search",
+      "filters": {
+        "category": null,
+        "min_price_cents": null,
+        "max_price_cents": null
+      },
+      "latency_ms": 17.3,
+      "catalog_results": []
+    }
+  ]
+}

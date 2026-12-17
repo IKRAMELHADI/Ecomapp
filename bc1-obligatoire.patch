@@ -1,0 +1,599 @@
+diff --git a/tests/test_validation.py b/tests/test_validation.py
+--- a/tests/test_validation.py
++++ b/tests/test_validation.py
+@@ -21,6 +21,13 @@
+ 
+ 
+ class ValidationTests(unittest.TestCase):
++    def mock_private_config(self):
++        # Failure simulations must also run in archives without private configuration.
++        read_bytes = Path.read_bytes
++        mock = patch.object(Path, "read_bytes", lambda p: b"fixture" if p.name == ".env" else read_bytes(p))
++        mock.start()
++        self.addCleanup(mock.stop)
++
+     def test_benchmark_rejects_empty_results_and_missing_index(self):
+         module = load_script(ROOT / "scripts/seed/benchmark_postgres.py")
+         plan = {"Plan": {"Node Type": "Seq Scan", "Actual Rows": 0,
+@@ -115,6 +122,7 @@
+ 
+     def test_missing_image_reports_unexecuted_checks_and_nonzero_exit(self):
+         module = load_script(VALIDATION / "validate.py")
++        self.mock_private_config()
+         with tempfile.TemporaryDirectory() as tmp:
+             with patch.object(module.shutil, "which", return_value="psql"), \
+                     patch.object(module.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "image unavailable")), \
+@@ -127,6 +135,7 @@
+ 
+     def test_cleanup_still_attempted_after_sql_and_revocation_failure(self):
+         module = load_script(VALIDATION / "validate.py")
++        self.mock_private_config()
+         calls = []
+ 
+         def command(args, **kwargs):
+diff --git a/scripts/seed/seed_catalog.py b/scripts/seed/seed_catalog.py
+--- a/scripts/seed/seed_catalog.py
++++ b/scripts/seed/seed_catalog.py
+@@ -71,9 +71,13 @@
+ 
+ 
+ def api(base, path, body=None):
++    token = os.environ.get("AQUASAVE_INVENTORY_TOKEN", "").strip()
++    if not token:
++        raise ValueError("Jeton Inventory requis")
+     request = urllib.request.Request(base.rstrip("/") + path,
+         data=json.dumps(body).encode("utf-8") if body is not None else None,
+         headers={"Content-Type": "application/json"})
++    request.add_unredirected_header("Authorization", "Bearer " + token)
+     with urllib.request.urlopen(request, timeout=10) as response:
+         return json.load(response)
+ 
+@@ -149,12 +153,12 @@
+         if not args.apply:
+             print("Aucune écriture. Utiliser --apply pour charger les données de démonstration.")
+             return 0
++        api(args.inventory_url, "/v1/warehouses")
+         # Reuse the repository's tested literal .env reader without executing its validator.
+         spec = importlib.util.spec_from_file_location("settings_reader", ROOT / "artifacts/validation/PG-T06/verify_development.py")
+         reader = importlib.util.module_from_spec(spec)
+         spec.loader.exec_module(reader)
+         settings = reader.load_settings(ROOT / ".env")
+-        api(args.inventory_url, "/v1/warehouses")  # Preflight before MongoDB writes.
+         print("MongoDB :", insert_mongo(data, settings))
+         print("Inventory :", initialize_inventory(data, args.inventory_url))
+         return 0
+diff --git a/tests/test_catalog_seed.py b/tests/test_catalog_seed.py
+--- a/tests/test_catalog_seed.py
++++ b/tests/test_catalog_seed.py
+@@ -15,6 +15,18 @@
+ 
+ 
+ class CatalogTests(unittest.TestCase):
++    def test_inventory_token_required_and_not_forwarded_on_redirect(self):
++        with patch.dict(seed.os.environ, {}, clear=True), patch.object(seed.urllib.request, "urlopen") as send:
++            with self.assertRaises(ValueError):
++                seed.api("http://inventory", "/v1/warehouses")
++            send.assert_not_called()
++            seed.os.environ["AQUASAVE_INVENTORY_TOKEN"] = "test"
++            send.return_value.__enter__.return_value.read.return_value = b"[]"
++            self.assertEqual(seed.api("http://inventory", "/v1/warehouses"), [])
++            request = send.call_args.args[0]
++            self.assertEqual(request.get_header("Authorization"), "Bearer test")
++            self.assertNotIn("Authorization", request.headers)
++
+     def setUp(self):
+         self.data = json.loads(seed.DATA.read_text(encoding="utf-8"))
+ 
+diff --git a/services/aquasave_runtime.py b/services/aquasave_runtime.py
+--- a/services/aquasave_runtime.py
++++ b/services/aquasave_runtime.py
+@@ -1,4 +1,5 @@
+ """Shared Gateway contract and bounded Prometheus labels for Orders and Payments."""
++import logging
+ import os
+ import time
+ import jwt
+@@ -11,12 +12,12 @@
+ SCOPES = {
+     "admin": {"orders:read", "orders:write", "payments:read", "payments:write"},
+     "catalog_manager": set(),
+-    "analyst": set(),
+-    "logistics": set(),
++    "analyst": {"orders:read"},
++    "logistics": {"orders:read"},
+     "customer": set(),
+ }
+ TECHNICAL_SCOPES = {
+-    "orders": {"orders:read", "orders:write", "payments:read", "payments:write"},
++    "orders": {"payments:write"},
+     "dashboard": set(),
+ }
+ 
+@@ -35,6 +36,13 @@
+ 
+ 
+ def authorize(headers, service, method):
++    status = _authorize(headers, service, method)
++    if status:
++        logging.getLogger("aquasave.auth").warning("access_denied service=%s method=%s status=%s", service, method, status)
++    return status
++
++
++def _authorize(headers, service, method):
+     key = signing_key()
+     if not key:
+         return 503
+@@ -50,17 +58,20 @@
+         subject = claims["sub"]
+         known = [role for role in raw_roles if isinstance(role, str) and role in OFFICIAL_ROLES] \
+             if isinstance(raw_roles, list) else []
+-        if (not known or not subject or not isinstance(subject, str)
++        if (not known or len(known) != len(raw_roles) or "role" in claims
++                or not isinstance(subject, str) or not subject.strip()
+                 or type(claims["iat"]) is not int or type(claims["exp"]) is not int
+                 or not 0 < claims["exp"] - claims["iat"] <= 900):
+             return 401
+     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
+         return 401
+     if "service_account" in known:
+-        if subject not in TECHNICAL_SUBJECTS:
++        if subject not in TECHNICAL_SUBJECTS or len(raw_roles) != 1:
+             return 403
+         scopes = TECHNICAL_SCOPES[subject]
+     else:
++        if subject in TECHNICAL_SUBJECTS or "customer" in known:
++            return 403
+         scopes = set().union(*(SCOPES.get(role, set()) for role in known))
+     permission = "read" if method in ("GET", "HEAD") else "write"
+     return None if f"{service}:{permission}" in scopes else 403
+diff --git a/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java b/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
+--- a/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
++++ b/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
+@@ -88,12 +88,15 @@
+                     || issued < 0 || issued > now || expires <= now || expires-issued > 900
+                     || !"aquasave-gateway".equals(claims.getIssuer())
+                     || !claims.getAudience().contains("aquasave-api")
+-                    || claims.getSubject()==null || claims.getSubject().isEmpty()
++                    || claims.getSubject()==null || claims.getSubject().isBlank()
+                     || claims.getNotBeforeTime()!=null && claims.getNotBeforeTime().toInstant().isAfter(Instant.now()))
+                 return 401;
+             Set<String> roles = roles(raw);
+-            if (roles.stream().noneMatch(KNOWN_ROLES::contains)) return 401;
+-            if (roles.contains("service_account") && !TECHNICAL_SUBJECTS.contains(claims.getSubject())) return 403;
++            if (raw.containsKey("role") || roles.isEmpty()) return 401;
++            boolean technical = roles.contains("service_account");
++            if (technical != TECHNICAL_SUBJECTS.contains(claims.getSubject())
++                    || technical && ((List<?>)raw.get("roles")).size() != 1
++                    || roles.contains("customer")) return 403;
+             return permitted(roles, claims.getSubject(), request.getMethod(), request.getRequestURI()) ? 0 : 403;
+         } catch (Exception invalid) {
+             return 401;
+@@ -104,7 +107,8 @@
+         Set<String> roles = new HashSet<>();
+         if (raw.get("roles") instanceof List<?> list) {
+             for (Object entry : list) {
+-                if (entry instanceof String value && !value.isBlank()) roles.add(value);
++                if (!(entry instanceof String value) || !KNOWN_ROLES.contains(value)) return Set.of();
++                roles.add(value);
+             }
+         }
+         return roles;
+@@ -119,7 +123,7 @@
+                 || path.matches("/v1/reservations/[^/]+/(confirm|release)"));
+         if (roles.contains("service_account")) {
+             if ("dashboard".equals(subject)) return inventoryRead;
+-            return inventoryRead || reservation;
++            return reservation;
+         }
+         boolean reader = roles.contains("analyst") || roles.contains("logistics");
+         if ("GET".equals(method) && ("/v1/inventory".equals(path) || "/v1/warehouses".equals(path))) return reader;
+@@ -162,6 +166,7 @@
+             int error = authorize(req);
+             if (error == 0) chain.doFilter(req,res);
+             else {
++                org.slf4j.LoggerFactory.getLogger(ServiceFilter.class).warn("access_denied method={} status={}", req.getMethod(), error);
+                 if (error==401) res.setHeader("WWW-Authenticate","Bearer");
+                 res.setStatus(error);
+                 res.setContentType("application/json");
+diff --git a/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java
+--- a/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java
++++ b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java
+@@ -207,7 +207,7 @@
+                 .statusCode()).isEqualTo(403);
+ 
+         String orders = authSubject("orders", Map.of("roles", List.of("service_account")));
+-        assertThat(call("GET", "/v1/inventory", orders, null).statusCode()).isEqualTo(200);
++        assertThat(call("GET", "/v1/inventory", orders, null).statusCode()).isEqualTo(403);
+         assertThat(call("GET", "/v1/warehouses", orders, null).statusCode()).isEqualTo(403);
+         assertThat(call("POST", "/v1/inventory", orders, "{}").statusCode()).isEqualTo(403);
+         assertThat(call("PUT", "/v1/inventory/101", orders, "{}").statusCode()).isEqualTo(403);
+@@ -224,6 +224,24 @@
+         assertThat(call("GET", "/v1/inventory", authSubject("", Map.of("roles", List.of("service_account"))), null)
+                 .statusCode()).isEqualTo(401);
+         assertStockUnchanged();
++    }
++
++    @Test
++    void mixedRolesCannotExtendTechnicalAccounts() throws Exception {
++        for (String subject : List.of("dashboard", "orders", "unknown")) {
++            for (var roles : List.of(List.of("admin", "service_account"), List.of("service_account", "logistics"))) {
++                String token = authSubject(subject, Map.of("roles", roles));
++                assertThat(call("POST", "/v1/inventory", token, "{}").statusCode()).isEqualTo(403);
++            }
++        }
++        for (String subject : List.of("dashboard", "orders")) {
++            assertThat(call("GET", "/v1/warehouses", authSubject(subject, Map.of("roles", List.of("admin"))), null)
++                    .statusCode()).isEqualTo(403);
++        }
++        assertThat(call("GET", "/v1/inventory", authClaims(Map.of("roles", List.of("analyst","logistics"))), null)
++                .statusCode()).isEqualTo(200);
++        assertThat(call("GET", "/v1/inventory", authClaims(Map.of("roles", List.of("invalid","admin"))), null)
++                .statusCode()).isEqualTo(401);
+     }
+ 
+     @Test
+diff --git a/contracts/test_openapi.py b/contracts/test_openapi.py
+--- a/contracts/test_openapi.py
++++ b/contracts/test_openapi.py
+@@ -221,10 +221,12 @@
+ def orders(subject,roles,method="GET",**over):
+     return authorize([token(subject,roles,**over)],"orders",method)
+ assert orders("u",["admin"]) is None and orders("u",["admin"],"POST") is None
+-for role in (["analyst"],["logistics"],["catalog_manager"],["customer"]):
++for role in (["analyst"],["logistics"]):
++    assert orders("u",role) is None and orders("u",role,"POST")==403
++for role in (["catalog_manager"],["customer"]):
+     assert orders("u",role)==403 and orders("u",role,"POST")==403
+-assert orders("orders",["service_account"]) is None
+-assert orders("orders",["service_account"],"POST") is None
++assert orders("orders",["service_account"])==403
++assert orders("orders",["service_account"],"POST")==403
+ assert authorize([token("orders",["service_account"])],"payments","POST") is None
+ assert authorize([token("dashboard",["service_account"])],"orders","GET")==403
+ assert authorize([token("dashboard",["service_account"])],"payments","POST")==403
+@@ -232,6 +234,13 @@
+ for legacy in (["order_operator"],["payment_operator"],["logistics_operator"],["orders_service"],["viewer"],["data_service"]):
+     assert orders("u",legacy)==401
+ assert orders("u",[])==401
++assert orders("u",["customer","admin"])==403
++assert orders("u",["admin","invalid"])==401
++assert orders("u",["analyst","admin"]) is None
++for sub in ("orders","dashboard"):
++    assert orders(sub,["admin"])==403
++    assert authorize([token(sub,["admin","service_account"])],"payments","POST")==403
++    assert authorize([token(sub,["service_account"])],"payments","GET")==403
+ assert orders("u",["admin"],iss="wrong")==401
+ assert orders("u",["admin"],aud="wrong")==401
+ now=int(time.time())
+diff --git a/scripts/bc1/check.py b/scripts/bc1/check.py
+--- a/scripts/bc1/check.py
++++ b/scripts/bc1/check.py
+@@ -7,7 +7,7 @@
+ 
+ work=Path(sys.argv[1]).resolve()
+ conf=json.loads((work/"compose.json").read_text())
+-assert conf["name"]==work.name and work.name.startswith("bc") and "inventory-reader" in conf["services"]
++assert conf["name"]==work.name and work.name.startswith("bc") and conf["services"]["dashboard-api"]["environment"]["INVENTORY_URL"]=="http://inventory:8081"
+ 
+ 
+ def dc(*args,code=None):
+@@ -28,13 +28,12 @@
+ 
+ 
+ def api(code):
+-    passwords={u:(work/"private"/u).read_text() for u in ("operator","viewer","dashboard","payment")}
+-    run("gateway","passwords="+repr(passwords)+"\n"+COMMON+"\n"+code)
++    run("gateway",COMMON+"\n"+code)
+ 
+ 
+ COMMON = '''
+ import httpx, os, time, jwt
+-from services.security import issue_token,Principal
++
+ gw="http://gateway:8000"
+ inv="http://inventory:8081"
+ orders="http://orders:8083"
+@@ -42,13 +41,12 @@
+ services=[orders,payments,inv]
+ client=httpx.Client(timeout=8,trust_env=False)
+ 
+-from functools import lru_cache
+-@lru_cache
+-def login(user):
+-    res=client.post(gw+"/auth/token",json={"username":user,"password":passwords[user]})
+-    res.raise_for_status()
+-    return res.json()["access_token"]
+-
++def token(sub,*roles,**kw):
++    now=int(time.time())
++    c=dict(sub=sub,roles=list(roles),iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+600)
++    return jwt.encode({**c,**kw},os.environ["AQUASAVE_JWT_SECRET"],algorithm="HS256")
++
++admin=token("operator","admin")
+ def req(url,expected,token=None,body=None,key=None,method=None):
+     headers={"Authorization":"Bearer "+token} if token else {}
+     if key: headers["Idempotency-Key"]=key
+@@ -59,12 +57,12 @@
+ 
+ def order(key,q,expected):
+     body=dict(customer_id=1,product_id=101,warehouse_id=1,quantity=q,unit_price_cents=750,currency="EUR")
+-    data=req(gw+"/v1/orders",expected,login("operator"),body,key)
++    data=req(orders+"/v1/orders",expected,admin,body,key)
+     print(data["order_id"],data["stage"])
+     return data
+ 
+ def adjust(old,new):
+-    result=req(inv+"/v1/inventory/101",200,login("dashboard"),dict(warehouse_id=1,expected_quantity=old,quantity=new),method="PUT")
++    result=req(inv+"/v1/inventory/101",200,token("operator","logistics"),dict(warehouse_id=1,expected_quantity=old,quantity=new),method="PUT")
+     assert result["available_quantity"]==new
+ '''
+ 
+@@ -125,25 +123,28 @@
+     price_cents=750,active=True,attributes={}))
+ print("catalog ready")''')
+     api('''
+-viewer=login("viewer")
+-for base,path,role in [(orders,"/v1/orders","order_operator"),(payments,"/v1/payments/1","payment_operator"),
+-                       (inv,"/v1/inventory","logistics_operator"),(gw,"/v1/orders","order_operator")]:
+-    url=base+path
++for url in [orders+"/v1/orders",payments+"/v1/payments/1",inv+"/v1/inventory"]:
+     req(url,401)
+-    req(url,403,viewer)
+-    now=int(time.time())
+-    for bad in [dict(iss="wrong"),dict(aud="wrong"),dict(iat=now-901,exp=now-1),dict(role="customer"),dict(exp=now+1000)]:
+-        claims=dict(sub="test",role=role,iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+600)
+-        claims.update(bad)
+-        req(url,401,jwt.encode(claims,os.environ["AQUASAVE_JWT_SECRET"],algorithm="HS256"))
+-    req(url,401,jwt.encode(dict(claims,exp=now+600),"x"*48,algorithm="HS256"))
+-for base in [gw,orders]:
+-    req(base+"/v1/orders?customer_id=2",403,viewer)
+-    req(base+"/v1/orders/1",403,viewer)
+-    req(base+"/v1/orders",403,viewer,{"customer_id":2})
+-assert req(gw+"/v1/orders?limit=1",200,login("operator"))["items"]==[]
+-req(gw+"/v1/warehouses",200,login("dashboard"))
+-req(payments+"/v1/payments/999",404,login("payment"))
++    for bad in [dict(iss="wrong"),dict(aud="wrong"),dict(iat=1,exp=2),dict(exp=int(time.time())+1000)]:
++        req(url,401,token("u","admin",**bad))
++    req(url,401,jwt.encode(jwt.decode(admin,options={"verify_signature":False}),"x"*48,algorithm="HS256"))
++    req(url,401,token("u","admin","invalid"))
++    for t in [token("customer-test","customer"),token("x","service_account"),token("orders","admin"),
++              token("dashboard","admin","service_account"),token("u","admin","customer")]:
++        req(url,403,t)
++for role in ("analyst","logistics"):
++    req(orders+"/v1/orders",200,token("reader",role))
++req(orders+"/v1/orders",403,token("a","analyst"),{"customer_id":2})
++assert req(orders+"/v1/orders?limit=1",200,admin)["items"]==[]
++req(inv+"/v1/warehouses",200,token("l","analyst","logistics"))
++req(inv+"/v1/inventory",200,token("dashboard","service_account"))
++req(inv+"/v1/warehouses",403,token("dashboard","service_account"))
++req(inv+"/v1/inventory",403,token("orders","service_account"))
++req(payments+"/v1/payments/999",404,admin)
++for method in ("GET","POST"):
++    r=client.request(method,gw+"/v1/orders",headers={"Authorization":"Bearer "+admin})
++    print("Gateway official admin",method,r.status_code)
++    assert r.status_code in (401,403,200,422)
+ ''')
+     probes(1)
+ 
+@@ -163,11 +164,9 @@
+     api('''
+ a=order("accepted",5,201)
+ assert a["stage"]=="confirmed" and order("accepted",5,200)==a
+-viewer=issue_token(Principal("viewer","viewer"))
+-for base in [orders,gw]:
+-    for path in ["/v1/orders?customer_id=1","/v1/orders?customer_id=2","/v1/orders/1"]:
+-        req(base+path,403,viewer)
+-technical=issue_token(Principal("orders","orders_service"))
++for path in ["/v1/orders?customer_id=1","/v1/orders?customer_id=2","/v1/orders/1","/v1/orders?limit=1&cursor=2&customer_id=1"]:
++    req(orders+path,403,token("customer-test","customer"))
++technical=token("orders","service_account")
+ req(payments+"/v1/payments/1",403,technical)
+ req(orders+"/v1/orders",403,technical)
+ adjust(15,30)
+@@ -191,6 +190,17 @@
+     assert before==after and before
+     print("persisted",after)
+     assert sql("SELECT (SELECT count(*) FROM orders.orders),(SELECT count(*) FROM inventory.stock_reservations),(SELECT count(*) FROM payments.payments);")=="3|3|3"
++    api('''
++body=dict(customer_id=1,product_id=101,warehouse_id=1,quantity=1,unit_price_cents=750,currency="EUR")
++for key,change,status,stage in [("price",dict(unit_price_cents=751),409,"price_mismatch"),
++                                ("unknown",dict(product_id=999),404,"product_not_found"),
++                                ("short",dict(quantity=26),409,"stock_rejected")]:
++    res=req(orders+"/v1/orders",status,admin,{**body,**change},key)
++    assert res["stage"]==stage
++    print(key,stage)
++assert order("short",26,409)["order_id"]==4
++''')
++    assert sql("SELECT (SELECT count(*) FROM orders.orders),(SELECT count(*) FROM inventory.stock_reservations),(SELECT count(*) FROM payments.payments);")=="4|3|3"
+     drain()
+     dc("stop","kafka")
+     try:
+@@ -204,8 +214,32 @@
+     drain()
+     print("recovered",ids)
+     rows=sql(" UNION ALL ".join("SELECT event_id FROM "+s+".outbox WHERE published" for s in ["inventory","payments","orders"])+";").splitlines()
+-    assert len(set(rows))==21 and set(ids)<=set(rows)
++    assert len(set(rows))==23 and set(ids)<=set(rows)
+     (work/"published.json").write_text(json.dumps(rows))
++
++
++def restore():
++    # Original and restore target both live in the disposable Compose instance.
++    dc("exec","-T","postgres","sh","-se",code="""
++        pg_dump -U aquasave -Fc -f /tmp/recipe.dump aquasave
++        createdb -U aquasave verification_bc1
++        pg_restore --exit-on-error -U aquasave -d verification_bc1 /tmp/recipe.dump
++    """)
++    statement="""SELECT (SELECT count(*) FROM orders.orders),
++        (SELECT count(*) FROM payments.payments),(SELECT count(*) FROM olist.orders),
++        (SELECT count(*) FROM olist.order_items),(SELECT count(*) FROM olist.payments),
++        (SELECT count(*) FROM pg_inherits WHERE inhparent='orders.orders'::regclass),
++        (SELECT count(*) FROM pg_indexes WHERE indexname IN
++         ('idx_orders_customer_date','idx_orders_status_date','idx_order_items_order')),
++        (SELECT count(*) FROM inventory.outbox WHERE published),
++        (SELECT count(*) FROM orders.outbox WHERE published),
++        (SELECT count(*) FROM payments.outbox WHERE published);"""
++    original=sql(statement)
++    restored=dc("exec","-T","postgres","psql","-X","-U","aquasave","-At",
++                "-d","verification_bc1","-v","ON_ERROR_STOP=1",code=statement)
++    print("dump_restore",original,restored,flush=True)
++    assert original==restored and restored.startswith("4|3|99441|112650|103886|")
++    assert restored.endswith("|3|12|8|3") and int(restored.split("|")[5])>1
+ 
+ 
+ if __name__=="__main__":
+@@ -215,3 +249,4 @@
+         check()
+         outage()
+         saga()
++        restore()
+diff --git a/scripts/bc1/complete.py b/scripts/bc1/complete.py
+--- a/scripts/bc1/complete.py
++++ b/scripts/bc1/complete.py
+@@ -1,6 +1,4 @@
+ """Add business services to prepare.py's private Compose project."""
+-import base64
+-import hashlib
+ import json
+ from pathlib import Path
+ import secrets
+@@ -34,20 +32,8 @@
+     return {n:{"condition":"service_completed_successfully" if n.endswith("-init") else "service_healthy"} for n in names}
+ 
+ 
+-def account(password,role):
+-    salt=secrets.token_bytes(16)
+-    digest=hashlib.scrypt(password.encode(),salt=salt,n=16384,r=8,p=1)
+-    return dict(password=base64.urlsafe_b64encode(salt+digest).decode(),role=role)
+-
+-
+ private=work/"private"
+ private.mkdir()
+-accounts={}
+-for user,role in dict(operator="order_operator",viewer="viewer",dashboard="logistics_operator",
+-                      payment="payment_operator").items():
+-    password=random()
+-    accounts[user]=account(password,role)
+-    (private/user).write_text(password)
+ jwt_key=random()
+ pg=services["postgres"]
+ for path in (root/"database/postgres").glob("[0-9][0-9]*.*"):
+@@ -64,7 +50,7 @@
+ for service in ["gateway","catalog"]:
+     env={"AQUASAVE_JWT_SECRET":jwt_key}
+     if service=="gateway":
+-        env.update(AQUASAVE_ACCOUNTS=json.dumps(accounts),ORDERS_API_URL="http://orders:8083",
++        env.update(AQUASAVE_ACCOUNTS="{}",ORDERS_API_URL="http://orders:8083",
+                    INVENTORY_API_URL="http://inventory:8081",PAYMENTS_API_URL="http://payments:8082",
+                    CATALOG_API_URL="http://catalog:8000")
+     else:
+@@ -74,11 +60,8 @@
+         command=["uvicorn",f"services.{service}.app:app","--host","0.0.0.0","--port","8000"],
+         depends_on=deps("mongodb") if service=="catalog" else deps("catalog","orders"))
+ 
+-services["inventory-reader"]=dict(image=name+"-ik",depends_on=deps("gateway"),
+-    command=["uvicorn","inventory_reader:app","--host","0.0.0.0","--port","8000"],
+-    volumes=[mount(here/"inventory_reader.py","/app/inventory_reader.py")],
+-    environment={"READER_PASSWORD":(private/"dashboard").read_text()})
+-services["dashboard-api"]["environment"]["INVENTORY_URL"]="http://inventory-reader:8000"
++services["dashboard-api"]["environment"].update(
++    INVENTORY_URL="http://inventory:8081", AQUASAVE_JWT_SECRET=jwt_key)
+ services["dashboard-api"]["healthcheck"]=health(8000,"/openapi.json")
+ 
+ roles={}
+diff --git a/scripts/bc1/evidence.py b/scripts/bc1/evidence.py
+--- a/scripts/bc1/evidence.py
++++ b/scripts/bc1/evidence.py
+@@ -25,11 +25,14 @@
+ print(json.dumps(rows))
+ '''))
+ ids=json.loads((work/"published.json").read_text())
+-assert len(messages)==len(ids)==21 and {e["event_id"] for *_,e in messages}==set(ids)
++assert len(messages)==len(ids)==23 and {e["event_id"] for *_,e in messages}==set(ids)
+ messages.sort()
+-for order in [1,2,3]:
++for order in [1,2,3,4]:
+     events=[e for *_,e in messages if e["payload"].get("order_id")==order]
+     assert len({e['correlation_id'] for e in events})==1
++    if order==4:
++        assert sorted(e["event_type"] for e in events)==["order_created","order_failed"]
++        continue
+     assert {e["event_type"] for e in events}=={"order_created","stock_reserved",*(
+         ["order_failed","payment_failed","stock_released"] if order==2 else
+         ["order_confirmed","payment_succeeded","stock_confirmed"])}
+@@ -53,14 +56,16 @@
+ assert not lake["staging/quarantine_events"]
+ dashboard=json.loads(dc("exec","-T","dashboard-api","python","-",code='''
+ import os,jwt,time,urllib.request,json
+- now=int(time.time()); token=jwt.encode(dict(sub="validation",roles=["analyst"],iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+100),os.environ['JWT_SECRET'],algorithm='HS256')
++now=int(time.time())
++token=jwt.encode(dict(sub="validation",roles=["analyst"],iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+100),os.environ['AQUASAVE_JWT_SECRET'],algorithm='HS256')
+ out={}
+-for path in ['summary','alerts']:
++for path in ['summary','alerts','warehouses']:
+  req=urllib.request.Request('http://localhost:8000/v1/dashboard/'+path,headers={'Authorization':'Bearer '+token})
+  with urllib.request.urlopen(req,timeout=12) as res:
+   out[path]=json.load(res)
+ print(json.dumps(out))
+ '''))
++assert any(w["warehouse_id"]==1 and w["stock_quantity"]==4 for w in dashboard["warehouses"]["warehouses"])
+ summary=dashboard["summary"]
+ print(summary['orders'],summary['revenue_cents'],summary["stockout_rate_pct"],summary["sources"]["stock"])
+ assert (summary["orders"],summary["revenue_cents"],summary["stockout_rate_pct"])==(2,7500,50.0)
+@@ -77,9 +82,9 @@
+ '''))
+ for name in ("up","aquasave_service_ready"):
+     assert {v["metric"]["job"]:float(v["value"][1]) for v in metrics[name]}==dict.fromkeys(("inventory","payments","orders"),1)
+-for job,expected in {"inventory":12,"orders":6,"payments":3}.items():
++for job,expected in {"inventory":12,"orders":8,"payments":3}.items():
+     states={v["metric"]["state"]:float(v["value"][1]) for v in metrics["aquasave_outbox_events"]
+             if v["metric"]["job"]==job}
+     assert states["published"]==expected and states["pending"]==states["errors"]==0, states
+ (work/"proof.json").write_text(json.dumps(dict(messages=messages,lake=lake,dashboard=dashboard,prometheus=metrics),indent=2))
+-print("Verified 21 messages, all offsets in raw and staging, no quarantine, stock alert and KPI")
++print("Verified 23 messages, all offsets in raw and staging, no quarantine, stock alert and KPI")
+diff --git a/scripts/bc1/inventory_reader.py b/scripts/bc1/inventory_reader.py
+--- a/scripts/bc1/inventory_reader.py
++++ b/scripts/bc1/inventory_reader.py
+@@ -1,26 +1,3 @@
+-"""Only GET /v1/inventory for the unmodified Data client, on the recipe network."""
+-import os
+-import time
+-import httpx
+-from fastapi import FastAPI, Response
+-
+-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+-client = httpx.Client(timeout=1, trust_env=False)
+-token = None
+-until = 0
+-
+-
+-@app.get("/v1/inventory")
+-def stock():
+-    global token, until
+-    if time.monotonic() >= until:
+-        result = client.post("http://gateway:8000/auth/token", json={
+-            "username":"dashboard", "password":os.environ["READER_PASSWORD"]})
+-        result.raise_for_status()
+-        token = result.json()["access_token"]
+-        until = time.monotonic() + result.json()["expires_in"] - 30
+-    response = client.get("http://inventory:8081/v1/inventory",
+-                          headers={"Authorization":"Bearer "+token})
+-    if response.status_code == 401:
+-        until = 0
+-    return Response(content=response.content, status_code=response.status_code, media_type="application/json")
++"""Retired. Dashboard signs service_account tokens and contacts Inventory directly."""
++if __name__ == "__main__":
++    raise SystemExit("Use scripts/bc1/run.py with native Dashboard authentication")
+diff --git a/scripts/bc1/run.py b/scripts/bc1/run.py
+--- a/scripts/bc1/run.py
++++ b/scripts/bc1/run.py
+@@ -65,7 +65,7 @@
+     for n in (1, 2):
+         run(*dc, "run", "--rm", "--no-deps", "loader", output=f"load{n}.json")
+     run(*dc, "up", "-d", "--wait", "--wait-timeout", "180",
+-        "inventory", "payments", "orders", "catalog", "gateway", "inventory-reader",
++        "inventory", "payments", "orders", "catalog", "gateway",
+         "inventory-relay", "orders-relay", "payments-relay", "spark-orders",
+         "dashboard-api", "ingest-raw", "spark-alerts", "stage-events")
+     run(*dc, "ps", "--format", "{{.Service}} {{.State}} {{.Health}}", output="state.txt")

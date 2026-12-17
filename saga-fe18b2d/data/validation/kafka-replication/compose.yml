@@ -1,0 +1,67 @@
+# Cluster Kafka à trois brokers pour la preuve de réplication, à part du Kafka de la plateforme.
+# Se lance par-dessus le compose racine pour partager son réseau, sans port publié sur l'hôte :
+#   docker compose -f docker-compose.yml -f data/validation/kafka-replication/compose.yml up -d kafka-r1 kafka-r2 kafka-r3
+x-broker: &broker
+  image: apache/kafka:3.9.1
+  healthcheck:
+    test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+    interval: 5s
+    timeout: 10s
+    retries: 20
+
+x-broker-env: &broker-env
+  CLUSTER_ID: bWFya2V0LXJlcGxpY2F0aQ
+  KAFKA_PROCESS_ROLES: broker,controller
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-r1:9093,2@kafka-r2:9093,3@kafka-r3:9093
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+  KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+  # Un réplica en retard ne devient jamais chef : plutôt une partition muette qu'un message acquitté perdu.
+  KAFKA_UNCLEAN_LEADER_ELECTION_ENABLE: "false"
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_LOG_DIRS: /var/lib/kafka/data
+  # Trois brokers à côté de Spark et de MinIO sur un portable : 512 Mo chacun suffisent au débit de la preuve.
+  KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+
+services:
+  kafka-r1:
+    <<: *broker
+    container_name: market-kafka-r1
+    environment:
+      <<: *broker-env
+      KAFKA_NODE_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-r1:9092
+    volumes:
+      - kafka_r1_data:/var/lib/kafka/data
+
+  kafka-r2:
+    <<: *broker
+    container_name: market-kafka-r2
+    environment:
+      <<: *broker-env
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-r2:9092
+    volumes:
+      - kafka_r2_data:/var/lib/kafka/data
+
+  kafka-r3:
+    <<: *broker
+    container_name: market-kafka-r3
+    environment:
+      <<: *broker-env
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-r3:9092
+    volumes:
+      - kafka_r3_data:/var/lib/kafka/data
+
+volumes:
+  kafka_r1_data:
+    name: market-kafka-r1-data
+  kafka_r2_data:
+    name: market-kafka-r2-data
+  kafka_r3_data:
+    name: market-kafka-r3-data

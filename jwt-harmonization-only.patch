@@ -1,0 +1,529 @@
+diff --git a/contracts/test_openapi.py b/contracts/test_openapi.py
+index fa4fd60..a76216a 100644
+--- a/contracts/test_openapi.py
++++ b/contracts/test_openapi.py
+@@ -161,7 +161,7 @@ from fastapi.testclient import TestClient
+ with patch("payments.main.create_pool", forbidden), patch("psycopg.connect",forbidden):
+  c=TestClient(create_app(Settings(password="offline-test-placeholder")))
+  from aquasave_runtime import bearer
+- c.headers["authorization"]=bearer("test","payment_operator")
++ c.headers["authorization"]=bearer("test",["admin"])
+  for path in ["0","-1","abc","2147483648"]:
+   r=c.get("/v1/payments/"+path); assert r.status_code==422
+  r=c.post("/v1/payments",json={}); assert r.status_code==422
+@@ -185,7 +185,7 @@ from django.test import Client
+ from orders.schemas.order import OrderResponse
+ with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers.order.get_runtime",forbidden),patch("psycopg.connect",forbidden):
+  from aquasave_runtime import bearer
+- c=Client(HTTP_AUTHORIZATION=bearer("test","order_operator"))
++ c=Client(HTTP_AUTHORIZATION=bearer("test",["admin"]))
+  assert c.get("/v1/orders?limit=0").status_code==422
+  r=c.put("/v1/orders")
+  assert r.status_code==405 and r["Allow"]=="GET, POST"
+@@ -206,6 +206,48 @@ with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers
+             self.assertEqual(result.returncode, 0, service + ": " + result.stderr.decode(errors="replace"))
+ 
+ 
++    def test_authorize_role_and_subject_matrix(self):
++        case = '''
++import os,sys,time,jwt
++from pathlib import Path
++os.environ["AQUASAVE_JWT_SECRET"]="x"*48
++sys.path.insert(0,str(Path(sys.argv[1]).parent))
++from aquasave_runtime import authorize,bearer,ISSUER,AUDIENCE
++def token(subject,roles,**over):
++    now=int(time.time())
++    claims=dict(iss=ISSUER,aud=AUDIENCE,sub=subject,roles=roles,iat=now,exp=now+600)
++    claims.update(over)
++    return "Bearer "+jwt.encode(claims,"x"*48,algorithm="HS256")
++def orders(subject,roles,method="GET",**over):
++    return authorize([token(subject,roles,**over)],"orders",method)
++assert orders("u",["admin"]) is None and orders("u",["admin"],"POST") is None
++for role in (["analyst"],["logistics"],["catalog_manager"],["customer"]):
++    assert orders("u",role)==403 and orders("u",role,"POST")==403
++assert orders("orders",["service_account"]) is None
++assert orders("orders",["service_account"],"POST") is None
++assert authorize([token("orders",["service_account"])],"payments","POST") is None
++assert authorize([token("dashboard",["service_account"])],"orders","GET")==403
++assert authorize([token("dashboard",["service_account"])],"payments","POST")==403
++assert authorize([token("random-service",["service_account"])],"orders","GET")==403
++for legacy in (["order_operator"],["payment_operator"],["logistics_operator"],["orders_service"],["viewer"],["data_service"]):
++    assert orders("u",legacy)==401
++assert orders("u",[])==401
++assert orders("u",["admin"],iss="wrong")==401
++assert orders("u",["admin"],aud="wrong")==401
++now=int(time.time())
++assert authorize(["Bearer "+jwt.encode(dict(iss=ISSUER,aud=AUDIENCE,sub="u",roles=["admin"],iat=now-700,exp=now-1),"x"*48,algorithm="HS256")],"orders","GET")==401
++assert authorize(["Bearer "+jwt.encode(dict(iss=ISSUER,aud=AUDIENCE,sub="u",roles=["admin"],iat=now,exp=now+600),"y"*48,algorithm="HS256")],"orders","GET")==401
++assert authorize(["Bearer "+jwt.encode(dict(iss=ISSUER,aud=AUDIENCE,sub="u",iat=now,exp=now+600),"x"*48,algorithm="HS256")],"orders","GET")==401
++assert authorize(["Bearer "+jwt.encode(dict(iss=ISSUER,aud=AUDIENCE,sub="u",role="admin",roles="admin",iat=now,exp=now+600),"x"*48,algorithm="HS256")],"orders","GET")==401
++assert authorize([],"orders","GET")==401
++claims=jwt.decode(bearer("u",["admin"]).removeprefix("Bearer "),options=dict(verify_signature=False))
++assert claims["roles"]==["admin"] and "role" not in claims
++'''
++        result = subprocess.run([str(export.service_python("payments")), "-I", "-B", "-c", case,
++                                 str(ROOT / "services" / "payments")], capture_output=True, timeout=60)
++        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
++
++
+ if __name__ == "__main__":
+     unittest.main()
+ 
+diff --git a/scripts/bc1/evidence.py b/scripts/bc1/evidence.py
+index b684f35..79ffbc6 100644
+--- a/scripts/bc1/evidence.py
++++ b/scripts/bc1/evidence.py
+@@ -53,7 +53,7 @@ assert lake["raw/kafka_events"]==lake["staging/events"]==[r[:3] for r in message
+ assert not lake["staging/quarantine_events"]
+ dashboard=json.loads(dc("exec","-T","dashboard-api","python","-",code='''
+ import os,jwt,time,urllib.request,json
+-token=jwt.encode(dict(sub="validation",roles=["analyst"],exp=int(time.time())+100),os.environ['JWT_SECRET'],algorithm='HS256')
++ now=int(time.time()); token=jwt.encode(dict(sub="validation",roles=["analyst"],iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+100),os.environ['JWT_SECRET'],algorithm='HS256')
+ out={}
+ for path in ['summary','alerts']:
+  req=urllib.request.Request('http://localhost:8000/v1/dashboard/'+path,headers={'Authorization':'Bearer '+token})
+diff --git a/services/aquasave_runtime.py b/services/aquasave_runtime.py
+index 4557814..31d2570 100644
+--- a/services/aquasave_runtime.py
++++ b/services/aquasave_runtime.py
+@@ -6,13 +6,18 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
+ 
+ ISSUER = "aquasave-gateway"
+ AUDIENCE = "aquasave-api"
++OFFICIAL_ROLES = frozenset({"admin", "catalog_manager", "analyst", "logistics", "service_account", "customer"})
++TECHNICAL_SUBJECTS = frozenset({"orders", "dashboard"})
+ SCOPES = {
+-    "viewer": set(),
+-    "catalog_manager": {"catalog:write"},
+-    "logistics_operator": {"inventory:read", "inventory:write"},
+-    "payment_operator": {"payments:read", "payments:write"},
+-    "order_operator": {"orders:read", "orders:write"},
+-    "orders_service": {"inventory:read", "inventory:write", "payments:write"},
++    "admin": {"orders:read", "orders:write", "payments:read", "payments:write"},
++    "catalog_manager": set(),
++    "analyst": set(),
++    "logistics": set(),
++    "customer": set(),
++}
++TECHNICAL_SCOPES = {
++    "orders": {"orders:read", "orders:write", "payments:read", "payments:write"},
++    "dashboard": set(),
+ }
+ 
+ 
+@@ -21,9 +26,11 @@ def signing_key():
+     return key if len(key) >= 32 else None
+ 
+ 
+-def bearer(subject, role, **overrides):
++def bearer(subject, roles, **overrides):
++    if isinstance(roles, str):
++        roles = [roles]
+     now = int(time.time())
+-    claims = dict(iss=ISSUER, aud=AUDIENCE, sub=subject, role=role, iat=now, exp=now+900)
++    claims = dict(iss=ISSUER, aud=AUDIENCE, sub=subject, roles=list(roles), iat=now, exp=now+900)
+     return "Bearer " + jwt.encode({**claims, **overrides}, signing_key(), algorithm="HS256")
+ 
+ 
+@@ -38,17 +45,25 @@ def authorize(headers, service, method):
+         return 401
+     try:
+         claims = jwt.decode(token, key, algorithms=["HS256"], issuer=ISSUER, audience=AUDIENCE,
+-                            options={"require": ["iss", "aud", "sub", "role", "iat", "exp"]})
+-        role = claims["role"]
+-        if (not isinstance(role, str) or role not in SCOPES or not claims["sub"]
+-                or not isinstance(claims["sub"], str)
++                            options={"require": ["iss", "aud", "sub", "roles", "iat", "exp"]})
++        raw_roles = claims["roles"]
++        subject = claims["sub"]
++        known = [role for role in raw_roles if isinstance(role, str) and role in OFFICIAL_ROLES] \
++            if isinstance(raw_roles, list) else []
++        if (not known or not subject or not isinstance(subject, str)
+                 or type(claims["iat"]) is not int or type(claims["exp"]) is not int
+                 or not 0 < claims["exp"] - claims["iat"] <= 900):
+             return 401
+     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
+         return 401
++    if "service_account" in known:
++        if subject not in TECHNICAL_SUBJECTS:
++            return 403
++        scopes = TECHNICAL_SCOPES[subject]
++    else:
++        scopes = set().union(*(SCOPES.get(role, set()) for role in known))
+     permission = "read" if method in ("GET", "HEAD") else "write"
+-    return None if f"{service}:{permission}" in SCOPES[role] else 403
++    return None if f"{service}:{permission}" in scopes else 403
+ 
+ 
+ class Telemetry:
+diff --git a/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java b/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
+index 06a8ce4..24950f3 100644
+--- a/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
++++ b/services/inventory/src/main/java/fr/aquasave/inventory/ServiceFilter.java
+@@ -67,12 +67,9 @@ public class ServiceFilter extends OncePerRequestFilter {
+         }
+     }
+ 
+-    private static final Set<String> KNOWN_ROLES = Set.of("admin", "logistics_operator", "orders_service",
+-            "order_operator", "analyst", "viewer", "payment_operator", "catalog_manager", "customer",
+-            "data_service");
+-    private static final Set<String> READ_ROLES = Set.of("logistics_operator", "orders_service", "order_operator",
+-            "analyst");
+-    private static final Set<String> RESERVATION_ROLES = Set.of("logistics_operator", "orders_service");
++    private static final Set<String> KNOWN_ROLES = Set.of("admin", "catalog_manager", "analyst", "logistics",
++            "service_account", "customer");
++    private static final Set<String> TECHNICAL_SUBJECTS = Set.of("orders", "dashboard");
+ 
+     private int authorize(HttpServletRequest request) {
+         if (key.length < 32) return 503;
+@@ -94,19 +91,17 @@ public class ServiceFilter extends OncePerRequestFilter {
+                     || claims.getSubject()==null || claims.getSubject().isEmpty()
+                     || claims.getNotBeforeTime()!=null && claims.getNotBeforeTime().toInstant().isAfter(Instant.now()))
+                 return 401;
+-            Set<String> roles = roles(raw, claims);
++            Set<String> roles = roles(raw);
+             if (roles.stream().noneMatch(KNOWN_ROLES::contains)) return 401;
+-            return permitted(roles, request.getMethod(), request.getRequestURI()) ? 0 : 403;
++            if (roles.contains("service_account") && !TECHNICAL_SUBJECTS.contains(claims.getSubject())) return 403;
++            return permitted(roles, claims.getSubject(), request.getMethod(), request.getRequestURI()) ? 0 : 403;
+         } catch (Exception invalid) {
+             return 401;
+         }
+     }
+ 
+-    private static Set<String> roles(java.util.Map<String, Object> raw,
+-            com.nimbusds.jwt.JWTClaimsSet claims) throws java.text.ParseException {
++    private static Set<String> roles(java.util.Map<String, Object> raw) {
+         Set<String> roles = new HashSet<>();
+-        String role = claims.getStringClaim("role");
+-        if (role != null && !role.isBlank()) roles.add(role);
+         if (raw.get("roles") instanceof List<?> list) {
+             for (Object entry : list) {
+                 if (entry instanceof String value && !value.isBlank()) roles.add(value);
+@@ -115,29 +110,24 @@ public class ServiceFilter extends OncePerRequestFilter {
+         return roles;
+     }
+ 
+-    private static boolean permitted(Set<String> roles, String method, String path) {
++    private static boolean permitted(Set<String> roles, String subject, String method, String path) {
+         if (roles.contains("admin")) {
+             return true;
+         }
+-        if ("GET".equals(method)) {
+-            if ("/v1/inventory".equals(path) && roles.contains("data_service")) {
+-                return true;
+-            }
+-            return roles.stream().anyMatch(READ_ROLES::contains);
+-        }
+-        if ("POST".equals(method) && (path.equals("/v1/reservations")
+-                || path.matches("/v1/reservations/[^/]+/(confirm|release)"))) {
+-            return roles.stream().anyMatch(RESERVATION_ROLES::contains);
++        boolean inventoryRead = "GET".equals(method) && "/v1/inventory".equals(path);
++        boolean reservation = "POST".equals(method) && ("/v1/reservations".equals(path)
++                || path.matches("/v1/reservations/[^/]+/(confirm|release)"));
++        if (roles.contains("service_account")) {
++            if ("dashboard".equals(subject)) return inventoryRead;
++            return inventoryRead || reservation;
+         }
+-        if (roles.contains("logistics_operator")) {
+-            if ("POST".equals(method) && (path.equals("/v1/warehouses") || path.equals("/v1/inventory"))) {
+-                return true;
+-            }
+-            if ("PUT".equals(method) && path.matches("/v1/inventory/[^/]+")) {
+-                return true;
+-            }
++        boolean reader = roles.contains("analyst") || roles.contains("logistics");
++        if ("GET".equals(method) && ("/v1/inventory".equals(path) || "/v1/warehouses".equals(path))) return reader;
++        if ("POST".equals(method) && ("/v1/warehouses".equals(path) || "/v1/inventory".equals(path))) {
++            return roles.contains("logistics");
+         }
+-        return false;
++        if ("PUT".equals(method) && path.matches("/v1/inventory/[^/]+")) return roles.contains("logistics");
++        return reservation && roles.contains("logistics");
+     }
+ 
+     @Override
+diff --git a/services/inventory/src/test/java/fr/aquasave/inventory/InventoryIntegrationTest.java b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryIntegrationTest.java
+index eb7eb14..b5d4c4d 100644
+--- a/services/inventory/src/test/java/fr/aquasave/inventory/InventoryIntegrationTest.java
++++ b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryIntegrationTest.java
+@@ -49,7 +49,7 @@ class InventoryIntegrationTest {
+             var now = java.time.Instant.now();
+             var claims = new com.nimbusds.jwt.JWTClaimsSet.Builder().subject("test").issuer("aquasave-gateway")
+                     .audience("aquasave-api").issueTime(java.util.Date.from(now))
+-                    .expirationTime(java.util.Date.from(now.plusSeconds(600))).claim("role",role).build();
++                    .expirationTime(java.util.Date.from(now.plusSeconds(600))).claim("roles",java.util.List.of(role)).build();
+             var jwt = new com.nimbusds.jwt.SignedJWT(new com.nimbusds.jose.JWSHeader(com.nimbusds.jose.JWSAlgorithm.HS256),claims);
+             jwt.sign(new com.nimbusds.jose.crypto.MACSigner(jwtSecret));
+             return "Bearer " + jwt.serialize();
+@@ -99,14 +99,14 @@ class InventoryIntegrationTest {
+     }
+ 
+     HttpRequest.Builder authorized(URI uri) {
+-        return HttpRequest.newBuilder(uri).header("Authorization", auth("logistics_operator"));
++        return HttpRequest.newBuilder(uri).header("Authorization", auth("logistics"));
+     }
+ 
+     @Test
+     void probesAndScopes() throws Exception {
+         var url = URI.create("http://127.0.0.1:" + port + "/v1/inventory");
+         assertThat(http.send(HttpRequest.newBuilder(url).build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(401);
+-        assertThat(http.send(HttpRequest.newBuilder(url).header("Authorization",auth("viewer")).build(),
++        assertThat(http.send(HttpRequest.newBuilder(url).header("Authorization",auth("customer")).build(),
+                 HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
+         assertThat(get("/ready").statusCode()).isEqualTo(200);
+         assertThat(get("/metrics").body()).contains("aquasave_service_ready 1.0", "aquasave_http_requests_total",
+diff --git a/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java
+index d73736d..2d87d41 100644
+--- a/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java
++++ b/services/inventory/src/test/java/fr/aquasave/inventory/InventoryPermissionsIntegrationTest.java
+@@ -44,12 +44,22 @@ class InventoryPermissionsIntegrationTest {
+     static final String audience = "aquasave-api";
+ 
+     static String auth(String role) {
+-        return authorization(Map.of("role", role), Instant.now(), Instant.now().plusSeconds(600), null, jwtSecret);
++        return authorization(Map.of("roles", List.of(role)), Instant.now(), Instant.now().plusSeconds(600), null,
++                jwtSecret);
+     }
+ 
+-    static String authRoles(String... roles) {
+-        return authorization(Map.of("roles", List.of(roles)), Instant.now(), Instant.now().plusSeconds(600), null,
+-                jwtSecret);
++    static String authSubject(String subject, Map<String, Object> claims) {
++        Instant now = Instant.now();
++        try {
++            var builder = new JWTClaimsSet.Builder().subject(subject).issuer(issuer).audience(audience)
++                    .issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(600)));
++            claims.forEach(builder::claim);
++            var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), builder.build());
++            jwt.sign(new MACSigner(jwtSecret));
++            return "Bearer " + jwt.serialize();
++        } catch (Exception e) {
++            throw new IllegalStateException(e);
++        }
+     }
+ 
+     static String authClaims(Map<String, Object> claims) {
+@@ -141,42 +151,37 @@ class InventoryPermissionsIntegrationTest {
+     }
+ 
+     @Test
+-    void rbacMatrixCoversAgreedRolesAndRouteFamilies() throws Exception {
+-        for (String role : List.of("admin", "logistics_operator", "orders_service", "order_operator", "analyst",
+-                "data_service")) {
++    void rbacMatrixCoversOfficialRolesAndRouteFamilies() throws Exception {
++        for (String role : List.of("admin", "analyst", "logistics")) {
+             assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(200);
+-            assertThat(call("GET", "/v1/inventory", authRoles(role), null).statusCode()).as(role).isEqualTo(200);
+-        }
+-        for (String role : List.of("admin", "logistics_operator", "orders_service", "order_operator", "analyst")) {
++            assertThat(call("GET", "/v1/inventory?product_id=101", auth(role), null).statusCode()).as(role)
++                    .isEqualTo(200);
+             assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(200);
+         }
+-        assertThat(call("GET", "/v1/warehouses", auth("data_service"), null).statusCode()).isEqualTo(403);
+-        for (String role : List.of("viewer", "payment_operator", "catalog_manager", "customer")) {
++        for (String role : List.of("catalog_manager", "customer")) {
+             assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(403);
+             assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(403);
+         }
+ 
+-        for (String role : List.of("admin", "logistics_operator")) {
++        for (String role : List.of("admin", "logistics")) {
+             assertThat(call("POST", "/v1/warehouses", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
+             assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
+             assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
+         }
+-        for (String role : List.of("orders_service", "order_operator", "analyst", "data_service", "viewer",
+-                "payment_operator", "catalog_manager", "customer")) {
++        for (String role : List.of("analyst", "catalog_manager", "customer")) {
+             assertThat(call("POST", "/v1/warehouses", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
+             assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
+             assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
+         }
+ 
+-        for (String role : List.of("admin", "logistics_operator", "orders_service")) {
++        for (String role : List.of("admin", "logistics")) {
+             assertThat(call("POST", "/v1/reservations", auth(role), "{}").statusCode()).as(role).isEqualTo(400);
+             assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", auth(role), null)
+                     .statusCode()).as(role).isEqualTo(404);
+             assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", auth(role), null)
+                     .statusCode()).as(role).isEqualTo(404);
+         }
+-        for (String role : List.of("order_operator", "analyst", "data_service", "viewer", "payment_operator",
+-                "catalog_manager", "customer")) {
++        for (String role : List.of("analyst", "catalog_manager", "customer")) {
+             assertThat(call("POST", "/v1/reservations", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
+             assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", auth(role), null)
+                     .statusCode()).as(role).isEqualTo(403);
+@@ -187,45 +192,59 @@ class InventoryPermissionsIntegrationTest {
+     }
+ 
+     @Test
+-    void requiredRegressionsAndTokenValidation() throws Exception {
+-        for (String role : List.of("order_operator", "analyst")) {
+-            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(200);
+-            assertThat(call("POST", "/v1/inventory", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
+-            assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(403);
+-        }
++    void technicalServiceAccountsAreRestrictedBySubject() throws Exception {
++        String dashboard = authSubject("dashboard", Map.of("roles", List.of("service_account")));
++        assertThat(call("GET", "/v1/inventory", dashboard, null).statusCode()).isEqualTo(200);
++        assertThat(call("GET", "/v1/inventory?product_id=101", dashboard, null).statusCode()).isEqualTo(200);
++        assertThat(call("GET", "/v1/warehouses", dashboard, null).statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/warehouses", dashboard, "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/inventory", dashboard, "{}").statusCode()).isEqualTo(403);
++        assertThat(call("PUT", "/v1/inventory/101", dashboard, "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations", dashboard, "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", dashboard, null)
++                .statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", dashboard, null)
++                .statusCode()).isEqualTo(403);
+ 
+-        assertThat(call("GET", "/v1/inventory", auth("data_service"), null).statusCode()).isEqualTo(200);
+-        assertThat(call("GET", "/v1/inventory", authRoles("data_service"), null).statusCode()).isEqualTo(200);
+-        assertThat(call("GET", "/v1/inventory?product_id=101", auth("data_service"), null).statusCode())
+-                .isEqualTo(200);
+-        assertThat(call("GET", "/v1/warehouses", auth("data_service"), null).statusCode()).isEqualTo(403);
+-        assertThat(call("POST", "/v1/warehouses", auth("data_service"), "{}").statusCode()).isEqualTo(403);
+-        assertThat(call("POST", "/v1/inventory", auth("data_service"), "{}").statusCode()).isEqualTo(403);
+-        assertThat(call("PUT", "/v1/inventory/101", auth("data_service"), "{}").statusCode()).isEqualTo(403);
+-        assertThat(call("POST", "/v1/reservations", auth("data_service"), "{}").statusCode()).isEqualTo(403);
+-        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm",
+-                auth("data_service"), null).statusCode()).isEqualTo(403);
+-        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release",
+-                auth("data_service"), null).statusCode()).isEqualTo(403);
+-
+-        assertThat(call("GET", "/v1/inventory", auth("logistics_operator"), null).statusCode()).isEqualTo(200);
+-        assertThat(call("POST", "/v1/warehouses", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
+-        assertThat(call("POST", "/v1/inventory", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
+-        assertThat(call("PUT", "/v1/inventory/101", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
+-        assertThat(call("POST", "/v1/reservations", auth("logistics_operator"), "{}").statusCode()).isEqualTo(400);
+-        assertThat(call("GET", "/v1/inventory", auth("orders_service"), null).statusCode()).isEqualTo(200);
+-        assertThat(call("POST", "/v1/warehouses", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
+-        assertThat(call("POST", "/v1/inventory", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
+-        assertThat(call("PUT", "/v1/inventory/101", auth("orders_service"), "{}").statusCode()).isEqualTo(403);
+-        assertThat(call("POST", "/v1/reservations", auth("orders_service"), "{}").statusCode()).isEqualTo(400);
+-        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm",
+-                auth("orders_service"), null).statusCode()).isEqualTo(404);
+-        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release",
+-                auth("orders_service"), null).statusCode()).isEqualTo(404);
+-        for (String role : List.of("viewer", "customer")) {
+-            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(403);
+-            assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(403);
++        String orders = authSubject("orders", Map.of("roles", List.of("service_account")));
++        assertThat(call("GET", "/v1/inventory", orders, null).statusCode()).isEqualTo(200);
++        assertThat(call("GET", "/v1/warehouses", orders, null).statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/inventory", orders, "{}").statusCode()).isEqualTo(403);
++        assertThat(call("PUT", "/v1/inventory/101", orders, "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/warehouses", orders, "{}").statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations", orders, "{}").statusCode()).isEqualTo(400);
++        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/confirm", orders, null)
++                .statusCode()).isEqualTo(404);
++        assertThat(call("POST", "/v1/reservations/" + UUID.randomUUID() + "/release", orders, null)
++                .statusCode()).isEqualTo(404);
++
++        String unknown = authSubject("random-service", Map.of("roles", List.of("service_account")));
++        assertThat(call("GET", "/v1/inventory", unknown, null).statusCode()).isEqualTo(403);
++        assertThat(call("POST", "/v1/reservations", unknown, "{}").statusCode()).isEqualTo(403);
++        assertThat(call("GET", "/v1/inventory", authSubject("", Map.of("roles", List.of("service_account"))), null)
++                .statusCode()).isEqualTo(401);
++        assertStockUnchanged();
++    }
++
++    @Test
++    void legacyRolesAreRejectedWithoutAdminConversion() throws Exception {
++        for (String role : List.of("viewer", "order_operator", "payment_operator", "logistics_operator",
++                "orders_service", "data_service")) {
++            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(401);
++            assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(401);
++            assertThat(call("POST", "/v1/reservations", auth(role), "{}").statusCode()).as(role).isEqualTo(401);
++            assertThat(call("PUT", "/v1/inventory/101", auth(role), "{}").statusCode()).as(role).isEqualTo(401);
+         }
++        assertStockUnchanged();
++    }
++
++    @Test
++    void requiredRegressionsAndTokenValidation() throws Exception {
++        assertThat(call("GET", "/v1/inventory", auth("analyst"), null).statusCode()).isEqualTo(200);
++        assertThat(call("POST", "/v1/inventory", auth("analyst"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("PUT", "/v1/inventory/101", auth("analyst"), "{}").statusCode()).isEqualTo(403);
++        assertThat(call("GET", "/v1/inventory", auth("customer"), null).statusCode()).isEqualTo(403);
++        assertThat(call("GET", "/v1/warehouses", auth("customer"), null).statusCode()).isEqualTo(403);
+ 
+         assertThat(call("GET", "/v1/inventory", null, null).statusCode()).isEqualTo(401);
+         for (String authorization : List.of("Basic invalid", "Bearer not-a-jwt", auth("admin") + "tampered")) {
+@@ -237,16 +256,16 @@ class InventoryPermissionsIntegrationTest {
+         assertThat(call("GET", "/v1/inventory", authClaims(Map.of("roles", "admin")), null).statusCode())
+                 .isEqualTo(401);
+         Instant now = Instant.now();
+-        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
++        assertThat(call("GET", "/v1/inventory", authorization(Map.of("roles", List.of("admin")),
+                 now.minusSeconds(600), now.minusSeconds(1), null, jwtSecret), null).statusCode()).isEqualTo(401);
+-        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
++        assertThat(call("GET", "/v1/inventory", authorization(Map.of("roles", List.of("admin")),
+                 now, now.plusSeconds(60), now.plusSeconds(30), jwtSecret), null).statusCode()).isEqualTo(401);
+-        assertThat(call("GET", "/v1/inventory", authorization(Map.of("role", "admin"),
++        assertThat(call("GET", "/v1/inventory", authorization(Map.of("roles", List.of("admin")),
+                 now, now.plusSeconds(600), null, UUID.randomUUID().toString()), null).statusCode()).isEqualTo(401);
+-        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("role", "admin"),
++        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("roles", List.of("admin")),
+                 "wrong-issuer", audience, now, now.plusSeconds(600), null, jwtSecret), null).statusCode())
+                 .isEqualTo(401);
+-        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("role", "admin"),
++        assertThat(call("GET", "/v1/inventory", authorizationFor(Map.of("roles", List.of("admin")),
+                 issuer, "wrong-audience", now, now.plusSeconds(600), null, jwtSecret), null).statusCode())
+                 .isEqualTo(401);
+         assertStockUnchanged();
+diff --git a/services/orders/orders/clients/http.py b/services/orders/orders/clients/http.py
+index 9a16be4..973ec8e 100644
+--- a/services/orders/orders/clients/http.py
++++ b/services/orders/orders/clients/http.py
+@@ -51,7 +51,7 @@ class HttpClient:
+                     try:
+                         headers = {"Idempotency-Key": key} if key else {}
+                         if path != "/graphql":
+-                            headers["Authorization"] = bearer("orders", "orders_service")
++                            headers["Authorization"] = bearer("orders", ["service_account"])
+                         if correlation_id:
+                             headers["X-Correlation-ID"] = str(correlation_id)
+                         response = self.client.post(path, json=body, headers=headers)
+diff --git a/services/orders/tests/conftest.py b/services/orders/tests/conftest.py
+index 69808e7..1b5cdb8 100644
+--- a/services/orders/tests/conftest.py
++++ b/services/orders/tests/conftest.py
+@@ -195,7 +195,7 @@ def clean(platform):
+ @pytest.fixture
+ def client():
+     from aquasave_runtime import bearer
+-    return Client(raise_request_exception=False, HTTP_AUTHORIZATION=bearer("tests","order_operator"))
++    return Client(raise_request_exception=False, HTTP_AUTHORIZATION=bearer("tests",["admin"]))
+ 
+ 
+ @pytest.fixture
+diff --git a/services/payments/tests/conftest.py b/services/payments/tests/conftest.py
+index 00d0ae9..dfa9195 100644
+--- a/services/payments/tests/conftest.py
++++ b/services/payments/tests/conftest.py
+@@ -81,7 +81,7 @@ def app(postgres):
+ def client(app):
+     with TestClient(app, raise_server_exceptions=False) as test_client:
+         from aquasave_runtime import bearer
+-        test_client.headers["authorization"] = bearer("tests","payment_operator")
++        test_client.headers["authorization"] = bearer("tests",["admin"])
+         yield test_client
+ 
+ 
+diff --git a/services/payments/tests/test_payments.py b/services/payments/tests/test_payments.py
+index f7f15de..1ccc73c 100644
+--- a/services/payments/tests/test_payments.py
++++ b/services/payments/tests/test_payments.py
+@@ -241,7 +241,7 @@ def test_unavailable_database_is_503_without_credentials():
+         settings = Settings(password="private-test-password", port=blocked.getsockname()[1])
+         with TestClient(create_app(settings), raise_server_exceptions=False) as local:
+             from aquasave_runtime import bearer
+-            response = local.get("/v1/payments/1", headers={"Authorization":bearer("tests","payment_operator")})
++            response = local.get("/v1/payments/1", headers={"Authorization":bearer("tests",["admin"])})
+     assert response.status_code == 503 and "private-test-password" not in response.text
+ 
+ 

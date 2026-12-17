@@ -1,0 +1,440 @@
+openapi: 3.1.0
+info:
+  title: AquaSave Auth
+  version: 1.0.0
+  description: Comptes, rôles et jetons AquaSave. Jeton d'accès JWT HS256 de 15 min,
+    émetteur aquasave-auth, audience aquasave-api ; jeton de renouvellement opaque
+    avec rotation.
+paths:
+  /v1/auth/login:
+    post:
+      summary: Login
+      operationId: login_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Identifiants ou jeton de renouvellement refusés
+  /v1/auth/refresh:
+    post:
+      summary: Refresh
+      operationId: refresh_v1_auth_refresh_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refresh'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Identifiants ou jeton de renouvellement refusés
+  /v1/auth/logout:
+    post:
+      summary: Logout
+      operationId: logout_v1_auth_logout_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refresh'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/auth/me:
+    get:
+      summary: Me
+      operationId: me_v1_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          description: Jeton absent, invalide ou expiré
+      security:
+      - bearerAuth: []
+  /v1/admin/users:
+    post:
+      summary: Create User
+      operationId: create_user_v1_admin_users_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewUser'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Jeton absent, invalide ou expiré
+        '403':
+          description: Rôle insuffisant
+        '409':
+          description: Identifiant déjà utilisé
+      security:
+      - bearerAuth: []
+  /v1/admin/roles:
+    post:
+      summary: Assign Role
+      operationId: assign_role_v1_admin_roles_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignment'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Jeton absent, invalide ou expiré
+        '403':
+          description: Rôle insuffisant
+      security:
+      - bearerAuth: []
+  /v1/internal/customers:
+    post:
+      summary: Create Customer
+      operationId: create_customer_v1_internal_customers_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewCustomer'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Jeton absent, invalide ou expiré
+        '403':
+          description: Rôle insuffisant
+        '409':
+          description: Identifiant déjà utilisé
+      security:
+      - bearerAuth: []
+  /health:
+    get:
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /ready:
+    get:
+      summary: Ready
+      operationId: ready_ready_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /metrics:
+    get:
+      summary: Metrics
+      operationId: metrics_metrics_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+components:
+  schemas:
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    Login:
+      properties:
+        username:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Username
+        password:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - username
+      - password
+      title: Login
+    NewCustomer:
+      properties:
+        username:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_.-]{2,63}$
+          title: Username
+        password:
+          type: string
+          maxLength: 256
+          minLength: 12
+          title: Password
+        customer_id:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Customer Id
+      additionalProperties: false
+      type: object
+      required:
+      - username
+      - password
+      - customer_id
+      title: NewCustomer
+    NewUser:
+      properties:
+        username:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_.-]{2,63}$
+          title: Username
+        password:
+          type: string
+          maxLength: 256
+          minLength: 12
+          title: Password
+        role:
+          type: string
+          enum:
+          - admin
+          - catalog_manager
+          - analyst
+          - logistics
+          title: Role
+      additionalProperties: false
+      type: object
+      required:
+      - username
+      - password
+      - role
+      title: NewUser
+    Profile:
+      properties:
+        username:
+          type: string
+          title: Username
+        role:
+          type: string
+          enum:
+          - admin
+          - catalog_manager
+          - analyst
+          - logistics
+          - service_account
+          - customer
+          title: Role
+        customer_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Customer Id
+      type: object
+      required:
+      - username
+      - role
+      title: Profile
+    Refresh:
+      properties:
+        refresh_token:
+          type: string
+          maxLength: 200
+          minLength: 20
+          title: Refresh Token
+      additionalProperties: false
+      type: object
+      required:
+      - refresh_token
+      title: Refresh
+    RoleAssignment:
+      properties:
+        username:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_.-]{2,63}$
+          title: Username
+        role:
+          type: string
+          enum:
+          - admin
+          - catalog_manager
+          - analyst
+          - logistics
+          title: Role
+      additionalProperties: false
+      type: object
+      required:
+      - username
+      - role
+      title: RoleAssignment
+    Tokens:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        refresh_token:
+          type: string
+          title: Refresh Token
+        token_type:
+          type: string
+          const: bearer
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+        role:
+          type: string
+          enum:
+          - admin
+          - catalog_manager
+          - analyst
+          - logistics
+          - service_account
+          - customer
+          title: Role
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - expires_in
+      - role
+      title: Tokens
+    User:
+      properties:
+        username:
+          type: string
+          title: Username
+        role:
+          type: string
+          enum:
+          - admin
+          - catalog_manager
+          - analyst
+          - logistics
+          - service_account
+          - customer
+          title: Role
+        customer_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Customer Id
+      type: object
+      required:
+      - username
+      - role
+      title: User
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+servers:
+- url: http://auth:8084
+

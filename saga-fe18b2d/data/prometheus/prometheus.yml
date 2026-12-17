@@ -1,0 +1,31 @@
+# Cibles de la partie data, à reprendre dans la configuration Prometheus d'observability/.
+# Le tableau Grafana qui les lit : data/grafana/data-pipeline.json.
+# Cible de l'énoncé : panne -> alerte en moins de 10 s. Pire cas = attente de la collecte suivante + échec de la
+# collecte (un conteneur arrêté sort du DNS de Docker, la collecte attend alors son délai) + évaluation des règles.
+# Avec 5 s / 4 s / 5 s on arrivait à 14 s ; ici 3 + délai du job + 1 : Spark 5 s, exporteur 6 s, API 7 s.
+global:
+  scrape_interval: 3s
+  scrape_timeout: 3s
+  evaluation_interval: 1s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  # Lit Kafka (1 s au plus quand il ne répond pas) et les checkpoints dans MinIO à chaque collecte.
+  - job_name: data-exporter
+    scrape_timeout: 2s
+    static_configs:
+      - targets: ["data-exporter:9108"]
+  # Métriques en mémoire, réponse en quelques millisecondes.
+  - job_name: spark
+    scrape_timeout: 1s
+    static_configs:
+      - targets: ["spark-orders:9108", "spark-alerts:9108", "spark-payments:9108", "payment-failures:9108",
+                  "ingest-raw:9108", "stage-events:9108"]
+  # /metrics peut prendre 2,1 s quand MinIO ne répond pas : un délai plus court ferait passer l'API pour arrêtée
+  # alors qu'elle répond aquasave_service_ready 0.
+  - job_name: dashboard-api
+    scrape_timeout: 3s
+    static_configs:
+      - targets: ["dashboard-api:8000"]

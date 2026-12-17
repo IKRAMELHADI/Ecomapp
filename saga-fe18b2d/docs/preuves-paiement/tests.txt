@@ -1,0 +1,33 @@
+﻿mvn2  [INFO] Tests run: 150, Failures: 0, Errors: 0, Skipped: 0
+orders4  60 passed in 156.84s (0:02:36)
+pay3  64 passed, 1 warning in 15.00s
+spec3  13 passed, 5 subtests passed in 11.61s
+data3  39 passed in 3.48s
+ui  ℹ pass 11
+ui  ℹ fail 0
+build  ✓ built in 8.25s
+check2  3 valid OpenAPI contracts checked; no drift
+events  45 passed in 0.43s
+root  Ran 21 tests in 0.886s
+root  OK
+twin  ok
+twin  Ran 9 tests in 4.936s
+twin  OK
+smartstock  SmartStock browser checks passed
+digital_twin  Chrome passed
+stack2  customers 201
+stack2  login 200
+stack2  orders 201
+stack2  pay 200
+stack2  cancel 200
+stack2  cancel 200
+stack2  cancel 200
+stack2  orders 201
+stack2  pay 200
+stack2  orders 201
+stack2  pay 200
+stack2  cancel 200
+stack2  cancel 200
+stack2  cancel 503
+stack2  cancel 200
+stack2  Chrome and Kafka OK

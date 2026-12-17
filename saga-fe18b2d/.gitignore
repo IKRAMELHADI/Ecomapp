@@ -1,0 +1,54 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local environment secrets
+
+# MongoDB backups
+/backups/
+*.archive.gz
+# Olist raw dataset
+data/raw/olist/
+# Generated datasets
+data/generated/
+# Python cache
+*.pyc
+# Python virtual environments
+# PostgreSQL backups
+database/postgres/backups/
+# Java build outputs
+**/target/
+
+!.env.example
+
+# Olist raw dataset
+data/raw/olist/
+
+# Generated datasets
+data/generated/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Python virtual environments
+.venv/
+venv/
+# PostgreSQL backups
+database/postgres/backups/
+
+# Java build outputs
+**/target/
+
+# Secrets d'intégration (jamais versionnés)
+secrets/
+
+# Artefacts d'intégration
+docs/preuves/integration/
+/.venv-business/
+/docs/preuves/integration-local/

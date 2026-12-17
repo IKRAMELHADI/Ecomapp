@@ -1,0 +1,78 @@
+{
+  "chrome": "158.0.8127.108",
+  "catalog": {
+    "url": "http://127.0.0.1:15173/#catalog",
+    "status": 200,
+    "products": 1,
+    "title": "AquaSave · Gestion du catalogue",
+    "services": [
+      "orders"
+    ]
+  },
+  "overview": {
+    "url": "http://127.0.0.1:15173/#overview",
+    "status": null,
+    "products": 0,
+    "title": "AquaSave · Gestion du catalogue",
+    "services": [
+      "orders"
+    ]
+  },
+  "orders": {
+    "url": "http://127.0.0.1:15173/#orders",
+    "status": null,
+    "products": 0,
+    "title": "AquaSave · Gestion du catalogue",
+    "services": [
+      "orders"
+    ]
+  },
+  "logistics": {
+    "url": "http://127.0.0.1:15173/#logistics",
+    "status": null,
+    "products": 0,
+    "title": "AquaSave · Gestion du catalogue",
+    "services": [
+      "orders",
+      "inventory"
+    ]
+  },
+  "observability": {
+    "url": "http://127.0.0.1:15173/#observability",
+    "status": null,
+    "products": 0,
+    "title": "AquaSave · Gestion du catalogue",
+    "services": [
+      "orders"
+    ]
+  },
+  "prometheus": {
+    "url": "http://127.0.0.1:19090/targets",
+    "status": 200,
+    "products": 0,
+    "title": "Prometheus Time Series Collection and Processing Server",
+    "services": [
+      "orders",
+      "inventory",
+      "payments"
+    ]
+  },
+  "grafana": {
+    "url": "http://127.0.0.1:13000/d/aquasave-platform/aquasave?from=now-5m&to=now",
+    "status": 200,
+    "products": 0,
+    "title": "AquaSave · Platform Observability - AquaSave - Dashboards - Grafana",
+    "services": []
+  },
+  "metier": {
+    "url": "http://127.0.0.1:13000/d/aqua-metier/aquasave?from=now-5m&to=now",
+    "status": 200,
+    "products": 0,
+    "title": "AquaSave · Services métier - AquaSave - Dashboards - Grafana",
+    "services": [
+      "orders",
+      "inventory",
+      "payments"
+    ]
+  }
+}

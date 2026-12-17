@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="640" viewBox="0 0 920 640">
+<rect width="920" height="640" fill="#f3f8f6" rx="18"/>
+<g font-family="Arial,sans-serif" fill="#103c39" font-size="15">
+<text x="30" y="46" font-size="24" font-weight="bold">Latence du moteur p95 (ns)</text>
+<text x="30" y="75">100 000 demandes synthétiques · moyenne de 10 graines</text>
+<text x="30" y="110" fill="#829caa" font-weight="bold">FIRST_FIT</text>
+<text x="275" y="110" fill="#3274bd" font-weight="bold">MAX_AVAILABLE</text>
+<text x="520" y="110" fill="#08775f" font-weight="bold">SMARTSTOCK</text>
+<text x="30" y="168">Uniforme</text>
+<rect x="193" y="138" width="442.50" height="13" rx="3" fill="#829caa"/>
+<text x="645.50" y="150">960.000</text>
+<rect x="193" y="158" width="539.30" height="13" rx="3" fill="#3274bd"/>
+<text x="742.30" y="170">1170.000</text>
+<rect x="193" y="178" width="483.98" height="13" rx="3" fill="#08775f"/>
+<text x="686.98" y="190">1050.000</text>
+<text x="30" y="249">Concentrée</text>
+<rect x="193" y="219" width="447.11" height="13" rx="3" fill="#829caa"/>
+<text x="650.11" y="231">970.000</text>
+<rect x="193" y="239" width="590.00" height="13" rx="3" fill="#3274bd"/>
+<text x="793.00" y="251">1280.000</text>
+<rect x="193" y="259" width="530.08" height="13" rx="3" fill="#08775f"/>
+<text x="733.08" y="271">1150.000</text>
+<text x="30" y="330">Déséquilibre</text>
+<rect x="193" y="300" width="405.62" height="13" rx="3" fill="#829caa"/>
+<text x="608.62" y="312">880.000</text>
+<rect x="193" y="320" width="585.39" height="13" rx="3" fill="#3274bd"/>
+<text x="788.39" y="332">1270.000</text>
+<rect x="193" y="340" width="534.69" height="13" rx="3" fill="#08775f"/>
+<text x="737.69" y="352">1160.000</text>
+<text x="30" y="411">Pénurie</text>
+<rect x="193" y="381" width="419.45" height="13" rx="3" fill="#829caa"/>
+<text x="622.45" y="393">910.000</text>
+<rect x="193" y="401" width="511.64" height="13" rx="3" fill="#3274bd"/>
+<text x="714.64" y="413">1110.000</text>
+<rect x="193" y="421" width="470.16" height="13" rx="3" fill="#08775f"/>
+<text x="673.16" y="433">1020.000</text>
+<text x="30" y="492">Seuil critique</text>
+<rect x="193" y="462" width="414.84" height="13" rx="3" fill="#829caa"/>
+<text x="617.84" y="474">900.000</text>
+<rect x="193" y="482" width="460.94" height="13" rx="3" fill="#3274bd"/>
+<text x="663.94" y="494">1000.000</text>
+<rect x="193" y="502" width="479.38" height="13" rx="3" fill="#08775f"/>
+<text x="682.38" y="514">1040.000</text>
+<text x="30" y="573">Montée en charge</text>
+<rect x="193" y="543" width="442.50" height="13" rx="3" fill="#829caa"/>
+<text x="645.50" y="555">960.000</text>
+<rect x="193" y="563" width="520.86" height="13" rx="3" fill="#3274bd"/>
+<text x="723.86" y="575">1130.000</text>
+<rect x="193" y="583" width="516.25" height="13" rx="3" fill="#08775f"/>
+<text x="719.25" y="595">1120.000</text>
+</g></svg>

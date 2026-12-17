@@ -1,0 +1,17 @@
+# Cible de l'énoncé : panne -> alerte en moins de 10 s. Réglage mesuré côté data (data/prometheus/prometheus.yml) :
+# collecte toutes les 3 s, évaluation toutes les 1 s. 3 s de délai : l'API Dashboard met 2,1 s quand MinIO tombe.
+global:
+  scrape_interval: 3s
+  scrape_timeout: 3s
+  evaluation_interval: 1s
+
+rule_files:
+  - alerts.yml
+  - /etc/prometheus/data/alerts.yml
+
+scrape_configs:
+  - job_name: aquasave
+    honor_labels: false
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets.json

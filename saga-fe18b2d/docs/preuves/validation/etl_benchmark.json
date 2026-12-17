@@ -1,0 +1,217 @@
+{
+  "started_utc": "2026-12-16T13:13:57.852458+00:00",
+  "container": "aquasave-etl-fb4eedb4c2b0",
+  "scope": "Three PostgreSQL load methods on identical Olist order-item data",
+  "storage": "tmpfs, no project volumes, no published ports, network none",
+  "source": {
+    "path": "data/raw/olist/olist_order_items_dataset.csv",
+    "sha256": "0bc4d068c4fe38cbb01bd90e8746e3c613fe7b4baef75fab7b0e329701c3e279",
+    "rows": 112650
+  },
+  "method": {
+    "table": "bench.order_items",
+    "columns": [
+      "order_id",
+      "order_item_id",
+      "product_id",
+      "seller_id",
+      "shipping_limit_date",
+      "price",
+      "freight_value"
+    ],
+    "repetitions": 3,
+    "order": "round-robin: insert_individual, insert_batch_1000, copy",
+    "insert_individual": "one INSERT per row, psql autocommit",
+    "insert_batch_1000": "1000-row multi-row INSERT, one transaction",
+    "copy": "single psql \\copy from the same CSV, one transaction",
+    "timing": "wall clock around docker exec of the load command only"
+  },
+  "runs": [
+    {
+      "repetition": 1,
+      "method": "insert_individual",
+      "elapsed_sec": 7.330849,
+      "rows": 112650,
+      "rows_per_sec": 15366.57,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    },
+    {
+      "repetition": 1,
+      "method": "insert_batch_1000",
+      "elapsed_sec": 0.805017,
+      "rows": 112650,
+      "rows_per_sec": 139934.9,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    },
+    {
+      "repetition": 1,
+      "method": "copy",
+      "elapsed_sec": 0.219194,
+      "rows": 112650,
+      "rows_per_sec": 513929.0,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    },
+    {
+      "repetition": 2,
+      "method": "insert_individual",
+      "elapsed_sec": 7.213029,
+      "rows": 112650,
+      "rows_per_sec": 15617.57,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    },
+    {
+      "repetition": 2,
+      "method": "insert_batch_1000",
+      "elapsed_sec": 0.764782,
+      "rows": 112650,
+      "rows_per_sec": 147296.86,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    },
+    {
+      "repetition": 2,
+      "method": "copy",
+      "elapsed_sec": 0.230888,
+      "rows": 112650,
+      "rows_per_sec": 487898.26,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    },
+    {
+      "repetition": 3,
+      "method": "insert_individual",
+      "elapsed_sec": 7.207927,
+      "rows": 112650,
+      "rows_per_sec": 15628.63,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    },
+    {
+      "repetition": 3,
+      "method": "insert_batch_1000",
+      "elapsed_sec": 0.750079,
+      "rows": 112650,
+      "rows_per_sec": 150184.28,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    },
+    {
+      "repetition": 3,
+      "method": "copy",
+      "elapsed_sec": 0.21757,
+      "rows": 112650,
+      "rows_per_sec": 517763.45,
+      "integrity": {
+        "rows": 112650,
+        "price_total": "13591643.70",
+        "freight_total": "2251909.54",
+        "md5": "af2eb0eda049adb7e8005db609aa7800"
+      },
+      "integrity_ok": true
+    }
+  ],
+  "checks": {
+    "source_rows_112650": true,
+    "three_methods_three_rounds": true,
+    "all_integrity_checks_pass": true,
+    "copy_fastest_on_median": true,
+    "cleanup": true
+  },
+  "expected": {
+    "rows": 112650,
+    "price_total": "13591643.70",
+    "freight_total": "2251909.54",
+    "md5": "af2eb0eda049adb7e8005db609aa7800"
+  },
+  "image": "sha256:fe03a7605299a34ddf5e4f285dff78c3d7190a576b3c6b46f2fcff69f4bffd54",
+  "generated": {
+    "individual_sql_bytes": 30778509,
+    "batch_sql_bytes": 16261251,
+    "batch_size": 1000
+  },
+  "postgres_version": "16.14 (Debian 16.14-1.pgdg13+1)",
+  "status": "OK",
+  "updated_utc": "2026-12-16T13:14:31.702934+00:00",
+  "summary": {
+    "insert_individual": {
+      "samples_sec": [
+        7.330849,
+        7.213029,
+        7.207927
+      ],
+      "median_sec": 7.213029,
+      "min_sec": 7.207927,
+      "max_sec": 7.330849,
+      "median_rows_per_sec": 15617.57,
+      "integrity_all_ok": true
+    },
+    "insert_batch_1000": {
+      "samples_sec": [
+        0.805017,
+        0.764782,
+        0.750079
+      ],
+      "median_sec": 0.764782,
+      "min_sec": 0.750079,
+      "max_sec": 0.805017,
+      "median_rows_per_sec": 147296.88,
+      "integrity_all_ok": true
+    },
+    "copy": {
+      "samples_sec": [
+        0.219194,
+        0.230888,
+        0.21757
+      ],
+      "median_sec": 0.219194,
+      "min_sec": 0.21757,
+      "max_sec": 0.230888,
+      "median_rows_per_sec": 513928.3,
+      "integrity_all_ok": true
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "recorded_at": "2026-12-12T13:41:32.720361+00:00",
+  "source_namespace": "catalog.products",
+  "restore_namespace": "aquasave_restore_check.products",
+  "restore_server_version": "8.3.13",
+  "isolation": "temporary Docker container with no network or persistent volume",
+  "documents": 3,
+  "product_ids": [
+    "1",
+    "2",
+    "3"
+  ],
+  "active_products": 2,
+  "inactive_products": 1,
+  "products_with_attributes": 3,
+  "index_names": [
+    "_id_",
+    "active_1_product_id_1",
+    "category_1_active_1_product_id_1",
+    "name_text_description_text",
+    "product_id_1"
+  ],
+  "checks": [
+    "documents and BSON types match",
+    "index definitions match",
+    "source snapshot unchanged"
+  ],
+  "archive_bytes": 845,
+  "archive_sha256": "443a13bd7d1abe1e38030a1709065f9f781886ca78a614c2a858d8e1c8835971"
+}

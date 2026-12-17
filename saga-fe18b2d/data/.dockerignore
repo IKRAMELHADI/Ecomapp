@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# Scripts de preuve lancés depuis l'hôte et leurs résultats : rien à faire dans l'image.
+validation/
+# Fichiers sources Olist (121 Mo) : déposés dans MinIO par le job batch, pas copiés dans l'image.
+raw/
+# API Dashboard : image à part (data/api).
+api/
+# Collecteur web : image à part (data/collector).
+collector/

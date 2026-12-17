@@ -1,0 +1,30 @@
+{
+  "date_utc": "2026-12-12T18:16:05.342931+00:00",
+  "cible": "PostgreSQL de développement, docker-compose.yml, 127.0.0.1:5433",
+  "attendu": "Connexion TCP inventory_service et lecture inventory.stock en READ ONLY",
+  "sql": "BEGIN READ ONLY;\nSELECT current_user, current_database(), inet_server_addr(), inet_server_port(), current_setting('server_version'), current_setting('transaction_read_only');\nSELECT count(*) AS stock_rows FROM inventory.stock;\nCOMMIT;\n",
+  "commande": "python artifacts/validation/PG-T06/verify_development.py",
+  "arguments_psql": [
+    "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.EXE",
+    "-X",
+    "-w",
+    "-h",
+    "127.0.0.1",
+    "-p",
+    "5433",
+    "-U",
+    "inventory_service",
+    "-d",
+    "<secret masqué>",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-v",
+    "VERBOSITY=verbose",
+    "-A",
+    "-t"
+  ],
+  "execution": "psql via subprocess ; SQL sur stdin ; PGPASSWORD en mémoire depuis .env",
+  "statut": "ÉCHEC",
+  "erreur": "[WinError 4551] Une stratégie de contrôle d’application a bloqué ce fichier",
+  "env_inchange": true
+}

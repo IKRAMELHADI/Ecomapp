@@ -1,0 +1,145 @@
+{
+  "recorded_at": "2026-12-17T20:38:43.936475+00:00",
+  "grafana": {
+    "uid": "aquasave-platform",
+    "panels": 6,
+    "state_values": [
+      {
+        "catalog_state": 2
+      },
+      {
+        "catalog_state": 0
+      },
+      {
+        "catalog_state": 2
+      }
+    ]
+  },
+  "trace_id": "9dc17b6dd905e5f01b7b197095b1b8bd",
+  "trace_spans": [
+    {
+      "service": "aquasave-gateway",
+      "name": "kong",
+      "id": "cd94a787011e8097",
+      "parents": [
+        "0aff7c947cdb5820"
+      ]
+    },
+    {
+      "service": "aquasave-gateway",
+      "name": "kong.access.plugin.rate-limiting",
+      "id": "3f27bd30e20b55fe",
+      "parents": [
+        "cd94a787011e8097"
+      ]
+    },
+    {
+      "service": "aquasave-gateway",
+      "name": "kong.header_filter.plugin.opentelemetry",
+      "id": "9990c222e320ea54",
+      "parents": [
+        "cd94a787011e8097"
+      ]
+    },
+    {
+      "service": "aquasave-gateway",
+      "name": "kong.balancer",
+      "id": "7990ce163215ee73",
+      "parents": [
+        "cd94a787011e8097"
+      ]
+    },
+    {
+      "service": "aquasave-catalog",
+      "name": "POST",
+      "id": "a4ac5a1c5de5a447",
+      "parents": [
+        "7990ce163215ee73"
+      ]
+    },
+    {
+      "service": "aquasave-gateway",
+      "name": "kong.router",
+      "id": "314619fef4f6fbe7",
+      "parents": [
+        "cd94a787011e8097"
+      ]
+    },
+    {
+      "service": "aquasave-gateway",
+      "name": "kong.access.plugin.opentelemetry",
+      "id": "b4738be226dcf0db",
+      "parents": [
+        "cd94a787011e8097"
+      ]
+    },
+    {
+      "service": "aquasave-gateway",
+      "name": "kong.dns",
+      "id": "657a07ff9a987eb6",
+      "parents": [
+        "cd94a787011e8097"
+      ]
+    },
+    {
+      "service": "aquasave-catalog",
+      "name": "GraphQL query",
+      "id": "b02f5d5f62bddbdb",
+      "parents": [
+        "a4ac5a1c5de5a447"
+      ]
+    }
+  ],
+  "graphql_errors_counter": [
+    0.0,
+    1.0
+  ],
+  "catalog_down_gateway_http_status": 503,
+  "alert_detected_seconds": 5.7,
+  "alerts_firing": [
+    {
+      "alertname": "AquaSaveServiceUnavailable",
+      "instance": "catalog:8000",
+      "job": "catalog",
+      "severity": "critical"
+    }
+  ],
+  "catalog": {
+    "initial": {
+      "id": "catalog",
+      "name": "Catalogue",
+      "status": "ok",
+      "requests_5m": 33.40147539389225,
+      "error_ratio_5m": 0.0,
+      "p95_seconds_5m": 0.0058749999999999965,
+      "alert_firing": false
+    },
+    "stopped": {
+      "id": "catalog",
+      "name": "Catalogue",
+      "status": "down",
+      "requests_5m": 34.53199870323543,
+      "error_ratio_5m": 0.0,
+      "p95_seconds_5m": 0.005749999999999998,
+      "alert_firing": true
+    },
+    "restarted": {
+      "id": "catalog",
+      "name": "Catalogue",
+      "status": "ok",
+      "requests_5m": 34.343434343434346,
+      "error_ratio_5m": 0.0,
+      "p95_seconds_5m": 0.005749999999999995,
+      "alert_firing": false
+    }
+  },
+  "gateway_stopped": {
+    "id": "gateway",
+    "name": "API Gateway (Kong)",
+    "status": "ok",
+    "requests_5m": 180.33347763308177,
+    "error_ratio_5m": 0.08382088055841358,
+    "p95_seconds_5m": 9.845839275014438,
+    "alert_firing": false
+  }
+}

@@ -1,0 +1,177 @@
+_format_version: "3.0"
+
+# Kong vérifie la signature et l'expiration du jeton ; chaque service vérifie ensuite le rôle (403).
+consumers:
+  - username: aquasave
+    jwt_secrets:
+      - key: aquasave-auth
+        algorithm: HS256
+        secret: "__JWT_SECRET__"
+
+plugins:
+  - name: rate-limiting
+    config:
+      minute: 120
+      policy: local
+      limit_by: ip
+  - name: prometheus
+    config:
+      status_code_metrics: true
+      latency_metrics: true
+  - name: opentelemetry
+    config:
+      traces_endpoint: http://otel-collector:4318/v1/traces
+      resource_attributes:
+        service.name: aquasave-gateway
+      propagation:
+        default_format: w3c
+
+# Sur le réseau Docker une connexion s'établit en moins d'une milliseconde : un service arrêté est signalé
+# en 2 s au lieu des 60 s par défaut. Pas de nouvelle tentative : un seul conteneur par service, rien à essayer d'autre.
+services:
+  - name: auth
+    url: http://auth:8084
+    connect_timeout: 2000
+    retries: 0
+    read_timeout: 25000
+    routes:
+      - name: auth-public
+        methods: [POST]
+        paths: ["~/v1/auth/(login|refresh|logout)$"]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: {minute: 10, policy: local, limit_by: ip}
+      - name: auth-signed-in
+        methods: [GET]
+        paths: ["~/v1/auth/me$"]
+        strip_path: false
+        plugins: &jwt
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify: [exp]
+              maximum_expiration: 900
+              uri_param_names: []
+              cookie_names: []
+      - name: auth-admin
+        methods: [POST]
+        paths: ["~/v1/admin/(users|roles)$"]
+        strip_path: false
+        plugins: *jwt
+
+  - name: orders
+    url: http://orders:8083
+    connect_timeout: 2000
+    retries: 0
+    read_timeout: 25000
+    routes:
+      - name: customers
+        methods: [POST]
+        paths: ["~/v1/customers$"]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: {minute: 10, policy: local, limit_by: ip}
+      - name: commercial-availability
+        methods: [GET]
+        paths: ["~/v1/availability/[0-9]+$"]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: {minute: 90, policy: local, limit_by: ip}
+      - name: orders
+        methods: [GET, POST]
+        paths: ["~/v1/orders(/[0-9]+(/(status|pay|cancel|timeline))?)?$"]
+        strip_path: false
+        plugins: *jwt
+
+  - name: inventory
+    url: http://inventory:8081
+    connect_timeout: 2000
+    retries: 0
+    read_timeout: 25000
+    routes:
+      - name: inventory
+        methods: [GET, POST, PUT]
+        paths: ["~/v1/(warehouses|inventory)(/[0-9]+)?$"]
+        strip_path: false
+        plugins: *jwt
+      - name: reservations
+        methods: [POST]
+        paths: ["~/v1/reservations(/[0-9a-fA-F-]{36}/(confirm|release))?$"]
+        strip_path: false
+        plugins: *jwt
+
+  - name: payments
+    url: http://payments:8082
+    connect_timeout: 2000
+    retries: 0
+    read_timeout: 25000
+    routes:
+      - name: payments
+        methods: [GET, POST]
+        paths: ["~/v1/payments(/[0-9]+)?$"]
+        strip_path: false
+        plugins: *jwt
+
+  - name: dashboard
+    url: http://dashboard-api:8000
+    connect_timeout: 2000
+    retries: 0
+    read_timeout: 25000
+    routes:
+      - name: dashboard
+        methods: [GET]
+        paths: ["~/v1/dashboard/(summary|alerts|warehouses|services)$"]
+        strip_path: false
+        plugins: *jwt
+      # Ouverte comme le catalogue : une fiche produit s'affiche sans compte.
+      - name: recommendations
+        methods: [GET]
+        paths: ["~/v1/recommendations$"]
+        strip_path: false
+
+  # Ouvert aux visiteurs : un clic n'a pas besoin de compte ; le collecteur lit le client dans le jeton s'il y en a un.
+  - name: collector
+    url: http://collector:8000
+    connect_timeout: 2000
+    retries: 0
+    read_timeout: 10000
+    routes:
+      - name: web-events
+        methods: [POST]
+        paths: ["~/v1/events/web$"]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: {minute: 60, policy: local, limit_by: ip}
+
+  # Lectures ouvertes ; le service Catalogue refuse lui-même les mutations sans le bon rôle.
+  - name: catalog
+    url: http://catalog:8000
+    connect_timeout: 2000
+    retries: 0
+    read_timeout: 25000
+    routes:
+      - name: graphql
+        methods: [GET, POST]
+        paths: ["~/graphql$"]
+        strip_path: false
+      - name: shopping-assistant
+        methods: [POST]
+        paths: ["~/assistant/shopping$"]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: {minute: 12, policy: local, limit_by: ip}
+  - name: catalog-v1
+    url: http://catalog:8000/graphql
+    connect_timeout: 2000
+    retries: 0
+    read_timeout: 25000
+    routes:
+      - name: graphql-v1
+        methods: [GET, POST]
+        paths: ["~/v1/graphql$"]
+        strip_path: true

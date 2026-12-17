@@ -1,0 +1,53 @@
+.basket-layout { display:grid; grid-template-columns:minmax(0,1fr) clamp(315px,28vw,380px); gap:1.5rem; align-items:start }
+.basket-layout>div,.receipt>* { min-width:0 }
+.basket-layout .shop-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr)) }
+.basket,.receipt,.receipt dialog { background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:16px; padding:1.25rem; box-shadow:0 10px 24px #163c2610 }
+.basket { position:sticky; top:1rem; display:flex; flex-direction:column; gap:.9rem; max-height:calc(100dvh - 5rem); border-top:4px solid var(--accent) }
+.basket :is(h2,p), .receipt :is(h2,p) { margin:0 }
+.basket header,.basket-total,.units { display:flex; align-items:center; gap:.6rem }
+.basket header span,.timeline li span { border-radius:50%; display:grid; place-items:center; width:1.8rem; height:1.8rem; background:var(--soft) }
+.basket p,.receipt-action p { background:var(--positive-bg); color:var(--positive); border-radius:9px; padding:.75rem; font-size:.9rem }
+.basket-items { overflow:auto }
+.basket-item { display:grid; align-items:center; gap:.6rem; grid-template-columns:48px minmax(0,1fr) auto; font-size:.9rem; padding:.8rem 0; overflow-wrap:anywhere }
+.basket-item img { aspect-ratio:1; border-radius:8px }
+.units { margin-top:.4rem }
+.units button { width:34px; min-height:34px; padding:0; border-radius:50%; background:var(--soft); color:var(--ink); border:1px solid var(--edge) }
+.basket-total { justify-content:space-between; padding-top:.9rem; border-top:1px solid var(--line); font-size:1.15rem }
+.basket .fold,button.basket-bar { display:none }
+.shop-card-body .add-item { margin-top:auto; width:100%; min-height:42px }
+.receipt { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; margin-block:1rem; overflow-wrap:anywhere }
+.receipt h2 { font-size:1.35rem; margin-block:.6rem }
+.receipt small { color:var(--muted); line-height:1.5 }
+.receipt-action { align-self:center; padding:1.15rem; background:var(--soft); border-radius:12px }
+.receipt-action button { width:100%; min-height:46px }
+.receipt dialog { max-width:min(95vw,440px) }
+.receipt dialog button { margin:.75rem .4rem 0 0 }
+.receipt dialog::backdrop { background:#10251c88 }
+.demo-card,.demo-card label { display:grid; gap:.65rem; min-width:0 }
+.demo-card label { gap:.25rem; font-size:.88rem }
+.demo-card :is(input,select) { width:100%; min-width:0; min-height:42px; font-size:1rem; background:var(--surface); color:var(--ink) }
+.demo-card>div { display:grid; grid-template-columns:1fr 1fr; gap:.7rem }
+.timeline { list-style:none; margin:1rem 0; padding:0 }
+.timeline li { display:grid; grid-template-columns:auto 1fr auto; align-items:center; padding:.48rem 0; gap:.55rem; font-size:.94rem }
+.timeline li.done span { background:var(--accent); color:var(--on-accent) }
+.timeline li.active span { background:var(--warning-bg); color:var(--warning) }
+.timeline li.failed span,.receipt [role=alert] { background:#ffe3da; color:#852903 }
+.processing { display:flex; align-items:center; gap:.7rem }
+.processing i,.timeline li.active span { animation:checkout-spin .85s linear infinite }
+.processing i { flex:none; width:22px; height:22px; border:3px solid currentColor; border-top-color:transparent; border-radius:50% }
+@keyframes checkout-spin { to { transform:rotate(360deg) } }
+@media (max-width:900px) {
+  .basket-layout,.receipt { grid-template-columns:minmax(0,1fr) }
+  .basket-layout { padding-bottom:4rem }
+  .basket { display:none }
+  .basket.opened,button.basket-bar { display:flex; position:fixed; z-index:12; left:.6rem; right:.6rem; bottom:calc(.6rem + env(safe-area-inset-bottom)); top:auto; justify-content:center }
+  .basket.opened { z-index:13; max-height:65dvh; padding:1rem; gap:.55rem; justify-content:flex-start; box-shadow:0 -8px 50px #122f2533 }
+  .basket .fold { display:block; margin-left:auto }
+  .basket-layout .shop-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .storefront .assistant-fab { bottom:4.7rem }
+  .receipt { padding:.85rem; gap:.75rem }
+  .receipt-action { padding:.8rem }
+  .timeline li { font-size:.85rem }
+  .shop-card-body .add-item { font-size:.8rem; padding:.5rem }
+}
+@media (prefers-reduced-motion:reduce) { .processing i,.timeline li.active span { animation:none } }
