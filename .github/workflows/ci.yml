@@ -47,7 +47,7 @@ jobs:
       - name: Contrats OpenAPI, GraphQL et événements
         run: |
           python -m venv services/payment-service/.venv
-          services/payment-service/.venv/bin/pip install -q -r services/payment-service/requirements.txt
+          services/payment-service/.venv/bin/pip install -q -r services/payment-service/requirements-dev.txt
           python -m venv services/orders-service/.venv
           services/orders-service/.venv/bin/pip install -q -r services/orders-service/requirements-dev.txt
           pip install -r contracts/requirements-dev.txt
