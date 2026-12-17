@@ -395,6 +395,13 @@ services:
       KONG_STATUS_LISTEN: 0.0.0.0:8100
       KONG_ADMIN_LISTEN: "off"
       KONG_NGINX_WORKER_PROCESSES: "1"
+      # Docker change l'adresse d'un conteneur recréé : Kong relit le DNS toutes les 5 s au lieu de 600 s,
+      # sans resservir une adresse périmée (3 600 s par défaut) ni garder un nom introuvable 30 s.
+      KONG_DNS_VALID_TTL: "5"
+      KONG_DNS_STALE_TTL: "0"
+      KONG_DNS_NOT_FOUND_TTL: "1"
+      KONG_RESOLVER_VALID_TTL: "5"
+      KONG_RESOLVER_STALE_TTL: "0"
       KONG_TRACING_INSTRUMENTATIONS: all
       KONG_TRACING_SAMPLING_RATE: "1.0"
       # Le quota par adresse vise le navigateur : l'adresse vient de l'en-tête posé par le nginx de l'interface,
