@@ -1,5 +1,5 @@
 {
-  "origin": "http://127.0.0.1:8765",
+  "origin": "http://127.0.0.1:27882",
   "selected": "Lyon Est",
   "raw_points": 81.24862957732972,
   "displayed_parts": [
@@ -11,12 +11,12 @@
     9.81
   ],
   "weights": {
-    "availability": 0.3,
-    "remaining_after_reservation": 0.15,
     "inter_warehouse_balance": 0.1,
-    "stockout_resilience": 0.15,
+    "remaining_after_reservation": 0.15,
+    "availability": 0.3,
+    "unreserved_ratio": 0.15,
     "capacity_headroom": 0.15,
-    "unreserved_ratio": 0.15
+    "stockout_resilience": 0.15
   },
   "sagas": [
     [
@@ -56,7 +56,7 @@
       ]
     ]
   ],
-  "browser": "158.0.8127.108",
+  "browser": "160.0.8195.19",
   "unchanged_after_estimate": true,
   "replay": true,
   "compensation": true,
