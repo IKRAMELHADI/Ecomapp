@@ -8,13 +8,12 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 from strawberry.fastapi import GraphQLRouter
 
-from services.security import graphql_policy
-from services.telemetry import install_telemetry
-
-from .events import Publisher
-from .schema import schema
-from .shopping import shop
-from .storage import connect, ensure_indexes, products_collection
+from catalog.clients.events import Publisher
+from catalog.core.db import connect, ensure_indexes, products_collection
+from catalog.core.telemetry import install_telemetry
+from catalog.routers import shopping
+from catalog.routers.graphql import schema
+from catalog.security.auth import graphql_policy
 
 
 @asynccontextmanager
@@ -68,5 +67,5 @@ async def health():
     return {"status": "ok"}
 
 
-app.add_api_route("/assistant/shopping", shop, methods=["POST"])
+app.include_router(shopping.router)
 install_telemetry(app, ready)

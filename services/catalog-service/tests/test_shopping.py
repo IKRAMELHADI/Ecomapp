@@ -7,8 +7,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import httpx
 
-from services.catalog import shopping
-from services.catalog.shopping import ModelPlan, budget_from_question
+from catalog.routers.shopping import router
+from catalog.services import shopping
+from catalog.services.shopping import ModelPlan, budget_from_question
 
 
 def catalog_product(identifier, name, category, price, *, active=True, description=None, attributes=None):
@@ -44,13 +45,14 @@ class ShoppingTests(unittest.TestCase):
         }))
         self.enterContext(patch.object(shopping, "catalog_products", self.catalog))
         app = FastAPI()
-        app.add_api_route("/assistant/shopping", shopping.shop, methods=["POST"])
+        app.include_router(router)
+        app.state.products = "collection"
         app.state.client = httpx.AsyncClient(transport=httpx.MockTransport(self.upstream))
         self.client = self.enterContext(TestClient(app))
 
-    async def catalog(self, request, variables):
-        self.assertIn("products(active: true", shopping.CATALOG_QUERY)
-        self.catalog_calls.append(variables)
+    async def catalog(self, products, category, search):
+        self.assertEqual(products, "collection")
+        self.catalog_calls.append({"category": category, "search": search})
         if self.catalog_status != 200:
             raise ValueError("Catalog unavailable")
         return self.products

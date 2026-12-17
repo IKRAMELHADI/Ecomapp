@@ -9,7 +9,7 @@ from time import perf_counter
 
 import httpx
 
-from services.catalog.storage import connect, products_collection
+from catalog.core.db import connect, products_collection
 
 
 FIELDS = ("product_id", "name", "category", "description", "price_cents", "active", "attributes")

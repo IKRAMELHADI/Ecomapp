@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from bson import json_util
 
-from services.catalog.storage import connect, products_collection
+from catalog.core.db import connect, products_collection
 
 
 def source_uri():

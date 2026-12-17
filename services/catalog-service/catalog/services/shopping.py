@@ -8,12 +8,15 @@ import re
 import unicodedata
 from typing import Annotated, Literal
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
 from fastapi.responses import JSONResponse
+from graphql import GraphQLError
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pymongo.errors import PyMongoError
+from starlette.concurrency import run_in_threadpool
 
-from .schema import schema
+from catalog.services import products as catalog
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -35,13 +38,7 @@ RANGE = re.compile(rf"\bentre\s+({AMOUNT})\s*(?:{EURO})?\s+et\s+({AMOUNT})\s*{EU
 MONEY = re.compile(rf"({AMOUNT})\s*{EURO}", re.I)
 BARE_BUDGET = re.compile(rf"\bbudget\s*(?:de\s+|:\s*)?({AMOUNT})(?![\w,.])", re.I)
 
-CATALOG_QUERY = """
-query ShoppingProducts($category: String, $search: String) {
-  products(active: true, category: $category, search: $search) {
-    product_id name category description price_cents active attributes
-  }
-}
-"""
+PRODUCT_FIELDS = ("name", "category", "description", "price_cents", "attributes")
 SYSTEM = """
 Interprète la question d'achat AquaSave. Retourne un objet JSON avec "intent"
 ("search" ou "compare") et "terms" (au maximum six mots-clés français, courts).
@@ -171,31 +168,29 @@ async def interpret(client, question):
         return None, "model_unavailable"
 
 
-async def catalog_products(request, variables):
-    # Même requête GraphQL que l'interface, exécutée dans le service : pas d'aller-retour réseau.
-    result = await schema.execute(CATALOG_QUERY, variable_values=variables, context_value={
-        "products": request.app.state.products, "telemetry": request.app.state.telemetry})
-    if result.errors:
-        raise ValueError("Invalid Catalog response")
-    return result.data["products"]
+async def catalog_products(products, category, search):
+    # Même lecture que la requête GraphQL de l'interface, par la couche service : produits actifs seulement.
+    documents = await run_in_threadpool(catalog.list_products, products, category=category, active=True,
+                                        search=search)
+    return [{"product_id": str(document["product_id"]),
+             "active": document.get("active", document.get("status") == "active"),
+             **{field: document.get(field) for field in PRODUCT_FIELDS}} for document in documents]
 
 
-async def search_catalog(request, category, terms):
+async def search_catalog(products, category, terms):
     try:
-        products = await catalog_products(request, {"category": category, "search": " ".join(terms) or None})
-        if not isinstance(products, list):
-            raise ValueError("Invalid Catalog response")
-        return [CatalogProduct.model_validate(product) for product in products]
-    except (AttributeError, ValueError, TypeError, KeyError):
+        found = await catalog_products(products, category, " ".join(terms) or None)
+        return [CatalogProduct.model_validate(product) for product in found]
+    except (PyMongoError, GraphQLError, AttributeError, ValueError, TypeError, KeyError):
         raise HTTPException(503, "Catalog unavailable") from None
 
 
-async def shop(request: Request, query: ShoppingRequest):
+async def answer(state, query):
     minimum, maximum = budget_from_question(query.question)
     if query.max_price_cents is not None:
         maximum = query.max_price_cents if maximum is None else min(maximum, query.max_price_cents)
 
-    model, fallback = await interpret(request.app.state.client, query.question)
+    model, fallback = await interpret(state.client, query.question)
     classic_terms = keywords(MONEY.sub(" ", query.question))
     model_terms = keywords(" ".join(model.terms)) if model else []
     # Cap the query at Catalog's 200-character search limit.
@@ -209,7 +204,7 @@ async def shop(request: Request, query: ShoppingRequest):
         intent = "compare" if comparison else "search"
 
     needs_detail = not terms and query.category is None and minimum is None and maximum is None
-    products = [] if needs_detail else await search_catalog(request, query.category, terms)
+    products = [] if needs_detail else await search_catalog(state.products, query.category, terms)
     results = []
     for product in products:
         if (not product.active or (query.category and product.category != query.category)

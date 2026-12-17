@@ -2,9 +2,9 @@ import json
 import unittest
 from types import SimpleNamespace
 
-from services.catalog.events import envelope
-from services.catalog.orders_listener import mark
-from services.catalog.schema import schema
+from catalog.clients.events import envelope
+from catalog.orders_listener import mark
+from catalog.routers.graphql import schema
 
 
 class Products:

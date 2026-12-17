@@ -1,6 +1,6 @@
 from pymongo.errors import DuplicateKeyError
 
-from .storage import connect, ensure_indexes, products_collection
+from catalog.core.db import connect, ensure_indexes, products_collection
 
 
 PRODUCTS = (

@@ -7,7 +7,7 @@ import unittest
 import httpx
 import jwt
 
-from services.security import AUDIENCE, ISSUER, Principal, issue_token
+from catalog.security.auth import AUDIENCE, ISSUER, Principal, issue_token
 
 
 @unittest.skipUnless(os.getenv("AQUASAVE_TEST_INVENTORY_URL"), "requires isolated Inventory URL")

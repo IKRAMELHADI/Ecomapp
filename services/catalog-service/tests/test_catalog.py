@@ -11,10 +11,12 @@ from urllib.request import Request, urlopen
 from unittest.mock import patch
 from uuid import uuid4
 
-from services.catalog.schema import schema
-from services.catalog.seed import PRODUCTS, seed
-from services.catalog.storage import connect, ensure_indexes
-from services.security import Principal, issue_token
+from catalog.core.db import connect, ensure_indexes
+from catalog.routers.graphql import schema
+from catalog.security.auth import Principal, issue_token
+from catalog.seed import PRODUCTS, seed
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 TEST_SECRET = "catalog-test-signing-key-only-for-tests-123"
@@ -28,7 +30,7 @@ UPDATE = (
 
 class CatalogContractTests(unittest.TestCase):
     def test_schema_matches_contract(self):
-        contract = Path("contracts/graphql/catalog.graphql").read_text()
+        contract = (ROOT / "contracts/graphql/catalog.graphql").read_text(encoding="utf-8")
         self.assertEqual(contract.strip(), schema.as_str().strip())
 
 
@@ -51,7 +53,7 @@ class CatalogIntegrationTests(unittest.TestCase):
             listener.listen()
             cls.url = f"http://127.0.0.1:{listener.getsockname()[1]}"
             process = subprocess.Popen(
-                [sys.executable, "-m", "uvicorn", "main:app", "--fd", str(listener.fileno()),
+                [sys.executable, "-m", "uvicorn", "catalog.main:app", "--fd", str(listener.fileno()),
                  "--log-level", "critical"],
                 env={**os.environ, "CATALOG_MONGO_DB": database_name,
                      "AQUASAVE_JWT_SECRET": TEST_SECRET},
@@ -70,7 +72,7 @@ class CatalogIntegrationTests(unittest.TestCase):
         raise RuntimeError("Catalog failed to start against the temporary MongoDB database")
 
     def test_reads_status_documents_and_archives_in_both_formats(self):
-        fixture = json.loads(Path("data/seed/aquasave_catalog.json").read_text())
+        fixture = json.loads((ROOT / "data/seed/aquasave_catalog.json").read_text(encoding="utf-8"))
         product = fixture["products"][0]
         identifier = product["product_id"]
         product_ids = [row["product_id"] for row in fixture["products"]]

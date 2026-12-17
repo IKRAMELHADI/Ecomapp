@@ -4,7 +4,8 @@ import os
 
 from confluent_kafka import Consumer, KafkaException
 
-from .storage import connect, products_collection
+from catalog.core.db import connect, products_collection
+from catalog.repositories.products import mark_ordered
 
 logger = logging.getLogger("catalog.orders")
 
@@ -22,11 +23,7 @@ def ordered_ids(raw):
 
 def mark(products, messages):
     ids = set().union(*(ordered_ids(message.value()) for message in messages))
-    if not ids:
-        return 0
-    result = products.update_many({"product_id": {"$in": sorted(ids)}, "ordered": {"$ne": True}},
-                                  {"$set": {"ordered": True}})
-    return result.modified_count
+    return mark_ordered(products, ids) if ids else 0
 
 
 def main():

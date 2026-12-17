@@ -187,9 +187,7 @@ services:
     restart: unless-stopped
 
   catalog:
-    build:
-      context: .
-      dockerfile: services/catalog/Dockerfile
+    build: ./services/catalog-service
     image: market-catalog
     container_name: market-catalog
     depends_on:
@@ -210,7 +208,7 @@ services:
   catalog-orders-listener:
     image: market-catalog
     container_name: market-catalog-orders-listener
-    command: ["python", "-m", "services.catalog.orders_listener"]
+    command: ["python", "-m", "catalog.orders_listener"]
     depends_on:
       catalog:
         condition: service_started
@@ -360,9 +358,7 @@ services:
   # Chargement initial, une fois : 24 produits dans MongoDB, l'entrepôt et leurs stocks via l'API Stock.
   # Relançable sans risque : rien d'existant n'est écrasé.
   seed:
-    build:
-      context: .
-      dockerfile: services/catalog/Dockerfile
+    build: ./services/catalog-service
     image: market-catalog
     container_name: market-seed
     command: ["python", "scripts/seed/seed_catalog.py", "--apply"]

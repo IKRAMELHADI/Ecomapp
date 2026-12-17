@@ -12,6 +12,8 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+# Paquet catalog : dans le dépôt sous services/catalog-service, dans l'image du Catalogue sous /app.
+CATALOG_PATHS = [str(ROOT / "services/catalog-service"), str(ROOT)]
 DATA = ROOT / "data/seed/aquasave_catalog.json"
 SOURCE = "aquasave_demo_v1"
 
@@ -124,8 +126,8 @@ def service_token():
     """Jeton admin court signé avec la clé commune, pour le conteneur de chargement initial."""
     if os.environ.get("AQUASAVE_INVENTORY_TOKEN", "").strip() or not os.environ.get("AQUASAVE_JWT_SECRET"):
         return
-    sys.path.insert(0, str(ROOT))
-    from services.security import Principal, issue_token
+    sys.path[:0] = CATALOG_PATHS
+    from catalog.security.auth import Principal, issue_token
     os.environ["AQUASAVE_INVENTORY_TOKEN"] = issue_token(Principal("demo-seed", "admin"))
 
 
@@ -142,8 +144,8 @@ def main(argv=None):
         if not args.apply:
             print("Aucune écriture. Utiliser --apply pour charger les données de démonstration.")
             return 0
-        sys.path.insert(0, str(ROOT))
-        from services.catalog.storage import connect, ensure_indexes, products_collection
+        sys.path[:0] = CATALOG_PATHS
+        from catalog.core.db import connect, ensure_indexes, products_collection
         with connect() as client:
             products = products_collection(client)
             ensure_indexes(products)
