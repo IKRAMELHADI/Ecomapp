@@ -1,0 +1,518 @@
+openapi: 3.1.0
+info:
+  title: API Dashboard
+  version: 1.0.0
+  description: >
+    Lecture seule des KPI et des recommandations calculés par la plateforme data (Kafka, Spark, lake Delta).
+    Les montants du flux temps réel sont en centimes d'euro. Les trois routes du tableau de bord sont réservées
+    aux rôles internes ; les recommandations sont ouvertes, comme la lecture du catalogue.
+    Proposition, à valider en équipe. Référence : contracts/openapi/dashboard.yaml ; data/api/openapi.yaml en est
+    la copie lue par l'image de l'API.
+servers:
+  - url: http://localhost:8010
+paths:
+  /v1/dashboard/summary:
+    get:
+      summary: Chiffres d'une journée UTC
+      operationId: getSummary
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Journée UTC au format AAAA-MM-JJ. Par défaut, aujourd'hui.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Chiffres de la journée et état des sources.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Summary"
+        "401":
+          description: Jeton absent, invalide ou expiré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Date mal formée.
+        "503":
+          description: Table des KPI indisponible dans le lake.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/dashboard/alerts:
+    get:
+      summary: >
+        Alertes détectées par le streaming (pics de commandes, ruptures proches, saturations d'entrepôt, paiements
+        refusés, pics de refus et paniers abandonnés), des plus récentes aux plus anciennes
+      operationId: getAlerts
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Alertes dont la minute commence à partir de cet instant. Par défaut, les dernières 24 heures.
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+      responses:
+        "200":
+          description: Alertes et état des cinq tables lues.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertList"
+        "401":
+          description: Jeton absent, invalide ou expiré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics (ceux de /summary : même écran)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Paramètre mal formé ou limit hors de 1 à 500.
+        "503":
+          description: Table des alertes indisponible dans le lake.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/dashboard/warehouses:
+    get:
+      summary: Remplissage de chaque entrepôt (onglet Logistique)
+      description: >
+        Dernier état connu de chaque entrepôt, calculé par le streaming à partir des événements warehouse_stock_updated
+        de logistics.events et lu dans le lake. Même seuil et même calcul que l'alerte saturation_proche de /alerts.
+      operationId: getWarehouses
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Remplissage des entrepôts et état de la table lue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseList"
+        "401":
+          description: Jeton absent, invalide ou expiré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Rôle non autorisé. Rôles autorisés : admin, analyst, logistics (ceux de GET /v1/warehouses dans la matrice de l'énoncé)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Table du remplissage indisponible dans le lake.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/recommendations:
+    get:
+      summary: Produits recommandés sur la fiche d'un produit du catalogue
+      description: >
+        Listes calculées en batch par la plateforme data (feature store et modèle évalué face à la popularité),
+        lues dans le lake. Sans product_id, ou pour un produit sans liste calculée (produit neuf ou inconnu),
+        la réponse donne les produits populaires (fallback vrai) plutôt qu'un 404 : une fiche toute neuve affiche
+        quand même des produits. Seuls des produits actifs du catalogue sont renvoyés, donc au plus limit produits.
+        Sur le catalogue AquaSave, où une commande ne porte qu'un produit, la première étape n'est pas le co-achat
+        mais la similarité des fiches produit (reason similaire).
+        Route ouverte : elle se lit sans jeton, comme le catalogue, et aucun rôle n'est exigé. Un jeton envoyé doit
+        tout de même être valide.
+      operationId: getRecommendations
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: product_id
+          in: query
+          required: false
+          description: Produit consulté, identifiant du catalogue. Absent pour un visiteur sans produit consulté.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 4
+      responses:
+        "200":
+          description: Produits recommandés et état de la source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationList"
+        "401":
+          description: Jeton envoyé, mais invalide ou expiré. Sans jeton, la route répond.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: product_id ou limit mal formé ou hors bornes.
+        "503":
+          description: >
+            Recommandations indisponibles dans le lake : tables absentes ou en cours de réécriture, ou aucune liste
+            à servir (sans commande confirmée, il n'y a pas encore de produits populaires).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        JWT HS256 émis par la gateway, avec iss (aquasave-gateway), aud (aquasave-api), sub, roles (liste), iat et exp.
+        L'API vérifie la signature, l'expiration, l'émetteur et l'audience, puis compare roles aux rôles autorisés.
+  schemas:
+    Summary:
+      type: object
+      required: [date, orders, revenue_cents, average_basket_cents, currency, orders_by_hour, stockout_rate_pct, low_stock,
+                 abandoned_carts, cart_abandonment_rate_pct, sources]
+      properties:
+        date:
+          type: string
+          format: date
+        orders:
+          type: integer
+          description: Commandes payées et confirmées de la journée (événements order_confirmed), chacune comptée une fois.
+        revenue_cents:
+          type: integer
+          description: Montant des seules commandes payées et confirmées ; une commande refusée au paiement n'y entre pas.
+        average_basket_cents:
+          type: [integer, "null"]
+          description: Chiffre d'affaires divisé par le nombre de commandes ; null sans commande.
+        currency:
+          type: string
+          description: Toujours EUR. Le job des KPI ne compte que les événements en euros ; les autres sont écartés et comptés à part.
+          example: EUR
+        orders_by_hour:
+          type: array
+          items:
+            $ref: "#/components/schemas/HourPoint"
+        stockout_rate_pct:
+          type: [number, "null"]
+          description: >
+            Part des produits connus du service Stock dont la quantité disponible (physique moins réservée),
+            additionnée sur tous les entrepôts, est nulle ; en %, à une décimale. État présent lu à l'appel
+            (GET /v1/inventory) : null pour un autre jour que celui en cours, si Stock ne répond pas en 2 s,
+            pendant les 10 s qui suivent un appel en échec (Stock n'est pas rappelé, INVENTORY_PAUSE_SECONDS)
+            ou s'il ne connaît aucun produit.
+          example: 12.5
+        low_stock:
+          type: [array, "null"]
+          description: >
+            Produits bientôt en rupture : lignes produit/entrepôt dont le disponible est au seuil LOW_STOCK_THRESHOLD
+            ou en dessous (0 compris), du plus bas au plus haut, 20 au plus ; le total est dans
+            sources.stock.low_stock_lines. Lu au même appel que le taux de rupture, null dans les mêmes cas.
+          items:
+            $ref: "#/components/schemas/LowStockLine"
+        abandoned_carts:
+          type: [integer, "null"]
+          description: >
+            Sessions de panier abandonnées (au moins une mise à jour du panier, aucun passage en caisse) closes ce
+            jour-là. Une session se clôt 30 min après son dernier événement de panier et compte le jour de sa clôture.
+            null si la table des sessions manque (sources.paniers.status = indisponible).
+          example: 14
+        cart_abandonment_rate_pct:
+          type: [number, "null"]
+          description: >
+            Paniers abandonnés divisés par les sessions de panier closes ce jour-là, payées comprises ; en %, à une
+            décimale, moitié vers le haut. null sans session close ou si la table manque.
+          example: 27.5
+        sources:
+          $ref: "#/components/schemas/Sources"
+    LowStockLine:
+      type: object
+      required: [product_id, warehouse_id, available_quantity]
+      properties:
+        product_id:
+          type: integer
+        warehouse_id:
+          type: integer
+        available_quantity:
+          type: integer
+          description: Quantité physique moins quantité réservée.
+    HourPoint:
+      type: object
+      required: [hour, orders, revenue_cents]
+      properties:
+        hour:
+          type: string
+          format: date-time
+        orders:
+          type: integer
+        revenue_cents:
+          type: integer
+    Sources:
+      type: object
+      required: [orders, stock, paniers]
+      properties:
+        orders:
+          $ref: "#/components/schemas/TableSource"
+        stock:
+          $ref: "#/components/schemas/StockSource"
+        paniers:
+          $ref: "#/components/schemas/TableSource"
+    TableSource:
+      type: object
+      required: [table, version, last_update, age_seconds, status]
+      properties:
+        table:
+          type: string
+        version:
+          type: [integer, "null"]
+          description: Version Delta lue ; null si la table est indisponible.
+        last_update:
+          type: [string, "null"]
+          format: date-time
+        age_seconds:
+          type: [integer, "null"]
+          description: Âge de la dernière mise à jour de la table.
+        status:
+          type: string
+          enum: [ok, indisponible]
+          description: >
+            indisponible : table absente. Dans /alerts, toutes les tables sauf celle des pics de commandes peuvent
+            l'être sans erreur 503 ; dans /summary, la table des sessions de panier.
+    StockSource:
+      type: object
+      required: [status, read_at, products, out_of_stock, low_stock_lines]
+      properties:
+        status:
+          type: string
+          enum: [ok, indisponible, autre_jour]
+          description: "autre_jour : la date demandée n'est pas celle du jour, le stock n'est pas lu."
+        read_at:
+          type: [string, "null"]
+          format: date-time
+          description: Heure de lecture du stock.
+        products:
+          type: [integer, "null"]
+          description: Produits ayant au moins une ligne de stock.
+        out_of_stock:
+          type: [integer, "null"]
+          description: Produits en rupture dans tous les entrepôts.
+        low_stock_lines:
+          type: [integer, "null"]
+          description: Lignes produit/entrepôt au seuil ou en dessous, toutes comptées.
+    Alert:
+      type: object
+      required: [alert_id, type, severity, product_id, warehouse_id, window_start, window_end, value, threshold, message,
+                 detected_at, updated_at]
+      properties:
+        alert_id:
+          type: string
+          example: "pic_commandes:2026-12-03T10:15Z"
+        type:
+          type: string
+          enum: [pic_commandes, rupture_proche, saturation_proche, echec_paiement, pic_echecs_paiement, panier_abandonne]
+        severity:
+          type: string
+          enum: [attention, critique]
+          description: >
+            critique : rupture_proche avec un disponible nul, saturation_proche avec un entrepôt plein, et toujours
+            pic_echecs_paiement. echec_paiement et panier_abandonne sont toujours attention.
+        product_id:
+          type: [integer, "null"]
+          description: Ligne de stock concernée ; null pour les autres types.
+        warehouse_id:
+          type: [integer, "null"]
+          description: Entrepôt concerné ; null pour un pic de commandes, les alertes de paiement et les paniers.
+        window_start:
+          type: string
+          format: date-time
+        window_end:
+          type: string
+          format: date-time
+        value:
+          type: integer
+          description: >
+            Commandes de la minute (pic_commandes), disponible le plus bas de la minute (rupture_proche),
+            remplissage le plus haut de la minute en %, arrondi au pourcent supérieur (saturation_proche), montant
+            refusé en centimes (echec_paiement, la fenêtre est la minute du refus), paiements refusés de la minute
+            (pic_echecs_paiement) ou valeur du dernier panier en centimes (panier_abandonne, la fenêtre est la
+            session : du premier événement de panier à 30 min après le dernier).
+        threshold:
+          type: [integer, "null"]
+          description: Seuil franchi, dans l'unité de value ; null pour echec_paiement et panier_abandonne, sans seuil.
+        message:
+          type: string
+        detected_at:
+          type: string
+          format: date-time
+          description: Première écriture de l'alerte par le streaming.
+        updated_at:
+          type: string
+          format: date-time
+    AlertList:
+      type: object
+      required: [since, alerts, sources]
+      properties:
+        since:
+          type: string
+          format: date-time
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Alert"
+        sources:
+          $ref: "#/components/schemas/AlertSources"
+    AlertSources:
+      type: object
+      required: [pics, stock, entrepots, paiements, pics_paiement, paniers]
+      properties:
+        pics:
+          $ref: "#/components/schemas/TableSource"
+        stock:
+          $ref: "#/components/schemas/TableSource"
+        entrepots:
+          $ref: "#/components/schemas/TableSource"
+        paiements:
+          $ref: "#/components/schemas/TableSource"
+        pics_paiement:
+          $ref: "#/components/schemas/TableSource"
+        paniers:
+          $ref: "#/components/schemas/TableSource"
+    WarehouseList:
+      type: object
+      required: [threshold_pct, warehouses, source]
+      properties:
+        threshold_pct:
+          type: integer
+          description: Seuil de saturation proche, en % (WAREHOUSE_FILL_THRESHOLD_PCT).
+          example: 90
+        warehouses:
+          type: array
+          description: Un élément par entrepôt ayant publié au moins un état, par warehouse_id croissant.
+          items:
+            $ref: "#/components/schemas/WarehouseFill"
+        source:
+          $ref: "#/components/schemas/TableSource"
+    WarehouseFill:
+      type: object
+      required: [warehouse_id, stock_quantity, capacity_units, fill_rate_pct, status, last_event_at]
+      properties:
+        warehouse_id:
+          type: integer
+        stock_quantity:
+          type: integer
+          description: Stock physique total de l'entrepôt, réservé compris.
+        capacity_units:
+          type: integer
+        fill_rate_pct:
+          type: number
+          description: >
+            stock_quantity ÷ capacity_units en %, arrondi au dixième supérieur : il dépasse threshold_pct exactement
+            quand le taux réel le dépasse.
+          example: 93.4
+        status:
+          type: string
+          enum: [normal, saturation_proche]
+          description: "saturation_proche : fill_rate_pct au-dessus de threshold_pct."
+        last_event_at:
+          type: string
+          format: date-time
+          description: Heure du dernier événement warehouse_stock_updated pris en compte.
+    Recommendation:
+      type: object
+      required: [rank, product_id, reason, category, avg_price_cents, currency, orders_in_window]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          description: Position dans la liste renvoyée, de 1 à limit.
+        product_id:
+          type: integer
+        reason:
+          type: string
+          enum: [co_achat, similaire, categorie, populaire]
+          description: >
+            co_achat : souvent acheté avec le produit consulté ; similaire : fiche proche de celle du produit consulté
+            (nom, description, attributs) ; categorie : parmi les plus commandés de sa catégorie ; populaire : parmi
+            les plus commandés.
+        category:
+          type: string
+          example: robinetterie
+        avg_price_cents:
+          type: integer
+          description: Prix moyen de vente par article, lu dans le feature store ; prix du catalogue pour un produit jamais vendu.
+        currency:
+          type: string
+          example: EUR
+        orders_in_window:
+          type: integer
+          description: Commandes distinctes du produit sur la fenêtre de popularité (window_days), lues dans le feature store.
+    RecommendationList:
+      type: object
+      required: [product_id, fallback, model, window_days, as_of, recommendations, source]
+      properties:
+        product_id:
+          type: [integer, "null"]
+          description: Produit consulté, tel que demandé.
+        fallback:
+          type: boolean
+          description: Vrai quand aucune liste n'est calculée pour ce produit, ou sans produit consulté ; ce sont alors les produits populaires.
+        model:
+          type: string
+          enum: [cascade, categorie, popularite, similarite]
+          description: >
+            Modèle retenu par l'évaluation face à la popularité. similarite : la cascade servie sur le catalogue
+            AquaSave, dont la première étape est la similarité des fiches.
+        window_days:
+          type: integer
+          description: Fenêtre de popularité, en jours.
+        as_of:
+          type: string
+          format: date
+          description: Instantané du feature store utilisé ; il ne compte que les ventes strictement antérieures à cette date, à 0 h UTC.
+        recommendations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recommendation"
+        source:
+          $ref: "#/components/schemas/TableSource"
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string

@@ -6,6 +6,8 @@ info:
     Lecture seule des KPI et des recommandations calculés par la plateforme data (Kafka, Spark, lake Delta).
     Les montants du flux temps réel sont en centimes d'euro. Les trois routes du tableau de bord sont réservées
     aux rôles internes ; les recommandations sont ouvertes, comme la lecture du catalogue.
+    Proposition, à valider en équipe. Référence : contracts/openapi/dashboard.yaml ; data/api/openapi.yaml en est
+    la copie lue par l'image de l'API.
 servers:
   - url: http://localhost:8010
 paths:

@@ -2,7 +2,7 @@ import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
-# Format provisoire, à aligner sur contracts/.
+# Format décrit dans contracts/events/asyncapi.yaml (proposition à valider en équipe).
 SCHEMA_VERSION = 1
 
 TOPICS = {

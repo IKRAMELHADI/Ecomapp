@@ -21,4 +21,8 @@ RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-c
     && python -c "import os; from fastembed import TextEmbedding; TextEmbedding(os.environ['EMBEDDING_MODEL'], cache_dir=os.environ['EMBEDDING_MODEL_DIR'])"
 ENV HF_HUB_OFFLINE=1
 
+# Validation du contrat des événements (contracts/test_data.py). Couche à part, après le modèle, pour ne pas
+# retélécharger les jars et le modèle quand elle change.
+RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-check jsonschema==4.26.0
+
 COPY . .
