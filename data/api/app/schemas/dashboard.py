@@ -94,3 +94,18 @@ class WarehouseList(BaseModel):
     threshold_pct: int
     warehouses: list[WarehouseFill]
     source: TableSource
+
+
+class ServiceHealth(BaseModel):
+    id: str
+    name: str
+    status: str
+    requests_5m: float | None
+    error_ratio_5m: float | None
+    p95_seconds_5m: float | None
+    alert_firing: bool
+
+
+class ServiceList(BaseModel):
+    observed_at: datetime
+    services: list[ServiceHealth]

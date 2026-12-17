@@ -143,6 +143,40 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /v1/dashboard/services:
+    get:
+      summary: Santé des services de la plateforme (onglet Observabilité)
+      description: >
+        Requêtes Prometheus fixes et agrégées sur 5 minutes : disponibilité, requêtes, part d'erreurs 5xx, latence p95
+        et alerte de disponibilité active, pour la gateway, Auth, les services métier et la plateforme data.
+      operationId: getServices
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Un état par service.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceList"
+        "401":
+          description: Jeton absent, invalide ou expiré.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: "Rôle non autorisé. Rôle autorisé : admin."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Prometheus indisponible.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /v1/recommendations:
     get:
       summary: Produits recommandés sur la fiche d'un produit du catalogue
@@ -422,6 +456,38 @@ components:
           $ref: "#/components/schemas/TableSource"
         paniers:
           $ref: "#/components/schemas/TableSource"
+    ServiceList:
+      type: object
+      required: [observed_at, services]
+      properties:
+        observed_at:
+          type: string
+          format: date-time
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceHealth"
+    ServiceHealth:
+      type: object
+      required: [id, name, status, requests_5m, error_ratio_5m, p95_seconds_5m, alert_firing]
+      properties:
+        id:
+          type: string
+          description: Nom du job Prometheus.
+        name:
+          type: string
+        status:
+          type: string
+          enum: [ok, degraded, down, unknown]
+        requests_5m:
+          type: [number, "null"]
+        error_ratio_5m:
+          type: [number, "null"]
+          description: Part des réponses 5xx sur 5 minutes, entre 0 et 1.
+        p95_seconds_5m:
+          type: [number, "null"]
+        alert_firing:
+          type: boolean
     WarehouseList:
       type: object
       required: [threshold_pct, warehouses, source]

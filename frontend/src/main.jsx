@@ -98,7 +98,7 @@ function App() {
             setSession(null)
             setNotice('Reconnectez-vous pour modifier le catalogue.')
           }} />
-        ) : tab.id === 'observability' ? <Observability />
+        ) : tab.id === 'observability' ? <Observability token={session.token} />
           : tab.id === 'overview' ? <OverviewPage session={session} />
           : tab.id === 'orders' ? <OrdersPage session={session} />
           : <LogisticsPage session={session} />}

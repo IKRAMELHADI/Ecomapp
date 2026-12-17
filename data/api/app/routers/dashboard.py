@@ -3,9 +3,9 @@ from datetime import date, datetime, timezone
 from deltalake.exceptions import TableNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.schemas.dashboard import AlertList, Summary, WarehouseList
+from app.schemas.dashboard import AlertList, ServiceList, Summary, WarehouseList
 from app.security.auth import require_role
-from app.services import alerts, summary, warehouses
+from app.services import alerts, platform, summary, warehouses
 
 router = APIRouter(prefix="/v1/dashboard", tags=["dashboard"])
 READERS = ("admin", "catalog_manager", "analyst", "logistics")
@@ -39,3 +39,11 @@ def get_warehouses(user=Depends(require_role(*WAREHOUSE_READERS))):
         return warehouses.build()
     except TableNotFoundError:
         raise HTTPException(503, detail="table du remplissage des entrepôts indisponible")
+
+
+@router.get("/services", response_model=ServiceList)
+def get_services(user=Depends(require_role("admin"))):
+    try:
+        return platform.build()
+    except platform.PrometheusUnavailable:
+        raise HTTPException(503, detail="Prometheus indisponible")

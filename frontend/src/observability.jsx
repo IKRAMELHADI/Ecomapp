@@ -5,7 +5,7 @@ const count = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const percent = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 })
 const states = { ok: 'OK', degraded: 'Dégradé', down: 'Indisponible', unknown: 'Inconnu' }
 
-function useSummary(revision) {
+function useSummary(token, revision) {
   const [snapshot, setSnapshot] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -13,7 +13,9 @@ function useSummary(revision) {
     let timer
     async function refresh() {
       try {
-        const response = await fetch('/observability/summary', { signal: controller.signal })
+        const response = await fetch('/v1/dashboard/services', {
+          headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
+        })
         if (!response.ok) throw new Error()
         const data = await response.json()
         if (!controller.signal.aborted) {
@@ -31,7 +33,7 @@ function useSummary(revision) {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [revision])
+  }, [token, revision])
   return { snapshot, error }
 }
 
@@ -56,9 +58,9 @@ function ServiceCard({ service }) {
   )
 }
 
-export function Observability() {
+export function Observability({ token }) {
   const [revision, setRevision] = useState(0)
-  const { snapshot, error } = useSummary(revision)
+  const { snapshot, error } = useSummary(token, revision)
   return (
     <>
       <header className="page-title">

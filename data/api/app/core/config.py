@@ -20,6 +20,8 @@ INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://inventory:8081")
 INVENTORY_PAUSE_SECONDS = float(os.environ.get("INVENTORY_PAUSE_SECONDS", "10"))
 # Même seuil que l'alerte rupture proche de Spark : une ligne listée dans le résumé est aussi en alerte.
 LOW_STOCK_THRESHOLD = int(os.environ.get("LOW_STOCK_THRESHOLD", "5"))
+# Onglet Observabilité : santé des services lue dans Prometheus, jamais calculée ici.
+PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://prometheus:9090").rstrip("/")
 JWT_SECRET = os.environ.get("AQUASAVE_JWT_SECRET", "")
 # Émetteur et audience des jetons du service Auth : un jeton fait pour un autre usage est refusé.
 JWT_ISSUER = os.environ.get("JWT_ISSUER", "aquasave-auth")
