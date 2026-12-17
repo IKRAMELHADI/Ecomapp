@@ -75,7 +75,7 @@ Le job des KPI lit Kafka directement, sans attendre le staging : passer par les 
 
 Le résultat est un exactly-once de bout en bout sur les tables du lake, prouvé par des arrêts brutaux (`docker kill`) en pleine charge.
 
-**Supervision.** Spark ne range pas ses offsets dans un groupe de consommateurs Kafka : le lag est donc lu dans les checkpoints par `data-exporter`. Chaque job publie ses métriques (messages lus, rejetés, en retard, durée des lots, dernier lot) pour Prometheus, avec trois alertes : job arrêté, Kafka injoignable, et lag au-delà de 1 000 messages. Les cibles data sont collectées toutes les 3 s et les règles évaluées toutes les 1 s, avec un délai de collecte par job : une panne déclenche son alerte en 7 s au plus par construction, sous la cible de 10 s.
+**Supervision.** Spark ne range pas ses offsets dans un groupe de consommateurs Kafka : le lag est donc lu dans les checkpoints par `data-exporter`. Chaque job publie ses métriques (messages lus, rejetés, en retard, durée des lots, dernier lot) pour Prometheus, avec trois alertes : job arrêté, Kafka injoignable, et lag au-delà de 1 000 messages. Les cibles data sont collectées toutes les 3 s et les règles évaluées toutes les 1 s, avec un délai de collecte par job : une panne déclenche son alerte en 7 s au plus par construction, sous la cible de 10 s. Le tableau Grafana `data/grafana/data-pipeline.json`, à charger dans le Grafana d'`observability/`, montre le débit de chaque topic, le lag de chaque flux et deux indicateurs par rôle de l'énoncé, chacun avec sa cible.
 
 ## Mesures
 
