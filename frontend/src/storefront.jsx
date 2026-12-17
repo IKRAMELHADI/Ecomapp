@@ -5,6 +5,7 @@ import { ShoppingAssistant } from './shopping-assistant.jsx'
 import { HomeHero } from './home-hero.jsx'
 import { ProductImage } from './product-image.jsx'
 import { WaterStory } from './water-story.jsx'
+import { track } from './tracking.js'
 
 const normalizeSearch = value => value.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{Diacritic}/gu, '')
 const categoryLabels = { recuperation_eau: 'Récupération d’eau', suivi_fuites: 'Suivi des fuites' }
@@ -29,7 +30,11 @@ function ProductCard({ product, onSelect, eager }) {
 
 function ProductDetails({ product, onClose, session, onLogin, onSelect }) {
   const dialog = useRef(null)
-  useEffect(() => { dialog.current.showModal() }, [])
+  const orderable = Number(product.product_id) <= 2147483647
+  useEffect(() => {
+    dialog.current.showModal()
+    if (orderable) track('product_clicked', { product_id: Number(product.product_id) }, session?.token)
+  }, [])
   return <dialog ref={dialog} className="shop-detail" onClose={onClose} aria-labelledby="product-heading">
     <div className="dialog-heading"><p className="eyebrow">{labelCategory(product.category)}</p>
       <button className="close" type="button" aria-label="Fermer" onClick={() => dialog.current.close()}>×</button></div>
@@ -43,12 +48,15 @@ function ProductDetails({ product, onClose, session, onLogin, onSelect }) {
         <dt>{key}</dt><dd>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd>
       </div>)}</dl>
       {['admin', 'customer'].includes(session?.role) ?
-        <a className="primary" href="#orders" onClick={onClose}>{session?.role === 'customer' ? 'Commander ↗' : 'Ouvrir les commandes ↗'}</a> :
+        <a className="primary" href="#orders" onClick={() => {
+          if (session.role === 'customer') track('cart_updated', { items_count: 1, cart_total_cents: product.price_cents }, session.token)
+          onClose()
+        }}>{session?.role === 'customer' ? 'Commander ↗' : 'Ouvrir les commandes ↗'}</a> :
         <p className="checkout-note">L’achat en ligne pour les clients est indisponible sur cette version.</p>}
       {!session && <button className="secondary" type="button" onClick={() => { onClose(); onLogin() }}>Se connecter</button>}
       </div>
     </div>
-    {Number(product.product_id) <= 2147483647 && <Recommendations productId={product.product_id} token={session?.token}
+    {orderable && <Recommendations productId={product.product_id} token={session?.token}
       onSelect={onSelect} onBrowse={() => { onClose(); window.location.hash = 'boutique' }} />}
   </dialog>
 }

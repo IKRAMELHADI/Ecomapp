@@ -113,6 +113,19 @@ services:
         paths: ["~/v1/recommendations$"]
         strip_path: false
 
+  # Ouvert aux visiteurs : un clic n'a pas besoin de compte ; le collecteur lit le client dans le jeton s'il y en a un.
+  - name: collector
+    url: http://collector:8000
+    read_timeout: 10000
+    routes:
+      - name: web-events
+        methods: [POST]
+        paths: ["~/v1/events/web$"]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: {minute: 60, policy: local, limit_by: ip}
+
   # Lectures ouvertes ; le service Catalogue refuse lui-même les mutations sans le bon rôle.
   - name: catalog
     url: http://catalog:8000

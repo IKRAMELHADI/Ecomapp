@@ -7,3 +7,5 @@ validation/
 raw/
 # API Dashboard : image à part (data/api).
 api/
+# Collecteur web : image à part (data/collector).
+collector/

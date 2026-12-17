@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { listProducts } from './catalog-api.js'
+import { track } from './tracking.js'
 
 const errorText = error => error.message
 // Rechargement de la vue d'ensemble et de la logistique, comme l'onglet Observabilité.
@@ -212,6 +213,10 @@ function OrdersData({ token, customerId, canCreate, canAdvance }) {
     `/v1/orders?limit=25${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`, token, signal,
   ), [token, cursor, revision])
   const product = products.value?.find(item => item.product_id === productId)
+  // Le formulaire de commande d'un client tient lieu de panier : sans envoi, la session finit en panier abandonné.
+  const cart = (eventType, quantity) => customerId != null && product && quantity > 0 && track(eventType, {
+    items_count: quantity, cart_total_cents: quantity * product.price_cents,
+  }, token)
 
   async function advance(order) {
     const [status] = NEXT_STATUS[order.status]
@@ -237,6 +242,7 @@ function OrdersData({ token, customerId, canCreate, canAdvance }) {
       unit_price_cents: product.price_cents, currency: 'EUR',
     })
     if (checkout.current?.body !== body) checkout.current = { body, key: crypto.randomUUID() }
+    cart('checkout_started', Number(form.get('quantity')))
     pending.current = true
     setBusy(true)
     setError('')
@@ -269,7 +275,8 @@ function OrdersData({ token, customerId, canCreate, canAdvance }) {
             {warehouses.value?.find(item => item.id === row.warehouse_id)?.name ?? row.warehouse_id} · {row.available_quantity} disponibles
           </option>)}
         </select></label>}
-        <label>Quantité<input type="number" name="quantity" min="1" max="2147483647" required /></label>
+        <label>Quantité<input type="number" name="quantity" min="1" max="2147483647" required
+          onChange={event => cart('cart_updated', Number(event.target.value))} /></label>
         <button className="primary" type="submit" disabled={busy || !product}>{busy ? 'En cours…' : 'Envoyer la commande'}</button>
         <button className="secondary" type="reset" disabled={busy} onClick={() => {
           checkout.current = null

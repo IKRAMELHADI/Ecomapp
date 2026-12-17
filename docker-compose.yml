@@ -768,6 +768,21 @@ services:
   # --- Lecture des chiffres ---
 
   # API Dashboard en lecture seule : http://localhost:8010/v1/dashboard/summary
+  # Clics et panier de la boutique vers web.events, au format commun ; écrit seulement dans Kafka.
+  collector:
+    build:
+      context: ./data
+      dockerfile: collector/Dockerfile
+    image: market-collector
+    container_name: market-collector
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+    restart: unless-stopped
+
   dashboard-api:
     build: ./data/api
     image: market-dashboard-api
@@ -862,6 +877,7 @@ configs:
       [
         {"targets": ["catalog:8000"], "labels": {"job": "catalog"}},
         {"targets": ["gateway:8100"], "labels": {"job": "gateway"}},
+        {"targets": ["collector:8000"], "labels": {"job": "collector"}},
         {"targets": ["auth:8084"], "labels": {"job": "auth"}},
         {"targets": ["orders:8083"], "labels": {"job": "orders"}},
         {"targets": ["inventory:8081"], "labels": {"job": "inventory"}},
