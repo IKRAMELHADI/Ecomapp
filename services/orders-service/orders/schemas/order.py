@@ -9,7 +9,7 @@ NonNegativeInt = Annotated[int, Field(ge=0, le=2147483647)]
 
 class CreateOrderRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
-    customer_id: PositiveInt
+    customer_id: PositiveInt | None = Field(default=None, description="Required for staff accounts; deduced from the token for a customer")
     product_id: PositiveInt
     warehouse_id: PositiveInt | None = Field(default=None, description="Omit for automatic fulfillment")
     quantity: PositiveInt

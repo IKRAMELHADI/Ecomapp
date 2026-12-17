@@ -21,13 +21,8 @@ class OrderRepository:
         row = self.connection.execute(self.SELECT + " WHERE c.idempotency_key=%s", (key,)).fetchone()
         return Checkout(**row) if row else None
 
-    def by_id(self, order_id, customer_id=None):
-        where = " WHERE c.order_id=%s"
-        args = (order_id,)
-        if customer_id is not None:
-            where += " AND o.customer_id=%s"
-            args += (customer_id,)
-        row = self.connection.execute(self.SELECT + where, args).fetchone()
+    def by_id(self, order_id):
+        row = self.connection.execute(self.SELECT + " WHERE c.order_id=%s", (order_id,)).fetchone()
         return Checkout(**row) if row else None
 
     def list(self, cursor=None, limit=20, status=None, customer_id=None):

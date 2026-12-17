@@ -27,9 +27,11 @@ class CheckoutService:
         with self.runtime.pool.connection() as connection:
             with connection.transaction():
                 connection.execute("SET TRANSACTION READ ONLY")
-                checkout = OrderRepository(connection).by_id(order_id, customer_id=customer_id)
+                checkout = OrderRepository(connection).by_id(order_id)
                 if checkout is None:
                     raise OrderError(404, "Commande introuvable.")
+                if customer_id is not None and checkout.request["customer_id"] != customer_id:
+                    raise OrderError(403, "Cette commande appartient à un autre client.")
                 return response(checkout)
 
     def advance_status(self, order_id, status):

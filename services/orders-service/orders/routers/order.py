@@ -16,6 +16,7 @@ from orders.schemas.order import CreateOrderRequest, OrderResponse, OrderListPar
 from orders.repositories.order import OrderRepository
 from orders.services.checkout import CheckoutService
 from orders.services.errors import OrderError
+from aquasave_runtime import subject_of
 
 logger = logging.getLogger(__name__)
 
@@ -28,12 +29,20 @@ def problem(request,status,detail,**extra):
     return response
 
 
+def refuse(request,detail):
+    logging.getLogger("aquasave.auth").warning("access_denied service=orders sub=%s method=%s path=%s status=403",
+                                               subject_of([request.headers.get("Authorization","")]),request.method,request.path)
+    return problem(request,403,detail)
+
+
 def errors(view):
     @wraps(view)
     def wrapped(request,*args,**kwargs):
         try:
             return view(request,*args,**kwargs)
         except OrderError as error:
+            if error.status==403:
+                return refuse(request,str(error))
             return problem(request,error.status,str(error),**error.extra)
         except (ValidationError,json.JSONDecodeError,UnicodeDecodeError) as error:
             return problem(request,422,"Corps ou paramètres invalides.")
@@ -65,11 +74,16 @@ def create_order(request):
     body=CreateOrderRequest.model_validate_json(request.body).model_dump()
     customer_id = getattr(request, "auth_customer_id", None)
     if customer_id is not None:
-        if body["customer_id"] != customer_id:
-            return problem(request,403,"Le client doit correspondre au compte connecté.")
+        # Le client est celui du jeton : customer_id peut être omis, mais jamais désigner un autre client.
+        if body["customer_id"] is None:
+            body["customer_id"] = customer_id
+        elif body["customer_id"] != customer_id:
+            return refuse(request,"Le client doit correspondre au compte connecté.")
         if body["warehouse_id"] is not None:
-            return problem(request,403,"L’entrepôt est attribué automatiquement pour un compte client.")
+            return refuse(request,"L’entrepôt est attribué automatiquement pour un compte client.")
         key = "customer:" + hashlib.sha256(f"{customer_id}:{key}".encode()).hexdigest()
+    elif body["customer_id"] is None:
+        return problem(request,422,"customer_id est requis pour un compte interne.")
     result,created=CheckoutService(get_runtime()).create(body,key)
     return JsonResponse(result.model_dump(mode="json"),status=201 if created else 200)
 
@@ -98,8 +112,7 @@ def change_status(request,order_id):
     if request.method!="POST":
         return method_error(request,"POST")
     if "admin" not in getattr(request,"auth_roles",()):
-        logging.getLogger("aquasave.auth").warning("access_denied service=orders method=POST path=%s status=403",request.path)
-        return problem(request,403,"Seul un administrateur fait avancer une commande.")
+        return refuse(request,"Seul un administrateur fait avancer une commande.")
     if request.content_type!="application/json":
         return problem(request,415,"Un corps application/json est requis.")
     if len(order_id)>10 or not order_id.isascii() or not order_id.isdecimal() or not 0<int(order_id)<=2147483647:
@@ -123,7 +136,7 @@ def list_orders(request):
         return problem(request,422,"Paramètres de pagination invalides.")
     customer_id = getattr(request, "auth_customer_id", None)
     if customer_id is not None and params.customer_id not in (None, customer_id):
-        return problem(request,403,"Le filtre client doit correspondre au compte connecté.")
+        return refuse(request,"Le filtre client doit correspondre au compte connecté.")
     with get_runtime().pool.connection() as connection:
         items, next_cursor, has_more = OrderRepository(connection).list(
             cursor=params.cursor, limit=params.limit, status=params.status, customer_id=customer_id if customer_id is not None else params.customer_id
@@ -178,4 +191,4 @@ def openapi(request):
                              "409":{"description":"Statut actuel incompatible (paid → preparing → shipped → delivered)"},
                              "422":{"description":"Données invalides"},"503":{"description":"Interruption rejouable"}}}},
             "/v1/orders/{order_id}":{"get":{"parameters":[{"in":"path","name":"order_id","required":True,"schema":{"type":"integer","minimum":1}}],
-                "responses":{"200":{"description":"Avancement de la commande","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},"404":{"description":"Commande introuvable"},**errors}}}}}, "orders"))
+                "responses":{"200":{"description":"Avancement de la commande","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},"403":{"description":"Commande d'un autre client (compte customer)"},"404":{"description":"Commande introuvable"},**errors}}}}}, "orders"))

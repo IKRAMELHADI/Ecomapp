@@ -376,6 +376,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderResponse'
+        '403':
+          description: Permission insuffisante
         '404':
           description: Commande introuvable
           content:
@@ -415,8 +417,6 @@ paths:
               description: Rejouer le même corps avec la même clé ; résultat potentiellement déjà engagé.
         '401':
           description: JWT absent ou invalide
-        '403':
-          description: Permission insuffisante
         '405':
           description: Méthode indisponible
           content:
@@ -456,12 +456,16 @@ components:
       additionalProperties: false
       properties:
         customer_id:
-          exclusiveMinimum: 0
-          maximum: 2147483647
+          anyOf:
+          - exclusiveMinimum: 0
+            maximum: 2147483647
+            type: integer
+            format: int32
+            minimum: 1
+          - type: 'null'
+          default: null
+          description: Required for staff accounts; deduced from the token for a customer
           title: Customer Id
-          type: integer
-          format: int32
-          minimum: 1
         product_id:
           exclusiveMinimum: 0
           maximum: 2147483647
@@ -495,7 +499,6 @@ components:
           title: Currency
           type: string
       required:
-      - customer_id
       - product_id
       - quantity
       - unit_price_cents

@@ -366,7 +366,7 @@ def test_auto_checkout_keeps_decision_across_payment_outage(client, inspect, pla
     assert inspect("SELECT count(distinct correlation_id) FROM (SELECT correlation_id FROM orders.outbox UNION ALL SELECT correlation_id FROM payments.outbox UNION ALL SELECT correlation_id FROM inventory.outbox) e") == [(1,)]
 
 
-def test_customer_ownership_and_idempotence(client):
+def test_customer_ownership_and_idempotence(client, caplog):
     from aquasave_runtime import bearer
 
     def headers(customer_id):
@@ -383,12 +383,22 @@ def test_customer_ownership_and_idempotence(client):
     assert buy(1).json()["order_id"] == order_id
     assert buy(1, warehouse_id=1).status_code == 403
     assert client.get(f"/v1/orders/{order_id}", **headers(1)).status_code == 200
-    assert client.get(f"/v1/orders/{order_id}", **headers(2)).status_code == 404
+    with caplog.at_level("WARNING", logger="aquasave.auth"):
+        assert client.get(f"/v1/orders/{order_id}", **headers(2)).status_code == 403
+    assert f"sub=customer-2 method=GET path=/v1/orders/{order_id} status=403" in caplog.text
+    assert client.get("/v1/orders/999999", **headers(2)).status_code == 404
     assert client.get("/v1/orders?customer_id=1", **headers(2)).status_code == 403
     assert client.get("/v1/orders", **headers(2)).json()["items"] == []
     forged = client.post("/v1/orders", data=json.dumps(BODY), content_type="application/json",
                          HTTP_IDEMPOTENCY_KEY="forged-owner", **headers(2))
     assert forged.status_code == 403
+    deduced = client.post("/v1/orders", data=json.dumps({k: v for k, v in BODY.items() if k != "customer_id"} | {"warehouse_id": None}),
+                          content_type="application/json", HTTP_IDEMPOTENCY_KEY="deduced-owner", **headers(1))
+    assert deduced.status_code == 201, deduced.content
+    assert deduced.json()["order_id"] in {item["order_id"] for item in client.get("/v1/orders", **headers(1)).json()["items"]}
+    staff = client.post("/v1/orders", data=json.dumps({k: v for k, v in BODY.items() if k != "customer_id"}),
+                        content_type="application/json", HTTP_IDEMPOTENCY_KEY="staff-without-customer")
+    assert staff.status_code == 422
     missing = {"HTTP_AUTHORIZATION": bearer("customer-without-id", ["customer"])}
     assert client.get("/v1/orders", **missing).status_code == 403
 

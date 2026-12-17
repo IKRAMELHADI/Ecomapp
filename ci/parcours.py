@@ -93,6 +93,16 @@ def main():
     _, mine = call(base, "GET", "/v1/orders", customer)
     ids = {item["order_id"] for item in mine.get("items", [])}
     check("le client ne voit que ses commandes", ids == {paid.get("order_id"), refused.get("order_id")}, ids)
+    status, deduced = call(base, "POST", "/v1/orders", customer, key=str(uuid.uuid4()),
+                           body={"product_id": 1001, "quantity": 1, "unit_price_cents": 790, "currency": "EUR"})
+    _, mine = call(base, "GET", "/v1/orders", customer)
+    check("commande sans customer_id : client pris dans le jeton",
+          status == 201 and deduced.get("order_id") in {item["order_id"] for item in mine.get("items", [])}, deduced)
+    other = f"recette-{uuid.uuid4().hex[:8]}"
+    call(base, "POST", "/v1/customers",
+         body={"username": other, "password": "MotDePasse-recette-1", "email": f"{other}@example.invalid"})
+    status, _ = call(base, "GET", f"/v1/orders/{paid.get('order_id')}", login(base, other, "MotDePasse-recette-1"))
+    check("commande d'un autre client : 403", status == 403, status)
     status, _ = call(base, "GET", "/v1/warehouses", customer)
     check("client sur les entrepôts : 403", status == 403, status)
     status, _ = call(base, "POST", "/v1/orders", analyst, key=str(uuid.uuid4()), body={})
