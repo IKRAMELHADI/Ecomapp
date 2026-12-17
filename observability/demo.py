@@ -1,214 +1,192 @@
-"""Live observability verification using a dedicated Catalog process and database."""
+"""Preuve d'observabilité sur la plateforme lancée par docker compose : trace Kong vers Catalogue,
+métriques GraphQL, puis panne et retour du Catalogue suivis dans l'API Dashboard, Prometheus et Grafana.
 
+Usage : python observability/demo.py [--hold-seconds 30] [--evidence preuve.json]
+Le mot de passe du compte admin est lu dans .env. Le conteneur du Catalogue est arrêté puis relancé.
+"""
 import argparse
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
-import socket
+import secrets
 import subprocess
 import sys
 import time
-from uuid import uuid4
+import urllib.error
+import urllib.parse
+import urllib.request
 
-import httpx
-
-from services.catalog.seed import seed
-from services.catalog.storage import connect
-
-
+ROOT = Path(__file__).resolve().parents[1]
 QUERY = {"query": "{ products(active: true) { product_id name } }"}
 
 
-def wait_for(check, description, timeout=40):
+def call(url, method="GET", body=None, headers=None):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(url, data=data, method=method,
+                                     headers={"Content-Type": "application/json", **(headers or {})})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, json.loads(response.read() or b"null")
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        try:
+            return error.code, json.loads(raw)
+        except ValueError:
+            return error.code, None
+
+
+def wait_for(check, description, timeout=60):
+    # Une interrogation par seconde : le quota de Kong est de 120 appels par minute et par adresse.
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         try:
             value = check()
             if value:
                 return value
-        except httpx.HTTPError:
+        except (urllib.error.URLError, OSError, KeyError):
             pass
-        time.sleep(0.5)
-    raise RuntimeError(f"Timed out: {description}")
+        time.sleep(1)
+    raise RuntimeError(f"Délai dépassé : {description}")
 
 
-def stop(process):
-    if process.poll() is None:
-        process.terminate()
-        try:
-            process.wait(timeout=12)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+def compose(*args):
+    subprocess.run(["docker", "compose", *args], cwd=ROOT, check=True, capture_output=True)
 
 
-def port_is_free(port):
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", port))
+def run(base, prometheus, grafana, jaeger, hold_seconds):
+    env = dict(line.split("=", 1) for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines()
+               if "=" in line and not line.startswith("#"))
+    token = {}
 
+    def login():
+        status, body = call(base + "/v1/auth/login", "POST",
+                            {"username": "admin", "password": env["AQUASAVE_DEMO_PASSWORD"]})
+        if status != 200:
+            raise SystemExit(f"Connexion admin refusée ({status})")
+        token["value"] = body["access_token"]
 
-def run(hold_seconds=0):
-    catalog_port = int(os.getenv("AQUASAVE_CATALOG_PORT", "8000"))
-    gateway_port = int(os.getenv("AQUASAVE_GATEWAY_PORT", "8080"))
-    if catalog_port == gateway_port:
-        raise ValueError("Catalog and Gateway must use different ports")
-    for port in (catalog_port, gateway_port):
-        port_is_free(port)
-    catalog = f"http://127.0.0.1:{catalog_port}"
-    gateway = f"http://127.0.0.1:{gateway_port}"
-    prometheus = f"http://127.0.0.1:{os.getenv('AQUASAVE_PROMETHEUS_PORT', '9090')}"
-    grafana = f"http://127.0.0.1:{os.getenv('AQUASAVE_GRAFANA_PORT', '3000')}"
-    jaeger = f"http://127.0.0.1:{os.getenv('AQUASAVE_JAEGER_PORT', '16686')}"
-    database = f"catalog_observability_demo_{uuid4().hex}"
-    env = {
-        **os.environ,
-        "CATALOG_MONGO_DB": database,
-        "CATALOG_API_URL": catalog,
-        "PROMETHEUS_URL": prometheus,
-        "OTEL_EXPORTER_OTLP_ENDPOINT": f"http://127.0.0.1:{os.getenv('AQUASAVE_OTLP_PORT', '4318')}",
-        "OTEL_BSP_SCHEDULE_DELAY": "250",
-    }
-    env.pop("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", None)
-    processes = []
-
-    def start(module, port):
-        process = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", module, "--host", "127.0.0.1", "--port", str(port),
-             "--no-proxy-headers", "--log-level", "warning"], env=env,
-        )
-        processes.append(process)
-
-        def healthy():
-            if process.poll() is not None:
-                raise RuntimeError(f"{module} exited with code {process.returncode}")
-            return client.get(f"http://127.0.0.1:{port}/health").is_success
-
-        wait_for(healthy, f"{module} startup")
-        return process
+    def services():
+        status, body = call(base + "/v1/dashboard/services", headers={"Authorization": f"Bearer {token['value']}"})
+        if status == 401:
+            login()
+            return None
+        return {item["id"]: item for item in body["services"]} if status == 200 else None
 
     def snapshot(expected, firing):
-        data = client.get(gateway + "/observability/summary").raise_for_status().json()
-        services = {item["id"]: item for item in data["services"]}
-        if (services["gateway"]["status"] == "ok" and services["catalog"]["status"] == expected
-                and services["catalog"]["alert_firing"] is firing):
-            return data
+        items = services()
+        if items and items["gateway"]["status"] == "ok" and items["catalog"]["status"] == expected \
+                and items["catalog"]["alert_firing"] is firing:
+            return items
         return None
 
-    def grafana_catalog_state(expression, expected):
-        panel_url = grafana + "/api/datasources/proxy/uid/aquasave-prometheus/api/v1/query"
-        payload = client.get(panel_url, params={"query": expression}).raise_for_status().json()
-        for row in payload["data"]["result"]:
-            if row["metric"].get("job") == "catalog":
-                state = int(float(row["value"][1]))
-                if state == expected:
-                    return {"catalog_state": state}
+    def graphql(body=QUERY, headers=None):
+        return call(base + "/graphql", "POST", body, headers)
+
+    def prom(expression):
+        url = prometheus + "/api/v1/query?" + urllib.parse.urlencode({"query": expression})
+        return call(url)[1]["data"]["result"]
+
+    def grafana_state(expression, expected):
+        url = grafana + "/api/datasources/proxy/uid/aquasave-prometheus/api/v1/query?" \
+            + urllib.parse.urlencode({"query": expression})
+        for row in call(url)[1]["data"]["result"]:
+            if row["metric"].get("job") == "catalog" and int(float(row["value"][1])) == expected:
+                return {"catalog_state": expected}
         return None
 
-    def trace_evidence(trace_id):
-        response = client.get(f"{jaeger}/api/traces/{trace_id}")
-        if not response.is_success or not response.json().get("data"):
+    def trace(trace_id):
+        status, body = call(f"{jaeger}/api/traces/{trace_id}")
+        if status != 200 or not body.get("data"):
             return None
-        trace = response.json()["data"][0]
-        spans = [
-            {"service": trace["processes"][span["processID"]]["serviceName"],
-             "name": span["operationName"], "id": span["spanID"],
-             "parents": [ref["spanID"] for ref in span["references"] if ref["refType"] == "CHILD_OF"]}
-            for span in trace["spans"]
-        ]
-        gateway_spans = [span for span in spans if span["service"] == "aquasave-auth"]
-        catalog_spans = [span for span in spans if span["service"] == "aquasave-catalog"]
-        gateway_ids = {span["id"] for span in gateway_spans}
-        catalog_ids = {span["id"] for span in catalog_spans}
-        if (any(gateway_ids.intersection(span["parents"]) for span in catalog_spans)
-                and any(span["name"] == "GraphQL query" and catalog_ids.intersection(span["parents"])
-                        for span in catalog_spans)):
+        found = body["data"][0]
+        spans = [{"service": found["processes"][span["processID"]]["serviceName"], "name": span["operationName"],
+                  "id": span["spanID"], "parents": [ref["spanID"] for ref in span["references"]]}
+                 for span in found["spans"]]
+        kong = {span["id"] for span in spans if span["service"] == "aquasave-gateway"}
+        catalog = [span for span in spans if span["service"] == "aquasave-catalog"]
+        catalog_ids = {span["id"] for span in catalog}
+        if any(kong.intersection(span["parents"]) for span in catalog) and any(
+                span["name"] == "GraphQL query" and catalog_ids.intersection(span["parents"]) for span in catalog):
             return spans
         return None
 
-    with httpx.Client(timeout=5, trust_env=False) as client, connect() as mongo:
-        dashboard = client.get(grafana + "/api/dashboards/uid/aquasave-platform").raise_for_status().json()["dashboard"]
-        assert len(dashboard["panels"]) >= 6, "Grafana panels missing"
-        targets = client.get(prometheus + "/api/v1/targets").raise_for_status().json()["data"]["activeTargets"]
-        target_ports = {target["labels"]["job"]: target["labels"]["instance"].rsplit(":", 1)[-1] for target in targets}
-        if target_ports.get("catalog") != str(catalog_port) or target_ports.get("gateway") != str(gateway_port):
-            raise RuntimeError("Prometheus targets do not match the requested demo ports")
-        try:
-            mongo.admin.command("ping")
-            seed(mongo[database]["products"])
-            catalog_process = start("main:app", catalog_port)
-            start("services.gateway.app:app", gateway_port)
-            healthy = wait_for(lambda: snapshot("ok", False), "healthy targets and cleared alert")
-            state_expression = dashboard["panels"][0]["targets"][0]["expr"]
-            grafana_before = wait_for(lambda: grafana_catalog_state(state_expression, 2), "Grafana healthy")
-            print("Catalog OK. Collecting metrics and traces.", file=sys.stderr, flush=True)
-            response = client.post(gateway + "/graphql", json=QUERY).raise_for_status()
-            assert response.json()["data"]["products"], "MongoDB reads not observed"
-            trace_id = response.headers["x-trace-id"]
-            trace = wait_for(lambda: trace_evidence(trace_id), "correlated Gateway and Catalog spans")
-            invalid = client.post(gateway + "/graphql", json={"query": "{ unknownField }"}).raise_for_status()
-            assert invalid.json()["errors"], "expected a GraphQL execution error"
-            for _ in range(5):
-                client.post(gateway + "/graphql", json=QUERY).raise_for_status()
+    def graphql_errors():
+        rows = prom('aquasave_graphql_operations_total{job="catalog",operation="query",outcome="error"}')
+        return sum(float(row["value"][1]) for row in rows)
 
-            def observed_metrics():
-                data = snapshot("ok", False)
-                if data and all(item["requests_5m"] and item["p95_seconds_5m"] is not None
-                                for item in data["services"]):
-                    return data
-                return None
+    login()
+    status, dashboard = call(grafana + "/api/dashboards/uid/aquasave-platform")
+    assert status == 200 and len(dashboard["dashboard"]["panels"]) >= 6, "tableau Grafana absent"
+    state_expression = dashboard["dashboard"]["panels"][0]["targets"][0]["expr"]
+    targets = {row["labels"]["job"]: row["health"] for row in call(prometheus + "/api/v1/targets")[1]["data"]["activeTargets"]}
+    assert targets.get("catalog") == "up" and targets.get("gateway") == "up", f"cibles Prometheus : {targets}"
 
-            measured = wait_for(observed_metrics, "HTTP count and p95 in Prometheus")
-            graphql_metrics = client.get(catalog + "/metrics").raise_for_status().text
-            assert 'aquasave_graphql_operations_total{operation="query",outcome="error"} 1.0' in graphql_metrics
+    healthy = wait_for(lambda: snapshot("ok", False), "Catalogue OK sans alerte")
+    grafana_before = wait_for(lambda: grafana_state(state_expression, 2), "Grafana : Catalogue OK")
+    print("Catalogue OK. Trace et métriques en cours.", file=sys.stderr, flush=True)
 
-            stop(catalog_process)
-            assert client.post(gateway + "/graphql", json=QUERY).status_code == 502
-            def outage():
-                data = snapshot("down", True)
-                if data:
-                    gateway_sample = next(item for item in data["services"] if item["id"] == "gateway")
-                    if (gateway_sample["error_ratio_5m"] or 0) > 0:
-                        return data
-                return None
+    trace_id = secrets.token_hex(16)
+    status, body = graphql(headers={"traceparent": f"00-{trace_id}-{secrets.token_hex(8)}-01"})
+    assert status == 200 and body["data"]["products"], "lecture MongoDB non observée"
+    spans = wait_for(lambda: trace(trace_id), "spans Kong et Catalogue reliés dans Jaeger")
 
-            down = wait_for(outage, "scrape failure, HTTP error and firing alert")
-            grafana_down = wait_for(lambda: grafana_catalog_state(state_expression, 0), "Grafana outage")
-            print("Catalog stopped. Alert firing.", file=sys.stderr, flush=True)
-            time.sleep(hold_seconds)
+    errors_before = graphql_errors()
+    status, body = graphql({"query": "{ unknownField }"})
+    assert body and body.get("errors"), "erreur GraphQL attendue"
+    errors_after = wait_for(lambda: graphql_errors() > errors_before and graphql_errors(), "erreur GraphQL dans Prometheus", 20)
 
-            start("main:app", catalog_port)
-            restored = wait_for(lambda: snapshot("ok", False), "recovered Catalog and resolved alert")
-            grafana_up = wait_for(lambda: grafana_catalog_state(state_expression, 2), "Grafana recovery")
-            assert client.post(gateway + "/graphql", json=QUERY).raise_for_status().json()["data"]["products"]
-            print("Catalog recovered. Alert resolved.", file=sys.stderr, flush=True)
-            time.sleep(hold_seconds)
-            return {
-                "recorded_at": datetime.now(timezone.utc).isoformat(),
-                "grafana": {"uid": dashboard["uid"], "panels": len(dashboard["panels"]),
-                            "state_values": [grafana_before, grafana_down, grafana_up]},
-                "trace_id": trace_id,
-                "trace_spans": trace,
-                "graphql_error_metrics_verified": True,
-                "catalog_down_gateway_http_status": 502,
-                "snapshots": {"initial": healthy, "after_requests": measured, "catalog_stopped": down,
-                              "catalog_restarted": restored},
-            }
-        finally:
-            for process in reversed(processes):
-                stop(process)
-            mongo.drop_database(database)
+    compose("stop", "catalog")
+    stopped_at = time.monotonic()
+    try:
+        down = wait_for(lambda: snapshot("down", True), "Catalogue indisponible, alerte déclenchée")
+        detected_seconds = round(time.monotonic() - stopped_at, 1)
+        down_status, _ = graphql()
+        assert down_status in (502, 503, 504), f"Kong devait répondre 502, 503 ou 504, pas {down_status}"
+        gateway_down = wait_for(lambda: (lambda g: g if (g["error_ratio_5m"] or 0) > 0 else None)(services()["gateway"]),
+                                "erreur de Kong visible dans Prometheus")
+        grafana_down = wait_for(lambda: grafana_state(state_expression, 0), "Grafana : Catalogue indisponible")
+        firing = [row["labels"] for row in call(prometheus + "/api/v1/alerts")[1]["data"]["alerts"]
+                  if row["labels"]["alertname"] == "AquaSaveServiceUnavailable" and row["state"] == "firing"]
+        print(f"Catalogue arrêté. Alerte déclenchée en {detected_seconds} s.", file=sys.stderr, flush=True)
+        time.sleep(hold_seconds)
+    finally:
+        compose("start", "catalog")
+
+    restored = wait_for(lambda: snapshot("ok", False), "Catalogue rétabli, alerte résolue")
+    grafana_up = wait_for(lambda: grafana_state(state_expression, 2), "Grafana : Catalogue rétabli")
+    status, body = wait_for(lambda: (lambda r: r if r[0] == 200 else None)(graphql()), "GraphQL rétabli via Kong")
+    assert body["data"]["products"]
+    print("Catalogue rétabli. Alerte résolue.", file=sys.stderr, flush=True)
+    time.sleep(hold_seconds)
+    return {
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "grafana": {"uid": "aquasave-platform", "panels": len(dashboard["dashboard"]["panels"]),
+                    "state_values": [grafana_before, grafana_down, grafana_up]},
+        "trace_id": trace_id,
+        "trace_spans": spans,
+        "graphql_errors_counter": [errors_before, errors_after],
+        "catalog_down_gateway_http_status": down_status,
+        "alert_detected_seconds": detected_seconds,
+        "alerts_firing": firing,
+        "catalog": {"initial": healthy["catalog"], "stopped": down["catalog"], "restarted": restored["catalog"]},
+        "gateway_stopped": gateway_down,
+    }
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--evidence", type=Path, help="Optional JSON output for the demo")
+    parser.add_argument("--url", default="http://127.0.0.1:5190")
+    parser.add_argument("--prometheus", default="http://127.0.0.1:9090")
+    parser.add_argument("--grafana", default="http://127.0.0.1:3000")
+    parser.add_argument("--jaeger", default="http://127.0.0.1:16686")
+    parser.add_argument("--evidence", type=Path, help="Fichier JSON où écrire la preuve")
     parser.add_argument("--hold-seconds", type=int, default=0,
-                        help="Time to inspect the UI while the alert is firing and after recovery")
+                        help="Temps laissé pour regarder l'interface pendant la panne et après le retour")
     args = parser.parse_args()
     if args.hold_seconds < 0:
-        parser.error("--hold-seconds must be non-negative")
-    evidence = json.dumps(run(args.hold_seconds), indent=2, ensure_ascii=False) + "\n"
+        parser.error("--hold-seconds doit être positif ou nul")
+    proof = run(args.url.rstrip("/"), args.prometheus, args.grafana, args.jaeger, args.hold_seconds)
+    text = json.dumps(proof, indent=2, ensure_ascii=False) + "\n"
     if args.evidence:
-        args.evidence.write_text(evidence)
-    print(evidence, end="")
+        args.evidence.write_text(text, encoding="utf-8")
+    print(text, end="")

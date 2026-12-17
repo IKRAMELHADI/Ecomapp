@@ -402,6 +402,10 @@ services:
       KONG_DNS_NOT_FOUND_TTL: "1"
       KONG_RESOLVER_VALID_TTL: "5"
       KONG_RESOLVER_STALE_TTL: "0"
+      # Les services sont des adresses A : sans SRV, un conteneur arrêté donne une erreur immédiate au lieu
+      # d'une question transmise au DNS de la machine, qui peut rester sans réponse plus de 10 s.
+      KONG_DNS_ORDER: LAST,A,CNAME
+      KONG_RESOLVER_FAMILY: A
       KONG_TRACING_INSTRUMENTATIONS: all
       KONG_TRACING_SAMPLING_RATE: "1.0"
       # Le quota par adresse vise le navigateur : l'adresse vient de l'en-tête posé par le nginx de l'interface,

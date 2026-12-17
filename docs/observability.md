@@ -39,6 +39,22 @@ docker compose start payments   # retour à l'état OK
 
 L'état se suit dans l'onglet, dans Grafana et dans Prometheus. Les règles se testent sans plateforme : `bash ci/config.sh` lance `promtool check config` et `promtool test rules` sur `observability/prometheus/alerts.test.yml`.
 
-## Preuves de la recette
+## Preuve rejouable
 
-Le [relevé JSON](../observability/evidence.json) et les captures [Catalog indisponible](../observability/evidence/catalog-indisponible.png) et [Catalog rétabli](../observability/evidence/catalog-retabli.png) datent de la première version, avant le compose unique et Kong. Le script qui les produisait (`observability/demo.py`) lançait l'ancienne gateway Python et n'est plus utilisable en l'état ; la panne contrôlée ci-dessus le remplace.
+```bash
+python observability/demo.py --hold-seconds 30 --evidence observability/evidence.json
+```
+
+Sur la plateforme lancée par le compose, le script :
+
+1. vérifie le tableau Grafana et les cibles Prometheus ;
+2. envoie une requête GraphQL à travers Kong avec son propre identifiant de trace, puis retrouve dans Jaeger les spans de Kong et du Catalogue reliés ;
+3. provoque une erreur GraphQL et la retrouve dans le compteur `aquasave_graphql_operations_total` ;
+4. arrête le conteneur du Catalogue, attend l'état « Indisponible » dans l'API Dashboard, l'alerte `AquaSaveServiceUnavailable`, l'état 0 dans Grafana et la réponse 503 de Kong ;
+5. relance le Catalogue et attend le retour à l'état OK partout.
+
+`--hold-seconds` laisse le temps de montrer l'onglet Platform Observability pendant la panne et après le retour. Le mot de passe du compte admin est lu dans `.env`.
+
+Relevé du 17/12 ([evidence.json](../observability/evidence.json)), trois passages identiques : alerte déclenchée 5,7 s après l'arrêt, Kong en 503 pendant la panne, Grafana à 2, puis 0, puis 2, environ 30 s pour le script complet. Les captures [Catalog indisponible](../observability/evidence/catalog-indisponible.png) et [Catalog rétabli](../observability/evidence/catalog-retabli.png) datent de la première version, avant Kong.
+
+Réglages de Kong qui rendent la panne visible vite (`docker-compose.yml` et `gateway/kong.yml`) : DNS relu toutes les 5 s, en adresses A seulement, sans resservir d'adresse périmée ; délai de connexion de 2 s sans nouvelle tentative. Sans eux, Kong gardait l'ancienne adresse d'un conteneur recréé et faisait attendre jusqu'à 60 s avant de répondre.

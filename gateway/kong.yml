@@ -26,9 +26,13 @@ plugins:
       propagation:
         default_format: w3c
 
+# Sur le réseau Docker une connexion s'établit en moins d'une milliseconde : un service arrêté est signalé
+# en 2 s au lieu des 60 s par défaut. Pas de nouvelle tentative : un seul conteneur par service, rien à essayer d'autre.
 services:
   - name: auth
     url: http://auth:8084
+    connect_timeout: 2000
+    retries: 0
     read_timeout: 25000
     routes:
       - name: auth-public
@@ -58,6 +62,8 @@ services:
 
   - name: orders
     url: http://orders:8083
+    connect_timeout: 2000
+    retries: 0
     read_timeout: 25000
     routes:
       - name: customers
@@ -75,6 +81,8 @@ services:
 
   - name: inventory
     url: http://inventory:8081
+    connect_timeout: 2000
+    retries: 0
     read_timeout: 25000
     routes:
       - name: inventory
@@ -90,6 +98,8 @@ services:
 
   - name: payments
     url: http://payments:8082
+    connect_timeout: 2000
+    retries: 0
     read_timeout: 25000
     routes:
       - name: payments
@@ -100,6 +110,8 @@ services:
 
   - name: dashboard
     url: http://dashboard-api:8000
+    connect_timeout: 2000
+    retries: 0
     read_timeout: 25000
     routes:
       - name: dashboard
@@ -116,6 +128,8 @@ services:
   # Ouvert aux visiteurs : un clic n'a pas besoin de compte ; le collecteur lit le client dans le jeton s'il y en a un.
   - name: collector
     url: http://collector:8000
+    connect_timeout: 2000
+    retries: 0
     read_timeout: 10000
     routes:
       - name: web-events
@@ -129,6 +143,8 @@ services:
   # Lectures ouvertes ; le service Catalogue refuse lui-même les mutations sans le bon rôle.
   - name: catalog
     url: http://catalog:8000
+    connect_timeout: 2000
+    retries: 0
     read_timeout: 25000
     routes:
       - name: graphql
@@ -144,6 +160,8 @@ services:
             config: {minute: 12, policy: local, limit_by: ip}
   - name: catalog-v1
     url: http://catalog:8000/graphql
+    connect_timeout: 2000
+    retries: 0
     read_timeout: 25000
     routes:
       - name: graphql-v1
