@@ -830,6 +830,7 @@ services:
       - "127.0.0.1:9090:9090"
     volumes:
       - ./observability/prometheus:/etc/prometheus/aquasave:ro
+      - ./data/prometheus/alerts.yml:/etc/prometheus/data/alerts.yml:ro
       - prometheus_data:/prometheus
     configs:
       - source: scrape_targets
@@ -855,6 +856,7 @@ services:
       - grafana_data:/var/lib/grafana
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./data/grafana:/var/lib/grafana/dashboards-data:ro
     restart: unless-stopped
 
   otel-collector:
@@ -884,6 +886,8 @@ configs:
         {"targets": ["payments:8082"], "labels": {"job": "payments"}},
         {"targets": ["dashboard-api:8000"], "labels": {"job": "dashboard-api"}},
         {"targets": ["spark-orders:9108"], "labels": {"job": "spark-orders"}},
+        {"targets": ["spark-orders:9108", "spark-alerts:9108", "spark-payments:9108", "payment-failures:9108",
+                     "ingest-raw:9108", "stage-events:9108"], "labels": {"job": "spark"}},
         {"targets": ["data-exporter:9108"], "labels": {"job": "data-exporter"}}
       ]
 

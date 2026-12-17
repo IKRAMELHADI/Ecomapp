@@ -31,7 +31,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min by(job)((up{job=~\"gateway|catalog\"} * (1 + aquasave_service_ready{job=~\"gateway|catalog\"})) or (up{job=~\"gateway|catalog\"} * 0))",
+          "expr": "min by(job)((up{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\"} * (1 + aquasave_service_ready{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\"})) or (up{job=~\"gateway|collector|spark-orders\"} * 2) or (up{job=\"data-exporter\"} * (1 + aquasave_kafka_up{job=\"data-exporter\"})) or (up{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\"} * 0))",
           "legendFormat": "{{job}}",
           "instant": true,
           "range": false,
@@ -96,7 +96,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max by(job)(ALERTS{alertname=\"AquaSaveServiceUnavailable\",job=~\"gateway|catalog\",alertstate=\"firing\"})) or (min by(job)(up{job=~\"gateway|catalog\"}) * 0)",
+          "expr": "(max by(job)(ALERTS{alertname=\"AquaSaveServiceUnavailable\",job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\",alertstate=\"firing\"})) or (min by(job)(up{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\"}) * 0)",
           "legendFormat": "{{job}}",
           "instant": true,
           "range": false,
@@ -157,7 +157,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by(job)(increase(aquasave_http_requests_total{job=~\"gateway|catalog\"}[5m]))",
+          "expr": "sum by(job)(increase(aquasave_http_requests_total{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\"}[5m])) or sum by(job)(increase(kong_http_requests_total[5m]))",
           "legendFormat": "{{job}}",
           "instant": false,
           "range": true,
@@ -193,7 +193,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by(job, le)(rate(aquasave_http_request_duration_seconds_bucket{job=~\"gateway|catalog\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by(job, le)(rate(aquasave_http_request_duration_seconds_bucket{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\"}[5m]))) or histogram_quantile(0.95, sum by(job, le)(rate(kong_request_latency_ms_bucket[5m]))) / 1000",
           "legendFormat": "{{job}}",
           "instant": false,
           "range": true,
@@ -229,7 +229,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|catalog\",status_class=\"5xx\"}[5m])) or (sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|catalog\"}[5m])) * 0)) / sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|catalog\"}[5m]))",
+          "expr": "((sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\",status_class=\"5xx\"}[5m])) or sum by(job)(rate(kong_http_requests_total{code=~\"5..\"}[5m]))) or ((sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\"}[5m])) or sum by(job)(rate(kong_http_requests_total[5m]))) * 0)) / (sum by(job)(rate(aquasave_http_requests_total{job=~\"gateway|auth|catalog|orders|inventory|payments|collector|dashboard-api|spark-orders|data-exporter\"}[5m])) or sum by(job)(rate(kong_http_requests_total[5m])))",
           "legendFormat": "{{job}}",
           "instant": false,
           "range": true,

@@ -9,7 +9,7 @@ from app.core import config
 SERVICES = {
     "gateway": "API Gateway (Kong)", "auth": "Auth", "catalog": "Catalogue", "orders": "Commandes",
     "inventory": "Stock", "payments": "Paiement", "dashboard-api": "API Dashboard",
-    "spark-orders": "Spark KPI", "data-exporter": "Pipeline Kafka",
+    "spark-orders": "Spark KPI", "data-exporter": "Pipeline Kafka", "collector": "Collecteur web",
 }
 JOBS = 'job=~"' + "|".join(SERVICES) + '"'
 # Kong publie ses propres métriques (kong_*) ; les services publient les noms communs aquasave_*.
@@ -28,7 +28,7 @@ QUERIES = {
     "alerting": 'max by(job)(ALERTS{alertname=~"AquaSaveServiceUnavailable|DataServiceDown",alertstate="firing"})',
 }
 # Services sans sonde de dépendances : joignables, ils sont OK.
-NO_READINESS = {"gateway", "dashboard-api", "spark-orders"}
+NO_READINESS = {"gateway", "dashboard-api", "spark-orders", "collector"}
 _pool = ThreadPoolExecutor(max_workers=len(QUERIES))
 
 

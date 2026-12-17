@@ -1,40 +1,40 @@
 rule_files:
   - alerts.yml
-evaluation_interval: 5s
+evaluation_interval: 1s
 tests:
-  - name: Catalog fails, fires and recovers
-    interval: 5s
+  - name: Catalog fails, fires at the first failed collection and recovers
+    interval: 3s
     input_series:
       - series: 'up{job="catalog",instance="catalog:8000"}'
         values: '1 0 0 0 1 1'
       - series: 'aquasave_service_ready{job="catalog",instance="catalog:8000"}'
         values: '1 stale _ _ 1 1'
     alert_rule_test:
-      - eval_time: 10s
+      - eval_time: 2s
         alertname: AquaSaveServiceUnavailable
         exp_alerts: []
-      - eval_time: 15s
+      - eval_time: 3s
         alertname: AquaSaveServiceUnavailable
         exp_alerts:
           - exp_labels: {job: catalog, instance: "catalog:8000", severity: critical}
             exp_annotations:
               summary: "catalog indisponible ou dégradé"
-              description: "Le scrape ou le contrôle de dépendance échoue depuis au moins 10 secondes."
-      - eval_time: 20s
+              description: "Le scrape ou le contrôle de dépendance échoue ; sans délai de grâce, pour alerter en moins de 10 s."
+      - eval_time: 12s
         alertname: AquaSaveServiceUnavailable
         exp_alerts: []
   - name: An available exporter reports a degraded dependency
-    interval: 5s
+    interval: 3s
     input_series:
-      - series: 'up{job="catalog",instance="catalog:8000"}'
+      - series: 'up{job="auth",instance="auth:8084"}'
         values: '1 1 1 1'
-      - series: 'aquasave_service_ready{job="catalog",instance="catalog:8000"}'
+      - series: 'aquasave_service_ready{job="auth",instance="auth:8084"}'
         values: '1 0 0 0'
     alert_rule_test:
-      - eval_time: 15s
+      - eval_time: 3s
         alertname: AquaSaveServiceUnavailable
         exp_alerts:
-          - exp_labels: {job: catalog, instance: "catalog:8000", severity: critical}
+          - exp_labels: {job: auth, instance: "auth:8084", severity: critical}
             exp_annotations:
-              summary: "catalog indisponible ou dégradé"
-              description: "Le scrape ou le contrôle de dépendance échoue depuis au moins 10 secondes."
+              summary: "auth indisponible ou dégradé"
+              description: "Le scrape ou le contrôle de dépendance échoue ; sans délai de grâce, pour alerter en moins de 10 s."
