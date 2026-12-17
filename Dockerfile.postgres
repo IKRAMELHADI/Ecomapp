@@ -1,0 +1,12 @@
+# Dockerfile pour PostgreSQL avec initialisation des mots de passe des services
+FROM postgres:16
+
+# Copier les scripts SQL d'initialisation
+# Legacy deployment uses service credentials for relays. BC1 provisions separate accounts.
+COPY database/postgres/0*.sql database/postgres/1[0-2]*.sql database/postgres/15_smartstock.sql database/postgres/16_customer_accounts.sql /docker-entrypoint-initdb.d/
+
+# Copier le script d'initialisation des mots de passe
+COPY scripts/init-service-passwords.sh /docker-entrypoint-initdb.d/99-init-service-passwords.sh
+
+# Rendre le script exécutable
+RUN sed -i 's/\r$//' /docker-entrypoint-initdb.d/99-init-service-passwords.sh && chmod +x /docker-entrypoint-initdb.d/99-init-service-passwords.sh

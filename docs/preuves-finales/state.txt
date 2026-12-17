@@ -1,0 +1,18 @@
+catalog running healthy
+dashboard-api running healthy
+gateway running healthy
+ingest-raw running
+inventory running healthy
+inventory-relay running
+kafka running healthy
+minio running healthy
+mongodb running healthy
+orders running healthy
+orders-relay running
+payments running healthy
+payments-relay running
+postgres running healthy
+prometheus running
+spark-alerts running
+spark-orders running
+stage-events running

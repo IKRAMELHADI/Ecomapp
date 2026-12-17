@@ -1,0 +1,20 @@
+services:
+  inventory:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-inventory
+  payments:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-payments
+  orders:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-orders
+  gateway:
+    environment:
+      AQUASAVE_INTEGRATION_METRICS: "1"
+  data-exporter:
+    extends: {file: docker-compose.yml, service: data-exporter}
+    container_name: ${COMPOSE_PROJECT_NAME:?}-data-exporter
+    image: ${COMPOSE_PROJECT_NAME:?}-data
+    networks: [aquasave-integration]
+  payment-failures:
+    extends: {file: docker-compose.yml, service: payment-failures}
+    container_name: ${COMPOSE_PROJECT_NAME:?}-payment-failures
+    image: ${COMPOSE_PROJECT_NAME:?}-data
+    networks: [aquasave-integration]

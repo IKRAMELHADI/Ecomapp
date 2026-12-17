@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f3ed" />
+    <script>
+      let aquaTheme
+      try { aquaTheme = localStorage.getItem('aquasave-theme') } catch {}
+      document.documentElement.dataset.theme = aquaTheme === 'light' || aquaTheme === 'dark'
+        ? aquaTheme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    </script>
+    <title>AquaSave · Solutions pour la maison et le jardin</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

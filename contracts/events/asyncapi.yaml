@@ -1,0 +1,683 @@
+asyncapi: 3.1.0
+info:
+  title: Événements Kafka AquaSave
+  version: 1.0.0
+  description: |
+    Format commun des événements publiés dans Kafka par les services, et lus
+    par la partie data (lake, KPI, alertes). Il décrit le format en place : celui de data/events.py, des
+    producteurs de test et des relais Outbox d'Orders, Payments et Inventory.
+
+    Règles communes :
+    - chaque message porte l'enveloppe (schéma Envelope), sept champs obligatoires ;
+    - la clé du message Kafka est aggregate_id ; x-key donne sa construction pour chaque topic ;
+    - montants en centimes : entiers positifs ou nuls, noms terminés par _cents ; un entier s'écrit sans partie
+      décimale (1580, pas 1580.0) ;
+    - quantités (quantity, items_count, *_quantity) : entiers positifs ou nuls ; capacity_units strictement
+      positif ;
+    - horodatages en UTC ; identifiants d'événement et de corrélation en UUID canonique (minuscules) ;
+    - un événement renvoyé tel quel garde son event_id : c'est par lui que le lake dédoublonne ;
+    - aucune donnée personnelle : des identifiants seulement (customer_id, pas de nom ni d'adresse) ;
+    - un message qui ne respecte pas l'enveloppe ou ces règles part en quarantaine dans le lake.
+
+    Champs obligatoires du contenu : ceux que lisent les traitements data. Les autres sont facultatifs, et un
+    champ en plus est accepté (Inventory publie par exemple stock_units à côté de stock_quantity).
+    Un champ facultatif s'ajoute sans changer schema_version ; un changement cassant passe à la version 2.
+
+    Écart connu : un order_created sans lignes passe le contrôle à l'entrée du lake (règles communes seulement),
+    et part en quarantaine en zone curated, qui applique les champs obligatoires de chaque événement.
+defaultContentType: application/json
+
+servers:
+  compose:
+    host: kafka:9092
+    protocol: kafka
+    description: Broker du docker-compose racine (localhost:9094 depuis la machine hôte).
+
+channels:
+  orders:
+    address: orders.events
+    description: Publié par Orders, à chaque étape de la Saga.
+    x-key: "{order_id}"
+    messages:
+      order_created:
+        $ref: "#/components/messages/order_created"
+      order_confirmed:
+        $ref: "#/components/messages/order_confirmed"
+      order_failed:
+        $ref: "#/components/messages/order_failed"
+  payments:
+    address: payments.events
+    description: Publié par Payments, une fois par paiement.
+    x-key: "{payment_id}"
+    messages:
+      payment_succeeded:
+        $ref: "#/components/messages/payment_succeeded"
+      payment_failed:
+        $ref: "#/components/messages/payment_failed"
+  inventory:
+    address: inventory.events
+    description: Publié par Inventory, à chaque mouvement d'une ligne produit/entrepôt.
+    x-key: "{product_id}-{warehouse_id}"
+    messages:
+      stock_reserved:
+        $ref: "#/components/messages/stock_reserved"
+      stock_released:
+        $ref: "#/components/messages/stock_released"
+      stock_confirmed:
+        $ref: "#/components/messages/stock_confirmed"
+      stock_adjusted:
+        $ref: "#/components/messages/stock_adjusted"
+      stock_low:
+        $ref: "#/components/messages/stock_low"
+  logistics:
+    address: logistics.events
+    description: Publié par Inventory, à chaque changement du stock physique d'un entrepôt.
+    x-key: "{warehouse_id}"
+    messages:
+      warehouse_stock_updated:
+        $ref: "#/components/messages/warehouse_stock_updated"
+      delivery_updated:
+        $ref: "#/components/messages/delivery_updated"
+  catalog:
+    address: catalog.events
+    description: Réservé à Catalog ; contenu à définir par son propriétaire.
+    x-key: "{product_id}"
+    messages:
+      product_created:
+        $ref: "#/components/messages/product_created"
+      product_updated:
+        $ref: "#/components/messages/product_updated"
+  web:
+    address: web.events
+    description: Publié par l'interface, pour les clics et le panier.
+    x-key: "{session_id}"
+    messages:
+      product_clicked:
+        $ref: "#/components/messages/product_clicked"
+      cart_updated:
+        $ref: "#/components/messages/cart_updated"
+      checkout_started:
+        $ref: "#/components/messages/checkout_started"
+
+operations:
+  publishOrders:
+    action: send
+    channel:
+      $ref: "#/channels/orders"
+  publishPayments:
+    action: send
+    channel:
+      $ref: "#/channels/payments"
+  publishInventory:
+    action: send
+    channel:
+      $ref: "#/channels/inventory"
+  publishLogistics:
+    action: send
+    channel:
+      $ref: "#/channels/logistics"
+  publishCatalog:
+    action: send
+    channel:
+      $ref: "#/channels/catalog"
+  publishWeb:
+    action: send
+    channel:
+      $ref: "#/channels/web"
+
+components:
+  schemas:
+    Uuid:
+      type: string
+      pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    UtcTime:
+      type: string
+      description: ISO 8601 en UTC, terminé par Z ou +00:00.
+      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-]00:00)$"
+    Id:
+      type: integer
+      minimum: 1
+    ProductId:
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+    Cents:
+      type: integer
+      minimum: 0
+    Quantity:
+      type: integer
+      minimum: 0
+    Currency:
+      type: string
+      description: Code ISO 4217 ; seuls les montants en EUR entrent dans les KPI.
+      pattern: "^[A-Z]{3}$"
+    Envelope:
+      type: object
+      required: [event_id, event_type, schema_version, event_time, aggregate_id, correlation_id, payload]
+      properties:
+        event_id:
+          $ref: "#/components/schemas/Uuid"
+        event_type:
+          type: string
+        schema_version:
+          type: integer
+          const: 1
+        event_time:
+          $ref: "#/components/schemas/UtcTime"
+        aggregate_id:
+          type: string
+          minLength: 1
+        correlation_id:
+          $ref: "#/components/schemas/Uuid"
+        payload:
+          type: object
+          description: Règles communes à tous les contenus, quel que soit l'événement.
+          patternProperties:
+            "_cents$":
+              $ref: "#/components/schemas/Cents"
+            "(^quantity|^items_count|_quantity)$":
+              $ref: "#/components/schemas/Quantity"
+            "^capacity_units$":
+              type: integer
+              minimum: 1
+    OrderLine:
+      type: object
+      required: [product_id, quantity, unit_price_cents]
+      properties:
+        product_id:
+          $ref: "#/components/schemas/ProductId"
+        warehouse_id:
+          $ref: "#/components/schemas/Id"
+        quantity:
+          type: integer
+          minimum: 1
+        unit_price_cents:
+          $ref: "#/components/schemas/Cents"
+    OrderCreated:
+      type: object
+      required: [order_id, currency, items, total_cents]
+      properties:
+        order_id:
+          $ref: "#/components/schemas/Id"
+        customer_id:
+          type: [integer, "null"]
+          minimum: 1
+        currency:
+          $ref: "#/components/schemas/Currency"
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderLine"
+        total_cents:
+          $ref: "#/components/schemas/Cents"
+    OrderOutcome:
+      type: object
+      required: [order_id, total_cents, currency]
+      properties:
+        order_id:
+          $ref: "#/components/schemas/Id"
+        status:
+          type: string
+          description: paid pour order_confirmed ; payment_failed ou cancelled pour order_failed.
+        total_cents:
+          $ref: "#/components/schemas/Cents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        reason:
+          type: [string, "null"]
+          description: payment_failed ou stock_rejected pour order_failed.
+    Payment:
+      type: object
+      required: [payment_id, order_id, amount_cents]
+      properties:
+        payment_id:
+          $ref: "#/components/schemas/Id"
+        order_id:
+          $ref: "#/components/schemas/Id"
+        amount_cents:
+          $ref: "#/components/schemas/Cents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        status:
+          type: string
+          enum: [succeeded, failed]
+        reason:
+          type: [string, "null"]
+    StockMovement:
+      type: object
+      required: [product_id, warehouse_id, available_quantity]
+      properties:
+        product_id:
+          $ref: "#/components/schemas/ProductId"
+        warehouse_id:
+          $ref: "#/components/schemas/Id"
+        quantity:
+          $ref: "#/components/schemas/Quantity"
+          description: Quantité du mouvement ; pour stock_adjusted, nouvelle quantité physique de la ligne.
+        available_quantity:
+          $ref: "#/components/schemas/Quantity"
+          description: Disponible de la ligne après l'opération (physique moins réservé).
+        reservation_id:
+          $ref: "#/components/schemas/Uuid"
+        order_id:
+          $ref: "#/components/schemas/Id"
+    WarehouseStock:
+      type: object
+      required: [warehouse_id, stock_quantity, capacity_units]
+      properties:
+        warehouse_id:
+          $ref: "#/components/schemas/Id"
+        stock_quantity:
+          $ref: "#/components/schemas/Quantity"
+          description: Stock physique total de l'entrepôt après l'opération, réservé compris.
+        capacity_units:
+          type: integer
+          minimum: 1
+    ProductClicked:
+      type: object
+      required: [session_id, product_id]
+      properties:
+        session_id:
+          $ref: "#/components/schemas/Uuid"
+        product_id:
+          $ref: "#/components/schemas/ProductId"
+        customer_id:
+          type: [integer, "null"]
+          minimum: 1
+    Cart:
+      type: object
+      required: [session_id, items_count, cart_total_cents]
+      properties:
+        session_id:
+          $ref: "#/components/schemas/Uuid"
+        customer_id:
+          type: [integer, "null"]
+          minimum: 1
+          description: null pour un visiteur.
+        items_count:
+          $ref: "#/components/schemas/Quantity"
+          description: Nombre d'articles du panier après l'opération.
+        cart_total_cents:
+          $ref: "#/components/schemas/Cents"
+          description: Montant du panier après l'opération.
+    Reserved:
+      type: object
+      description: Contenu à définir ; seules les règles communes s'appliquent.
+
+  messages:
+    order_created:
+      summary: Commande créée, prix validé par Catalog.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: order_created
+              payload:
+                $ref: "#/components/schemas/OrderCreated"
+      examples:
+        - name: commande-payee
+          summary: Message publié par le relais d'Orders pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: 7354f74e-70be-4aa4-a112-3f9a66c6e4c3
+            event_type: order_created
+            schema_version: 1
+            event_time: "2026-12-16T23:33:01.053Z"
+            aggregate_id: "1"
+            correlation_id: fa91df0b-0892-431a-9e03-ba9ff2cc29eb
+            payload:
+              order_id: 1
+              customer_id: 1
+              currency: EUR
+              items:
+                - product_id: 1001
+                  warehouse_id: 1
+                  quantity: 2
+                  unit_price_cents: 790
+              total_cents: 1580
+    order_confirmed:
+      summary: Commande payée. C'est l'événement que compte le KPI des ventes.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: order_confirmed
+              payload:
+                $ref: "#/components/schemas/OrderOutcome"
+      examples:
+        - name: commande-payee
+          summary: Message publié par le relais d'Orders pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: 4fe8df3a-a26d-494e-8619-bc4b394c7019
+            event_type: order_confirmed
+            schema_version: 1
+            event_time: "2026-12-16T23:33:01.113Z"
+            aggregate_id: "1"
+            correlation_id: fa91df0b-0892-431a-9e03-ba9ff2cc29eb
+            payload:
+              order_id: 1
+              status: paid
+              total_cents: 1580
+              currency: EUR
+    order_failed:
+      summary: Commande en échec (paiement refusé ou stock insuffisant).
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: order_failed
+              payload:
+                $ref: "#/components/schemas/OrderOutcome"
+      examples:
+        - name: paiement-refuse
+          summary: Message publié par le relais d'Orders pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: 418a365a-c980-439f-a9e9-1c570eff81c2
+            event_type: order_failed
+            schema_version: 1
+            event_time: "2026-12-16T23:33:07.896Z"
+            aggregate_id: "2"
+            correlation_id: 1786113b-4f9b-468a-bb9f-3aeeadb3f7cd
+            payload:
+              order_id: 2
+              status: payment_failed
+              total_cents: 26970
+              currency: EUR
+              reason: payment_failed
+    payment_succeeded:
+      summary: Paiement accepté.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: payment_succeeded
+              payload:
+                $ref: "#/components/schemas/Payment"
+      examples:
+        - name: paiement-accepte
+          summary: Message publié par le relais de Payments pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: e73e2a21-e188-4835-9bda-a4a0b5c7a072
+            event_type: payment_succeeded
+            schema_version: 1
+            event_time: "2026-12-16T23:33:01.094Z"
+            aggregate_id: "1"
+            correlation_id: fa91df0b-0892-431a-9e03-ba9ff2cc29eb
+            payload:
+              payment_id: 1
+              order_id: 1
+              amount_cents: 1580
+              currency: EUR
+              status: succeeded
+              reason: null
+    payment_failed:
+      summary: Paiement refusé. Chaque refus est une alerte echec_paiement.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: payment_failed
+              payload:
+                $ref: "#/components/schemas/Payment"
+      examples:
+        - name: au-dessus-de-200-euros
+          summary: Message publié par le relais de Payments pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: 57990410-3c84-42df-ac7c-781a6f225f2f
+            event_type: payment_failed
+            schema_version: 1
+            event_time: "2026-12-16T23:33:07.884Z"
+            aggregate_id: "2"
+            correlation_id: 1786113b-4f9b-468a-bb9f-3aeeadb3f7cd
+            payload:
+              payment_id: 2
+              order_id: 2
+              amount_cents: 26970
+              currency: EUR
+              status: failed
+              reason: amount_exceeds_limit
+    stock_reserved:
+      summary: Quantité réservée pour une commande.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: stock_reserved
+              payload:
+                $ref: "#/components/schemas/StockMovement"
+      examples:
+        - name: reservation
+          summary: Message publié par le relais d'Inventory pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: c42fcb26-2c9b-4527-8d35-fd89c9713214
+            event_type: stock_reserved
+            schema_version: 1
+            event_time: "2026-12-16T23:33:01.078558Z"
+            aggregate_id: 1001-1
+            correlation_id: fa91df0b-0892-431a-9e03-ba9ff2cc29eb
+            payload:
+              product_id: 1001
+              warehouse_id: 1
+              quantity: 2
+              available_quantity: 18
+              reservation_id: e7a8bd3b-b579-441c-b81d-0f893878865c
+              order_id: 1
+    stock_released:
+      summary: Réservation rendue (paiement refusé).
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: stock_released
+              payload:
+                $ref: "#/components/schemas/StockMovement"
+      examples:
+        - name: liberation
+          summary: Message publié par le relais d'Inventory pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: 53846594-5ac2-48fb-a88b-929c22148853
+            event_type: stock_released
+            schema_version: 1
+            event_time: "2026-12-16T23:33:07.893139Z"
+            aggregate_id: 1023-1
+            correlation_id: 1786113b-4f9b-468a-bb9f-3aeeadb3f7cd
+            payload:
+              product_id: 1023
+              warehouse_id: 1
+              quantity: 3
+              available_quantity: 6
+              reservation_id: e0d20bd5-5ed7-4d6d-801f-956c16fd31f3
+              order_id: 2
+    stock_confirmed:
+      summary: Vente confirmée ; le physique et le réservé baissent.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: stock_confirmed
+              payload:
+                $ref: "#/components/schemas/StockMovement"
+      examples:
+        - name: vente
+          summary: Message publié par le relais d'Inventory pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: 226c4643-10ae-4673-b703-007cbae5b3b6
+            event_type: stock_confirmed
+            schema_version: 1
+            event_time: "2026-12-16T23:33:01.109897Z"
+            aggregate_id: 1001-1
+            correlation_id: fa91df0b-0892-431a-9e03-ba9ff2cc29eb
+            payload:
+              product_id: 1001
+              warehouse_id: 1
+              quantity: 2
+              available_quantity: 18
+              reservation_id: e7a8bd3b-b579-441c-b81d-0f893878865c
+              order_id: 1
+    stock_adjusted:
+      summary: Nouvelle quantité physique d'une ligne (PUT /v1/inventory/{id}).
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: stock_adjusted
+              payload:
+                $ref: "#/components/schemas/StockMovement"
+      examples:
+        - name: reapprovisionnement
+          payload:
+            event_id: 0b6f1c52-9a43-4e1d-8c2a-5f7e3d9b1a64
+            event_type: stock_adjusted
+            schema_version: 1
+            event_time: "2026-12-16T23:40:00.000Z"
+            aggregate_id: 1023-1
+            correlation_id: 7c1e9d3a-2b4f-4a6e-9d8c-1f2e3a4b5c6d
+            payload:
+              product_id: 1023
+              warehouse_id: 1
+              quantity: 30
+              available_quantity: 30
+    stock_low:
+      summary: Réservé. Calculé par Spark (alerte rupture_proche), publié par aucun service.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: stock_low
+              payload:
+                $ref: "#/components/schemas/Reserved"
+    warehouse_stock_updated:
+      summary: Stock physique total d'un entrepôt après une création de ligne, une vente ou un ajustement.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: warehouse_stock_updated
+              payload:
+                $ref: "#/components/schemas/WarehouseStock"
+      examples:
+        - name: creation-de-ligne
+          summary: Message publié par le relais d'Inventory pendant la répétition de fusion du 16/12.
+          payload:
+            event_id: 6203dc0e-e98e-415d-b6f4-ae89a125badd
+            event_type: warehouse_stock_updated
+            schema_version: 1
+            event_time: "2026-12-16T23:32:41.302890Z"
+            aggregate_id: "1"
+            correlation_id: dc2401ef-894d-4d88-841f-cf3637314ab8
+            payload:
+              warehouse_id: 1
+              stock_quantity: 20
+              stock_units: 20
+              capacity_units: 500
+    delivery_updated:
+      summary: Réservé ; contenu à définir.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: delivery_updated
+              payload:
+                $ref: "#/components/schemas/Reserved"
+    product_created:
+      summary: Réservé à Catalog ; contenu à définir.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: product_created
+              payload:
+                $ref: "#/components/schemas/Reserved"
+    product_updated:
+      summary: Réservé à Catalog ; contenu à définir.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: product_updated
+              payload:
+                $ref: "#/components/schemas/Reserved"
+    product_clicked:
+      summary: Fiche produit consultée.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: product_clicked
+              payload:
+                $ref: "#/components/schemas/ProductClicked"
+      examples:
+        - name: visiteur
+          payload:
+            event_id: 3d5e7f91-4a2b-4c6d-8e0f-a1b2c3d4e5f6
+            event_type: product_clicked
+            schema_version: 1
+            event_time: "2026-12-16T23:41:12.500Z"
+            aggregate_id: 9f8e7d6c-5b4a-4321-8fed-cba987654321
+            correlation_id: 2a3b4c5d-6e7f-4801-92a3-b4c5d6e7f809
+            payload:
+              session_id: 9f8e7d6c-5b4a-4321-8fed-cba987654321
+              product_id: 1001
+    cart_updated:
+      summary: Panier modifié ; contenu du panier après l'opération.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: cart_updated
+              payload:
+                $ref: "#/components/schemas/Cart"
+      examples:
+        - name: ajout-au-panier
+          payload:
+            event_id: 4e6f8a02-5b3c-4d7e-9f10-b2c3d4e5f607
+            event_type: cart_updated
+            schema_version: 1
+            event_time: "2026-12-16T23:41:30.000Z"
+            aggregate_id: 9f8e7d6c-5b4a-4321-8fed-cba987654321
+            correlation_id: 5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e
+            payload:
+              session_id: 9f8e7d6c-5b4a-4321-8fed-cba987654321
+              customer_id: null
+              items_count: 2
+              cart_total_cents: 1580
+    checkout_started:
+      summary: Passage à la commande ; la session de panier n'est pas abandonnée.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: checkout_started
+              payload:
+                $ref: "#/components/schemas/Cart"
+      examples:
+        - name: client-connecte
+          payload:
+            event_id: 5f7a9b13-6c4d-4e8f-a021-c3d4e5f60718
+            event_type: checkout_started
+            schema_version: 1
+            event_time: "2026-12-16T23:42:05.000Z"
+            aggregate_id: 9f8e7d6c-5b4a-4321-8fed-cba987654321
+            correlation_id: 6c7d8e9f-0a1b-4c2d-9e3f-4a5b6c7d8e9f
+            payload:
+              session_id: 9f8e7d6c-5b4a-4321-8fed-cba987654321
+              customer_id: 1
+              items_count: 2
+              cart_total_cents: 1580

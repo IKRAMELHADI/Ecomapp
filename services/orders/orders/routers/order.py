@@ -1,0 +1,152 @@
+import hashlib
+import json
+import logging
+import re
+from functools import wraps
+from django.http import JsonResponse
+from django.core.exceptions import RequestDataTooBig
+from django.views.decorators.csrf import csrf_exempt
+from pydantic import ValidationError
+from psycopg import Error, OperationalError, InterfaceError
+from psycopg.errors import InsufficientPrivilege, UndefinedColumn, UndefinedTable
+from psycopg_pool import PoolClosed, PoolTimeout, TooManyRequests
+
+from orders.clients.runtime import get_runtime
+from orders.schemas.order import CreateOrderRequest, OrderResponse, OrderListParams, OrderListResponse, OrderListItem
+from orders.repositories.order import OrderRepository
+from orders.services.checkout import CheckoutService
+from orders.services.errors import OrderError
+
+logger = logging.getLogger(__name__)
+
+
+def problem(request,status,detail,**extra):
+    response = JsonResponse({"type":"about:blank","title":"Erreur de commande","status":status,
+                             "detail":detail,"instance":request.path,**extra},status=status,content_type="application/problem+json")
+    if status==503:
+        response["Retry-After"]="1"
+    return response
+
+
+def errors(view):
+    @wraps(view)
+    def wrapped(request,*args,**kwargs):
+        try:
+            return view(request,*args,**kwargs)
+        except OrderError as error:
+            return problem(request,error.status,str(error),**error.extra)
+        except (ValidationError,json.JSONDecodeError,UnicodeDecodeError) as error:
+            return problem(request,422,"Corps ou paramètres invalides.")
+        except RequestDataTooBig:
+            return problem(request,413,"Le corps de la demande dépasse 16 Kio.")
+        except (OperationalError,InterfaceError,PoolClosed,PoolTimeout,TooManyRequests,
+                InsufficientPrivilege,UndefinedColumn,UndefinedTable):
+            return problem(request,503,"Accès PostgreSQL temporairement indisponible.",retryable=True)
+        except Exception as error:
+            import traceback
+            logger.error("Orders internal error (%s): %s",type(error).__name__, traceback.format_exc())
+            return problem(request,500,"La demande n'a pas pu être traitée.")
+    return wrapped
+
+
+def method_error(request,allowed):
+    response=problem(request,405,"Méthode indisponible.")
+    response["Allow"]=allowed
+    return response
+
+
+@errors
+def create_order(request):
+    if request.content_type!="application/json":
+        return problem(request,415,"Un corps application/json est requis.")
+    key=request.headers.get("Idempotency-Key","")
+    if not re.fullmatch(r"[!-~]{1,200}",key):
+        return problem(request,422,"Idempotency-Key est requis (1 à 200 caractères ASCII sans espace).")
+    body=CreateOrderRequest.model_validate_json(request.body).model_dump()
+    customer_id = getattr(request, "auth_customer_id", None)
+    if customer_id is not None:
+        if body["customer_id"] != customer_id:
+            return problem(request,403,"Le client doit correspondre au compte connecté.")
+        if body["warehouse_id"] is not None:
+            return problem(request,403,"L’entrepôt est attribué automatiquement pour un compte client.")
+        key = "customer:" + hashlib.sha256(f"{customer_id}:{key}".encode()).hexdigest()
+    result,created=CheckoutService(get_runtime()).create(body,key)
+    return JsonResponse(result.model_dump(mode="json"),status=201 if created else 200)
+
+
+@csrf_exempt
+def collection(request):
+    if request.method == "POST":
+        return create_order(request)
+    if request.method == "GET":
+        return list_orders(request)
+    return method_error(request, "GET, POST")
+
+
+@errors
+def get_order(request,order_id):
+    if request.method!="GET":
+        return method_error(request,"GET")
+    if len(order_id)>10 or not order_id.isascii() or not order_id.isdecimal() or not 0<int(order_id)<=2147483647:
+        return problem(request,422,"Identifiant invalide.")
+    return JsonResponse(CheckoutService(get_runtime()).get(int(order_id), customer_id=getattr(request, "auth_customer_id", None)).model_dump(mode="json"))
+
+
+@errors
+def list_orders(request):
+    if request.method!="GET":
+        return method_error(request,"GET")
+    try:
+        params = OrderListParams(
+            cursor=int(request.GET.get("cursor")) if "cursor" in request.GET else None,
+            limit=int(request.GET.get("limit", 20)),
+            status=request.GET.get("status"),
+            customer_id=int(request.GET.get("customer_id")) if "customer_id" in request.GET else None,
+        )
+    except (ValueError, ValidationError):
+        return problem(request,422,"Paramètres de pagination invalides.")
+    customer_id = getattr(request, "auth_customer_id", None)
+    if customer_id is not None and params.customer_id not in (None, customer_id):
+        return problem(request,403,"Le filtre client doit correspondre au compte connecté.")
+    with get_runtime().pool.connection() as connection:
+        items, next_cursor, has_more = OrderRepository(connection).list(
+            cursor=params.cursor, limit=params.limit, status=params.status, customer_id=customer_id if customer_id is not None else params.customer_id
+        )
+    item_list = [OrderListItem(
+        order_id=row["id"], created_at=row["created_at"], status=row["status"],
+        stage=row["stage"], total_cents=row["total_cents"], currency="EUR"
+    ) for row in items]
+    response = OrderListResponse(items=item_list, next_cursor=next_cursor, has_more=has_more)
+    return JsonResponse(response.model_dump(mode="json"))
+
+
+def not_found(request,exception=None):
+    return problem(request,404,"Route introuvable.")
+
+
+def server_error(request):
+    return problem(request,500,"La demande n'a pas pu être traitée.")
+
+
+def openapi(request):
+    errors={str(status):{"description":description} for status,description in (
+        (409,"Clé incompatible ou stock refusé"),(422,"Données invalides"),(500,"Erreur interne"),(503,"Interruption rejouable"))}
+    list_errors={str(status):{"description":description} for status,description in (
+        (422,"Paramètres de pagination invalides"),(500,"Erreur interne"),(503,"Interruption rejouable"))}
+    from api_contract import describe
+    return JsonResponse(describe({"openapi":"3.1.0","info":{"title":"AquaSave Orders","version":"0.1.0"},
+        "paths":{"/v1/orders":{"post":{"summary":"Commande EUR mono-produit avec validation Catalog",
+            "parameters":[{"in":"header","name":"Idempotency-Key","required":True,"schema":{"type":"string","pattern":"^[!-~]{1,200}$"}}],
+            "requestBody":{"required":True,"content":{"application/json":{"schema":CreateOrderRequest.model_json_schema()}}},
+            "responses":{"201":{"description":"Commande créée, vérifier status paid ou payment_failed","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},
+                         "200":{"description":"Commande rejouée ou reprise"},**errors}},
+            "get":{"summary":"Liste paginée des commandes",
+            "parameters":[
+                {"in":"query","name":"cursor","schema":{"type":"integer","minimum":1},"description":"Curseur exclusif (order_id)"},
+                {"in":"query","name":"limit","schema":{"type":"integer","minimum":1,"maximum":100,"default":20},"description":"Limite par page"},
+                {"in":"query","name":"status","schema":{"type":"string","enum":OrderListParams.model_json_schema()["properties"]["status"]["anyOf"][0]["enum"]},"description":"Filtrer par statut"},
+                {"in":"query","name":"customer_id","schema":{"type":"integer","minimum":1},"description":"Filtrer par client"}
+            ],
+            "responses":{"200":{"description":"Liste paginée des commandes","content":{"application/json":{"schema":OrderListResponse.model_json_schema()}}},**list_errors}}},
+            "/v1/orders/{order_id}":{"get":{"parameters":[{"in":"path","name":"order_id","required":True,"schema":{"type":"integer","minimum":1}}],
+                "responses":{"200":{"description":"Avancement de la commande","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},"404":{"description":"Commande introuvable"},**errors}}}}}, "orders"))

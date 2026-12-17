@@ -1,0 +1,1022 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AquaSave Digital Twin",
+    "version": "1.0"
+  },
+  "paths": {
+    "/api/twin/snapshot": {
+      "get": {
+        "summary": "Snapshot",
+        "operationId": "snapshot_api_twin_snapshot_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "inventory",
+                "synthetic"
+              ],
+              "type": "string",
+              "default": "inventory",
+              "title": "Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JWT invalide"
+          },
+          "403": {
+            "description": "Accès interdit"
+          },
+          "404": {
+            "description": "Capture expirée ou inaccessible"
+          },
+          "429": {
+            "description": "Limite de concurrence"
+          },
+          "503": {
+            "description": "Service indisponible"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/twin/simulate": {
+      "post": {
+        "summary": "Simulate",
+        "operationId": "simulate_api_twin_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Scenario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JWT invalide"
+          },
+          "403": {
+            "description": "Accès interdit"
+          },
+          "404": {
+            "description": "Capture expirée ou inaccessible"
+          },
+          "429": {
+            "description": "Limite de concurrence"
+          },
+          "503": {
+            "description": "Service indisponible"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/twin/compare": {
+      "post": {
+        "summary": "Comparison",
+        "operationId": "comparison_api_twin_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Scenario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JWT invalide"
+          },
+          "403": {
+            "description": "Accès interdit"
+          },
+          "404": {
+            "description": "Capture expirée ou inaccessible"
+          },
+          "429": {
+            "description": "Limite de concurrence"
+          },
+          "503": {
+            "description": "Service indisponible"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/twin/advisor": {
+      "post": {
+        "summary": "Advisor",
+        "operationId": "advisor_api_twin_advisor_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Scenario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JWT invalide"
+          },
+          "403": {
+            "description": "Accès interdit"
+          },
+          "404": {
+            "description": "Capture expirée ou inaccessible"
+          },
+          "429": {
+            "description": "Limite de concurrence"
+          },
+          "503": {
+            "description": "Service indisponible"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Analysis": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "LLM",
+              "rules"
+            ],
+            "title": "Mode"
+          },
+          "diagnostic": {
+            "type": "string",
+            "enum": [
+              "PEAK",
+              "OUTAGE",
+              "SHORTAGE",
+              "FRAGMENTATION",
+              "STABLE"
+            ],
+            "title": "Diagnostic"
+          },
+          "ranked": {
+            "items": {
+              "$ref": "#/components/schemas/Verified"
+            },
+            "type": "array",
+            "title": "Ranked"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "diagnostic",
+          "ranked"
+        ],
+        "title": "Analysis"
+      },
+      "Balance": {
+        "properties": {
+          "product": {
+            "type": "integer",
+            "title": "Product"
+          },
+          "physical": {
+            "type": "integer",
+            "title": "Physical"
+          },
+          "reserved": {
+            "type": "integer",
+            "title": "Reserved"
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          },
+          "critical": {
+            "type": "boolean",
+            "title": "Critical"
+          },
+          "served": {
+            "type": "integer",
+            "title": "Served"
+          },
+          "received": {
+            "type": "integer",
+            "title": "Received"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product",
+          "physical",
+          "reserved",
+          "free",
+          "critical",
+          "served",
+          "received"
+        ],
+        "title": "Balance"
+      },
+      "CapturedStock": {
+        "properties": {
+          "product": {
+            "type": "integer",
+            "title": "Product"
+          },
+          "physical": {
+            "type": "integer",
+            "title": "Physical"
+          },
+          "reserved": {
+            "type": "integer",
+            "title": "Reserved"
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          },
+          "site": {
+            "type": "integer",
+            "title": "Site"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product",
+          "physical",
+          "reserved",
+          "free",
+          "site"
+        ],
+        "title": "CapturedStock"
+      },
+      "Comparison": {
+        "properties": {
+          "normal": {
+            "$ref": "#/components/schemas/Result"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/Result"
+            },
+            "type": "array",
+            "title": "Strategies"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "normal",
+          "strategies"
+        ],
+        "title": "Comparison"
+      },
+      "Drop": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "DELIVER",
+            "title": "Action"
+          },
+          "site": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Site"
+          },
+          "product": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Product"
+          },
+          "day": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Day"
+          },
+          "units": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Units"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "site",
+          "product",
+          "day",
+          "units"
+        ],
+        "title": "Drop"
+      },
+      "Frame": {
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "filled": {
+            "type": "integer",
+            "title": "Filled"
+          },
+          "wanted": {
+            "type": "integer",
+            "title": "Wanted"
+          },
+          "served": {
+            "type": "integer",
+            "title": "Served"
+          },
+          "received": {
+            "type": "integer",
+            "title": "Received"
+          },
+          "lost": {
+            "type": "integer",
+            "title": "Lost"
+          },
+          "ruptures": {
+            "type": "integer",
+            "title": "Ruptures"
+          },
+          "crossings": {
+            "type": "integer",
+            "title": "Crossings"
+          },
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "today": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          },
+          "physical": {
+            "type": "integer",
+            "title": "Physical"
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          },
+          "accessible": {
+            "type": "integer",
+            "title": "Accessible"
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "cv": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cv"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requests",
+          "filled",
+          "wanted",
+          "served",
+          "received",
+          "lost",
+          "ruptures",
+          "crossings",
+          "day",
+          "nodes",
+          "today",
+          "first",
+          "physical",
+          "free",
+          "accessible",
+          "refused",
+          "missing",
+          "rate",
+          "cv"
+        ],
+        "title": "Frame"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Node": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "offline": {
+            "type": "boolean",
+            "title": "Offline"
+          },
+          "flow": {
+            "type": "integer",
+            "title": "Flow"
+          },
+          "received": {
+            "type": "integer",
+            "title": "Received"
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          },
+          "physical": {
+            "type": "integer",
+            "title": "Physical"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/Balance"
+            },
+            "type": "array",
+            "title": "Cells"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "utilization": {
+            "type": "number",
+            "title": "Utilization"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "offline",
+          "flow",
+          "received",
+          "free",
+          "physical",
+          "cells",
+          "used",
+          "utilization"
+        ],
+        "title": "Node"
+      },
+      "Result": {
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "FIRST_FIT",
+              "MAX_AVAILABLE",
+              "SMARTSTOCK"
+            ],
+            "title": "Strategy"
+          },
+          "sequence": {
+            "type": "string",
+            "title": "Sequence"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/Frame"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "strategy",
+          "sequence",
+          "days"
+        ],
+        "title": "Result"
+      },
+      "Scenario": {
+        "properties": {
+          "snapshot": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Snapshot"
+          },
+          "products": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Products"
+          },
+          "closed": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Closed"
+          },
+          "start": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Start",
+            "default": 3
+          },
+          "duration": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Duration",
+            "default": 3
+          },
+          "horizon": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Horizon",
+            "default": 10
+          },
+          "change": {
+            "type": "integer",
+            "maximum": 400.0,
+            "minimum": -100.0,
+            "title": "Change",
+            "default": 100
+          },
+          "daily": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Daily",
+            "default": 15
+          },
+          "seed": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "default": 42
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "FIRST_FIT",
+              "MAX_AVAILABLE",
+              "SMARTSTOCK"
+            ],
+            "title": "Strategy",
+            "default": "SMARTSTOCK"
+          },
+          "drops": {
+            "items": {
+              "$ref": "#/components/schemas/Drop"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Drops"
+          },
+          "budget": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Budget",
+            "default": 100
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "snapshot",
+          "products",
+          "closed"
+        ],
+        "title": "Scenario"
+      },
+      "Site": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "capacity": {
+            "type": "integer",
+            "title": "Capacity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "used",
+          "capacity"
+        ],
+        "title": "Site"
+      },
+      "Snapshot": {
+        "properties": {
+          "snapshot": {
+            "type": "string",
+            "title": "Snapshot"
+          },
+          "captured": {
+            "type": "string",
+            "title": "Captured"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "inventory"
+            ],
+            "title": "Source"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic"
+          },
+          "products": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Products"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/Site"
+            },
+            "type": "array",
+            "title": "Sites"
+          },
+          "stock": {
+            "items": {
+              "$ref": "#/components/schemas/CapturedStock"
+            },
+            "type": "array",
+            "title": "Stock"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "snapshot",
+          "captured",
+          "source",
+          "synthetic",
+          "products",
+          "sites",
+          "stock",
+          "weights",
+          "threshold"
+        ],
+        "title": "Snapshot"
+      },
+      "Totals": {
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "filled": {
+            "type": "integer",
+            "title": "Filled"
+          },
+          "wanted": {
+            "type": "integer",
+            "title": "Wanted"
+          },
+          "served": {
+            "type": "integer",
+            "title": "Served"
+          },
+          "received": {
+            "type": "integer",
+            "title": "Received"
+          },
+          "lost": {
+            "type": "integer",
+            "title": "Lost"
+          },
+          "ruptures": {
+            "type": "integer",
+            "title": "Ruptures"
+          },
+          "crossings": {
+            "type": "integer",
+            "title": "Crossings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requests",
+          "filled",
+          "wanted",
+          "served",
+          "received",
+          "lost",
+          "ruptures",
+          "crossings"
+        ],
+        "title": "Totals"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Verified": {
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "FIRST_FIT",
+              "MAX_AVAILABLE",
+              "SMARTSTOCK"
+            ],
+            "title": "Strategy"
+          },
+          "justification": {
+            "type": "string",
+            "enum": [
+              "BALANCE",
+              "AVAILABILITY",
+              "BUFFER",
+              "DIVERT"
+            ],
+            "title": "Justification"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/Drop"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Actions"
+          },
+          "result": {
+            "$ref": "#/components/schemas/Result"
+          },
+          "extra": {
+            "type": "integer",
+            "title": "Extra"
+          },
+          "actual_delta": {
+            "type": "integer",
+            "title": "Actual Delta"
+          },
+          "gain": {
+            "type": "integer",
+            "title": "Gain"
+          },
+          "ruptures_delta": {
+            "type": "integer",
+            "title": "Ruptures Delta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "strategy",
+          "justification",
+          "actions",
+          "result",
+          "extra",
+          "actual_delta",
+          "gain",
+          "ruptures_delta"
+        ],
+        "title": "Verified"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

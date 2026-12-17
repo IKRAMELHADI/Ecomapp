@@ -1,0 +1,317 @@
+{
+  "bounds": {
+    "0": [
+      0,
+      15
+    ],
+    "1": [
+      0,
+      29
+    ],
+    "2": [
+      0,
+      19
+    ]
+  },
+  "invalid": [
+    [
+      [
+        0,
+        2
+      ],
+      [
+        "total_cents doit être un entier positif en centimes"
+      ]
+    ],
+    [
+      [
+        0,
+        9
+      ],
+      [
+        "total_cents doit être un entier positif en centimes"
+      ]
+    ],
+    [
+      [
+        0,
+        14
+      ],
+      [
+        "champ manquant : event_id"
+      ]
+    ],
+    [
+      [
+        1,
+        4
+      ],
+      [
+        "champ manquant : event_id"
+      ]
+    ],
+    [
+      [
+        1,
+        9
+      ],
+      [
+        "event_time n'est pas un horodatage UTC"
+      ]
+    ],
+    [
+      [
+        1,
+        14
+      ],
+      [
+        "champ manquant : event_id"
+      ]
+    ],
+    [
+      [
+        1,
+        17
+      ],
+      [
+        "JSON illisible"
+      ]
+    ],
+    [
+      [
+        1,
+        18
+      ],
+      [
+        "JSON illisible"
+      ]
+    ],
+    [
+      [
+        1,
+        21
+      ],
+      [
+        "event_time n'est pas un horodatage UTC"
+      ]
+    ],
+    [
+      [
+        1,
+        24
+      ],
+      [
+        "champ manquant : event_id"
+      ]
+    ],
+    [
+      [
+        2,
+        13
+      ],
+      [
+        "total_cents doit être un entier positif en centimes"
+      ]
+    ],
+    [
+      [
+        2,
+        16
+      ],
+      [
+        "champ manquant : event_id"
+      ]
+    ]
+  ],
+  "synthetic_batch_start": "2026-12-17T06:26:30.902000+00:00",
+  "synthetic_ids": [
+    1797488790902899,
+    1797488790902918
+  ],
+  "synthetic_types": {
+    "order_created": 20,
+    "order_confirmed": 17,
+    "order_failed": 3
+  },
+  "generator_matching_seeds": [
+    {
+      "test": "test_events_reach_kafka",
+      "seed": 0,
+      "invalid": 0.5,
+      "stats": {
+        "orders": 20,
+        "confirmed": 17,
+        "failed": 3,
+        "revenue_cents": 134930,
+        "duplicates": 0,
+        "replays": 0,
+        "late": 0,
+        "invalid": {
+          "json_illisible": 2,
+          "montant_decimal": 3,
+          "event_id_absent": 5,
+          "heure_hors_utc": 2
+        },
+        "payments_failed": 0,
+        "payment_replays": 0,
+        "burst": 0,
+        "incoherent": {
+          "issue_sans_creation": [],
+          "issues_contradictoires": [],
+          "montant_issue": [],
+          "lignes_total": []
+        }
+      }
+    }
+  ],
+  "confirmations": [
+    {
+      "id": 1797488790902899,
+      "amount_cents": 4150,
+      "partition": 0,
+      "offset": 1
+    },
+    {
+      "id": 1797488790902900,
+      "amount_cents": 7050,
+      "partition": 0,
+      "offset": 4
+    },
+    {
+      "id": 1797488790902901,
+      "amount_cents": 990,
+      "partition": 1,
+      "offset": 3
+    },
+    {
+      "id": 1797488790902904,
+      "amount_cents": 13940,
+      "partition": 0,
+      "offset": 6
+    },
+    {
+      "id": 1797488790902905,
+      "amount_cents": 11040,
+      "partition": 0,
+      "offset": 8
+    },
+    {
+      "id": 1797488790902906,
+      "amount_cents": 15250,
+      "partition": 1,
+      "offset": 8
+    },
+    {
+      "id": 1797488790902907,
+      "amount_cents": 17520,
+      "partition": 1,
+      "offset": 11
+    },
+    {
+      "id": 1797488790902908,
+      "amount_cents": 8970,
+      "partition": 1,
+      "offset": 13
+    },
+    {
+      "id": 1797488790902909,
+      "amount_cents": 6550,
+      "partition": 2,
+      "offset": 8
+    },
+    {
+      "id": 1797488790902910,
+      "amount_cents": 2070,
+      "partition": 1,
+      "offset": 16
+    },
+    {
+      "id": 1797488790902911,
+      "amount_cents": 4840,
+      "partition": 0,
+      "offset": 11
+    },
+    {
+      "id": 1797488790902912,
+      "amount_cents": 8460,
+      "partition": 2,
+      "offset": 10
+    },
+    {
+      "id": 1797488790902913,
+      "amount_cents": 580,
+      "partition": 2,
+      "offset": 12
+    },
+    {
+      "id": 1797488790902915,
+      "amount_cents": 3860,
+      "partition": 2,
+      "offset": 15
+    },
+    {
+      "id": 1797488790902916,
+      "amount_cents": 7980,
+      "partition": 2,
+      "offset": 18
+    },
+    {
+      "id": 1797488790902917,
+      "amount_cents": 8640,
+      "partition": 1,
+      "offset": 20
+    },
+    {
+      "id": 1797488790902918,
+      "amount_cents": 13040,
+      "partition": 1,
+      "offset": 23
+    }
+  ],
+  "other_confirmations": [
+    {
+      "id": 35,
+      "time": "2026-12-17T06:43:05.813Z",
+      "amount_cents": 2990,
+      "partition": 1,
+      "offset": 26
+    },
+    {
+      "id": 1,
+      "time": "2026-12-16T21:26:40.641Z",
+      "amount_cents": 2990,
+      "partition": 2,
+      "offset": 2
+    },
+    {
+      "id": 1,
+      "time": "2026-12-16T21:26:40.641Z",
+      "amount_cents": 2990,
+      "partition": 2,
+      "offset": 4
+    }
+  ],
+  "delta": {
+    "raw_version": 6,
+    "staging_version": 7,
+    "quarantine_version": 6,
+    "consumption_version": 6,
+    "confirmations_offsets_match": true,
+    "quarantine_offsets_match": true,
+    "windows_utc": {
+      "2026-12-17T06:26Z": {
+        "orders": 17,
+        "revenue_cents": 134930
+      },
+      "2026-12-17T06:43Z": {
+        "orders": 1,
+        "revenue_cents": 2990
+      }
+    }
+  },
+  "postgresql_historical_ids_matches": {
+    "orders": 0,
+    "payments": 0,
+    "orders_outbox": 0
+  }
+}

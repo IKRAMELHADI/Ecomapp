@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="640" viewBox="0 0 920 640">
+<rect width="920" height="640" fill="#f3f8f6" rx="18"/>
+<g font-family="Arial,sans-serif" fill="#103c39" font-size="15">
+<text x="30" y="46" font-size="24" font-weight="bold">Demandes satisfaites (%)</text>
+<text x="30" y="75">100 000 demandes synthétiques · moyenne de 10 graines</text>
+<text x="30" y="110" fill="#829caa" font-weight="bold">FIRST_FIT</text>
+<text x="275" y="110" fill="#3274bd" font-weight="bold">MAX_AVAILABLE</text>
+<text x="520" y="110" fill="#08775f" font-weight="bold">SMARTSTOCK</text>
+<text x="30" y="168">Uniforme</text>
+<rect x="193" y="138" width="590.00" height="13" rx="3" fill="#829caa"/>
+<text x="793.00" y="150">100.000</text>
+<rect x="193" y="158" width="590.00" height="13" rx="3" fill="#3274bd"/>
+<text x="793.00" y="170">100.000</text>
+<rect x="193" y="178" width="590.00" height="13" rx="3" fill="#08775f"/>
+<text x="793.00" y="190">100.000</text>
+<text x="30" y="249">Concentrée</text>
+<rect x="193" y="219" width="178.41" height="13" rx="3" fill="#829caa"/>
+<text x="381.41" y="231">30.239</text>
+<rect x="193" y="239" width="178.45" height="13" rx="3" fill="#3274bd"/>
+<text x="381.45" y="251">30.245</text>
+<rect x="193" y="259" width="178.45" height="13" rx="3" fill="#08775f"/>
+<text x="381.45" y="271">30.245</text>
+<text x="30" y="330">Déséquilibre</text>
+<rect x="193" y="300" width="590.00" height="13" rx="3" fill="#829caa"/>
+<text x="793.00" y="312">100.000</text>
+<rect x="193" y="320" width="590.00" height="13" rx="3" fill="#3274bd"/>
+<text x="793.00" y="332">100.000</text>
+<rect x="193" y="340" width="590.00" height="13" rx="3" fill="#08775f"/>
+<text x="793.00" y="352">100.000</text>
+<text x="30" y="411">Pénurie</text>
+<rect x="193" y="381" width="429.90" height="13" rx="3" fill="#829caa"/>
+<text x="632.90" y="393">72.865</text>
+<rect x="193" y="401" width="430.31" height="13" rx="3" fill="#3274bd"/>
+<text x="633.31" y="413">72.935</text>
+<rect x="193" y="421" width="430.31" height="13" rx="3" fill="#08775f"/>
+<text x="633.31" y="433">72.935</text>
+<text x="30" y="492">Seuil critique</text>
+<rect x="193" y="462" width="155.41" height="13" rx="3" fill="#829caa"/>
+<text x="358.41" y="474">26.341</text>
+<rect x="193" y="482" width="155.82" height="13" rx="3" fill="#3274bd"/>
+<text x="358.82" y="494">26.410</text>
+<rect x="193" y="502" width="155.82" height="13" rx="3" fill="#08775f"/>
+<text x="358.82" y="514">26.410</text>
+<text x="30" y="573">Montée en charge</text>
+<rect x="193" y="543" width="585.63" height="13" rx="3" fill="#829caa"/>
+<text x="788.63" y="555">99.259</text>
+<rect x="193" y="563" width="584.59" height="13" rx="3" fill="#3274bd"/>
+<text x="787.59" y="575">99.084</text>
+<rect x="193" y="583" width="584.58" height="13" rx="3" fill="#08775f"/>
+<text x="787.58" y="595">99.082</text>
+</g></svg>
