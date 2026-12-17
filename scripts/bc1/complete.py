@@ -61,7 +61,9 @@ for service in ["gateway","catalog"]:
         depends_on=deps("mongodb") if service=="catalog" else deps("catalog","orders"))
 
 services["dashboard-api"]["environment"].update(
-    INVENTORY_URL="http://inventory:8081", AQUASAVE_JWT_SECRET=jwt_key)
+    INVENTORY_URL="http://inventory:8081", AQUASAVE_JWT_SECRET=jwt_key,
+    # L'API Dashboard de la branche data figée attend encore l'ancien émetteur : celui de la plateforme est aquasave-auth.
+    JWT_ISSUER="aquasave-auth")
 services["dashboard-api"]["healthcheck"]=health(8000,"/openapi.json")
 
 roles={}
@@ -69,9 +71,8 @@ targets=[]
 for svc,port in dict(inventory=8081,payments=8082,orders=8083).items():
     prefix=svc.upper()+"_DB_"
     pw=random()
-    file=private/(svc+"_db_password")
-    file.write_text(pw)
-    pg["volumes"].append(mount(file,"/run/secrets/"+file.name))
+    # 99-init-service-passwords.sh lit les mots de passe des rôles dans l'environnement de PostgreSQL.
+    pg["environment"][prefix+"PASSWORD"]=pw
     env={"AQUASAVE_JWT_SECRET":jwt_key,prefix+"PASSWORD":pw,prefix+"HOST":"postgres",
          prefix+"PORT":"5432","KAFKA_BOOTSTRAP":"kafka:9092"}
     probe=health(port,"/ready")
@@ -99,6 +100,7 @@ for svc,port in dict(inventory=8081,payments=8082,orders=8083).items():
         relay["volumes"]=[mount(file,"/run/secrets/password")]
     services[svc+"-relay"]=relay
     targets.append({"targets":[f"{svc}:{port}"],"labels":{"job":svc}})
+pg["environment"]["AUTH_DB_PASSWORD"]=random()
 roles["olist_loader"]=random()
 init=private/"98-roles.sql"
 init.write_text("".join(f"ALTER ROLE {role} PASSWORD '{pw}';\n" for role,pw in roles.items()))

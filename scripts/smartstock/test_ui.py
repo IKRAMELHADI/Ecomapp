@@ -178,7 +178,7 @@ if __name__=="__main__":
                 if server.started:break
                 time.sleep(.1)
             with sync_playwright() as pw:
-                with pw.chromium.launch(channel=os.getenv("SS_BROWSER","chrome"),headless=True) as browser:
+                with pw.chromium.launch(channel=os.getenv("SS_BROWSER","chrome") or None,headless=True) as browser:
                     exercise(browser,port,passwords,platform)
         finally:
             server.should_exit=True

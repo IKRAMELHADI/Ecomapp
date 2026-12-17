@@ -133,7 +133,7 @@ if __name__=="__main__":
                 time.sleep(.1)
             assert server.started
             with sync_playwright() as pw:
-                with pw.chromium.launch(channel="chrome",headless=True) as browser:
+                with pw.chromium.launch(channel=os.getenv("SS_BROWSER","chrome") or None,headless=True) as browser:
                     proof=test(browser,platform,passwords,f"http://127.0.0.1:{port}")
         finally:
             server.should_exit=True

@@ -52,7 +52,8 @@ try:
     build("-ik", work/"ik", """FROM python:3.14-slim
 WORKDIR /app
 COPY services/catalog/requirements.txt services/catalog/requirements.txt
-RUN pip install --no-cache-dir -r services/catalog/requirements.txt
+COPY services/gateway/requirements.txt services/gateway/requirements.txt
+RUN pip install --no-cache-dir -r services/gateway/requirements.txt
 COPY services services
 USER 10001
 """)
@@ -79,6 +80,7 @@ USER 10001
                 raise
 finally:
     if (work/"compose.json").exists():
+        run(*dc, "--profile", "*", "logs", "--no-color", output="compose-logs.txt")
         run(*dc, "--profile", "*", "down", "-v", "-t", "5")
         (work/"compose.json").unlink()
     private = work/"private"
