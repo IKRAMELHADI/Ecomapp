@@ -34,7 +34,7 @@ export async function loadRecommendations(path, signal, token, productId) {
     },
     signal: requestSignal,
   })
-  if (!response.ok) throw new Error(`Recommandations indisponibles (HTTP ${response.status}).`)
+  if (!response.ok) throw Object.assign(new Error(`Recommandations indisponibles (HTTP ${response.status}).`), { status: response.status })
   const ids = recommendationIds(await response.json())
   const products = await productsByIds(ids, requestSignal)
   return products.filter((product, index) => product?.active === true && product.product_id === ids[index])

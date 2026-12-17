@@ -46,6 +46,7 @@ class OrderListParams(BaseModel):
 
 class OrderListItem(BaseModel):
     order_id: int
+    customer_id: int
     created_at: datetime
     status: str
     stage: str

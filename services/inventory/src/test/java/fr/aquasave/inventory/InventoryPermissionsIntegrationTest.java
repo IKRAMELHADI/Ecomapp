@@ -158,10 +158,10 @@ class InventoryPermissionsIntegrationTest {
                     .isEqualTo(200);
             assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(200);
         }
-        for (String role : List.of("catalog_manager", "customer")) {
-            assertThat(call("GET", "/v1/inventory", auth(role), null).statusCode()).as(role).isEqualTo(403);
-            assertThat(call("GET", "/v1/warehouses", auth(role), null).statusCode()).as(role).isEqualTo(403);
-        }
+        assertThat(call("GET", "/v1/inventory", auth("catalog_manager"), null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/v1/warehouses", auth("catalog_manager"), null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/v1/inventory", auth("customer"), null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/v1/warehouses", auth("customer"), null).statusCode()).isEqualTo(403);
 
         for (String role : List.of("admin", "logistics")) {
             assertThat(call("POST", "/v1/warehouses", auth(role), "{}").statusCode()).as(role).isEqualTo(400);

@@ -430,6 +430,12 @@ components:
           format: int32
           minimum: 1
           maximum: 2147483647
+        customer_id:
+          title: Customer Id
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
         created_at:
           format: date-time
           title: Created At
@@ -449,6 +455,7 @@ components:
           type: string
       required:
       - order_id
+      - customer_id
       - created_at
       - status
       - stage

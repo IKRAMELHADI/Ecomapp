@@ -22,7 +22,8 @@ ROLE_SCOPES = {
     "admin": frozenset({"inventory:warehouses", "inventory:read", "inventory:manage", "catalog:write", "dashboard:read",
                         "dashboard:warehouses", "orders:read", "orders:write",
                         "payments:read", "payments:write"}) | RESERVATION_SCOPES,
-    "catalog_manager": frozenset({"catalog:write", "dashboard:read"}),
+    # Lecture du stock pour la colonne stock de l'onglet Catalogue (énoncé : nom, catégorie, prix, stock).
+    "catalog_manager": frozenset({"catalog:write", "dashboard:read", "inventory:read"}),
     "analyst": frozenset({"inventory:warehouses", "inventory:read", "dashboard:read", "dashboard:warehouses", "orders:read"}),
     "logistics": frozenset({"inventory:warehouses", "inventory:read", "inventory:manage", "dashboard:read",
                             "dashboard:warehouses", "orders:read"}),
@@ -33,12 +34,6 @@ SERVICE_SCOPES = {
     "orders": frozenset({"inventory:read", "payments:write"}) | RESERVATION_SCOPES,
     "dashboard": frozenset({"inventory:dashboard"}),
 }
-LEGACY_SCOPES = {
-    "viewer": frozenset(),
-    "order_operator": frozenset({"inventory:warehouses", "orders:read", "orders:write", "inventory:read"}),
-    "payment_operator": frozenset({"payments:read", "payments:write"}),
-    "logistics_operator": frozenset({"inventory:warehouses", "inventory:read", "inventory:manage", "dashboard:read"}),
-}
 DASHBOARD_TOKEN_SECONDS = 60
 logger = logging.getLogger("uvicorn.error")
 
@@ -48,10 +43,6 @@ class Principal:
     subject: str
     role: str
     customer_id: int | None = None
-
-    @property
-    def canonical_role(self):
-        return "logistics" if self.role == "logistics_operator" else self.role
 
 
 def signing_key():
@@ -67,21 +58,18 @@ def token_lifetime(principal):
 
 
 def issue_token(principal):
-    if (principal.canonical_role not in ROLE_SCOPES
+    if (principal.role not in ROLE_SCOPES
             or principal.role == "service_account" and principal.subject not in SERVICE_SCOPES):
         raise ValueError("Invalid token principal")
     now = int(time.time())
     claims = {
         "iss": ISSUER, "aud": AUDIENCE, "sub": principal.subject,
-        "roles": [principal.canonical_role], "iat": now, "exp": now + token_lifetime(principal),
+        "roles": [principal.role], "iat": now, "exp": now + token_lifetime(principal),
     }
     if principal.role == "customer":
         if type(principal.customer_id) is not int or not 1 <= principal.customer_id <= 2147483647:
             raise ValueError("Invalid customer principal")
         claims["customer_id"] = principal.customer_id
-    if principal.role == "logistics_operator":
-        # Preserve the narrower permissions of explicitly provisioned legacy accounts.
-        claims["role"] = "logistics_operator"
     return jwt.encode(claims, signing_key(), algorithm="HS256")
 
 
@@ -105,26 +93,11 @@ def authenticate(request):
         if not isinstance(subject, str) or not subject:
             raise unauthorized()
         roles = claims.get("roles")
-        legacy_role = claims.get("role")
-        if subject == "orders" and legacy_role == "orders_service" and (
-                roles is None or roles == ["orders_service"]):
-            roles = ["service_account"]
         if not isinstance(roles, list) or not roles or any(not isinstance(role, str) for role in roles):
             raise unauthorized()
-        if roles == ["logistics"] and legacy_role == "logistics_operator":
-            # Use canonical permissions only for a newly issued canonical token.
-            # Existing logistics tokens retain their previous permissions.
-            roles = ["logistics"] if claims.get("aqua_role_version") == 2 else ["logistics_operator"]
-        legacy = len(roles) == 1 and roles[0] in LEGACY_SCOPES and legacy_role == roles[0]
-        if not legacy and any(role not in ROLE_SCOPES for role in roles):
+        if any(role not in ROLE_SCOPES for role in roles) or "role" in claims:
             raise unauthorized()
         if "service_account" in roles and (roles != ["service_account"] or subject not in SERVICE_SCOPES):
-            raise unauthorized()
-        valid_alias = (
-            roles == ["logistics"] and legacy_role == "logistics_operator"
-            or roles == ["service_account"] and subject == "orders" and legacy_role == "orders_service"
-        )
-        if legacy_role is not None and not (len(roles) == 1 and (legacy_role == roles[0] or valid_alias)):
             raise unauthorized()
         customer_id = claims.get("customer_id")
         if "customer" in roles and (
@@ -145,7 +118,7 @@ def require_scope(request, scope):
         principal = authenticate(request)
         roles = request.state.jwt_roles
         scopes = SERVICE_SCOPES[principal.subject] if principal.role == "service_account" else set().union(
-            *(ROLE_SCOPES.get(role, LEGACY_SCOPES.get(role, ())) for role in roles)
+            *(ROLE_SCOPES[role] for role in roles)
         )
         dashboard_inventory = (
             scope == "inventory:read" and "inventory:dashboard" in scopes
@@ -215,7 +188,7 @@ def check_credentials(username, password):
         verifier = account.get("password", "")
         role = account.get("role")
         raw = base64.b64decode(verifier, altchars=b"-_", validate=True)
-        if verifier and (len(raw) != 80 or not isinstance(role, str) or role not in ROLE_SCOPES and role not in LEGACY_SCOPES):
+        if verifier and (len(raw) != 80 or not isinstance(role, str) or role not in ROLE_SCOPES):
             raise ValueError
         salt = raw[:16] if verifier else bytes(16)
     except (AttributeError, TypeError, ValueError):
@@ -226,7 +199,7 @@ def check_credentials(username, password):
     if not hmac.compare_digest(actual, verifier):
         logger.warning("access_denied status=401 scope=login")
         raise unauthorized()
-    if role != "logistics_operator" and (role not in ROLE_SCOPES or role == "service_account"):
+    if role == "service_account":
         raise HTTPException(403, "Account requires explicit role provisioning")
     customer_id = account.get("customer_id")
     if role == "customer" and (type(customer_id) is not int or not 1 <= customer_id <= 2147483647):

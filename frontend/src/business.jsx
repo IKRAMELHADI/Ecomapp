@@ -2,6 +2,12 @@ import React, { useEffect, useRef, useState } from 'react'
 import { listProducts } from './catalog-api.js'
 
 const errorText = error => error.message
+// Rechargement de la vue d'ensemble et de la logistique, comme l'onglet Observabilité.
+const REFRESH_MS = 5000
+const ORDER_STATUS = {
+  pending: 'En attente', paid: 'Payée', preparing: 'En préparation', shipped: 'Expédiée',
+  delivered: 'Livrée', payment_failed: 'Paiement en échec', cancelled: 'Annulée',
+}
 const formatMoney = (cents, currency) => new Intl.NumberFormat('fr-FR', {
   style: 'currency', currency,
 }).format(cents / 100)
@@ -22,7 +28,7 @@ function useData(load, dependencies) {
   const [state, setState] = useState({ value: null, error: '', loading: false })
   useEffect(() => {
     const controller = new AbortController()
-    setState({ value: null, error: '', loading: true })
+    setState(previous => ({ ...previous, error: '', loading: true }))
     load(controller.signal).then(value => {
       if (!controller.signal.aborted) setState({ value, error: '', loading: false })
     }).catch(error => {
@@ -35,18 +41,24 @@ function useData(load, dependencies) {
 
 function Result({ state, children }) {
   if (state.error) return <p role="alert" className="empty">{state.error}</p>
-  if (state.loading) return <p role="status" className="empty">Chargement…</p>
+  if (state.loading && state.value === null) return <p role="status" className="empty">Chargement…</p>
   return state.value !== null ? children(state.value) : null
 }
 
-function Page({ title, session, roles, children }) {
-  const allowed = roles.includes(session?.role)
+function Page({ title, children }) {
   return <>
     <header className="page-title"><h1>{title}</h1></header>
-    {allowed ? children : <section className="panel placeholder">
-      <p>{session ? 'Votre rôle ne donne pas accès à cet espace.' : 'Connectez-vous pour accéder à cet espace.'}</p>
-    </section>}
+    {children}
   </>
+}
+
+function useTicker() {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setTick(value => value + 1), REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [])
+  return tick
 }
 
 function HourlyOrders({ hours }) {
@@ -61,10 +73,13 @@ function HourlyOrders({ hours }) {
 
 function OverviewData({ token }) {
   const [revision, refresh] = useState(0)
+  const tick = useTicker()
   const [date, setDate] = useState('')
   const summaryPath = '/v1/dashboard/summary' + (date ? `?date=${encodeURIComponent(date)}` : '')
-  const state = useData(signal => api(summaryPath, token, signal), [token, summaryPath, revision])
-  const alerts = useData(signal => api('/v1/dashboard/alerts', token, signal), [token, revision])
+  const state = useData(signal => api(summaryPath, token, signal), [token, summaryPath, revision, tick])
+  const alerts = useData(signal => api('/v1/dashboard/alerts', token, signal), [token, revision, tick])
+  const products = useData(signal => listProducts({}, signal), [])
+  const productName = id => products.value?.find(item => item.product_id === String(id))?.name ?? `Produit ${id}`
   return <section className="panel">
     <div className="list-heading"><h2>Indicateurs</h2>
       <label>Date (UTC) <input type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
@@ -77,6 +92,8 @@ function OverviewData({ token }) {
         <div><dt>Panier moyen</dt><dd>{summary.average_basket_cents === null ? '—' :
           formatMoney(summary.average_basket_cents, summary.currency)}</dd></div>
         <div><dt>Taux de rupture</dt><dd>{summary.stockout_rate_pct === null ? 'Indisponible' : `${summary.stockout_rate_pct} %`}</dd></div>
+        <div><dt>Paniers abandonnés</dt><dd>{summary.abandoned_carts ?? '—'}
+          {summary.cart_abandonment_rate_pct != null && ` (${summary.cart_abandonment_rate_pct} %)`}</dd></div>
       </dl>
       <p className="integration-note">{summary.date} (UTC) · Source commandes : {summary.sources.orders.status}</p>
       {summary.orders_by_hour.length > 0 && <>
@@ -88,6 +105,13 @@ function OverviewData({ token }) {
           <td>{hour.orders}</td><td>{formatMoney(hour.revenue_cents, summary.currency)}</td>
         </tr>)}</tbody>
       </table></div></>}
+      <h3>Produits bientôt en rupture</h3>
+      {summary.low_stock?.length ? <div className="table-scroll"><table>
+        <thead><tr><th>Produit</th><th>Entrepôt</th><th>Disponible</th></tr></thead>
+        <tbody>{summary.low_stock.map(row => <tr key={`${row.product_id}-${row.warehouse_id}`}>
+          <td>{productName(row.product_id)}</td><td>{row.warehouse_id}</td><td>{row.available_quantity}</td>
+        </tr>)}</tbody>
+      </table></div> : <p className="empty">Aucun produit sous le seuil.</p>}
     </>}</Result>
     <div className="integration-note">
       <h3>Alertes</h3>
@@ -103,7 +127,7 @@ function OverviewData({ token }) {
 }
 
 export function OverviewPage({ session }) {
-  return <Page title="Overview" session={session} roles={['admin', 'catalog_manager', 'analyst', 'logistics', 'logistics_operator']}>
+  return <Page title="Overview">
     <OverviewData token={session?.token} />
   </Page>
 }
@@ -131,13 +155,24 @@ function ProductSelect({ data, onChange, value, orderable = false }) {
 
 function LogisticsData({ token }) {
   const { productId, selectProduct, products, warehouses, stock } = useStock(token)
+  const tick = useTicker()
+  const fill = useData(signal => api('/v1/dashboard/warehouses', token, signal), [token, tick])
   return <>
     <section className="panel">
       <div className="list-heading"><h2>Entrepôts</h2></div>
-      <Result state={warehouses}>{items => items.length ? <div className="table-scroll"><table>
-        <thead><tr><th>Identifiant</th><th>Nom</th><th>Capacité</th></tr></thead>
-        <tbody>{items.map(item => <tr key={item.id}><td>{item.id}</td><td>{item.name}</td><td>{item.capacity_units}</td></tr>)}</tbody>
-      </table></div> : <p className="empty">Aucun entrepôt.</p>}</Result>
+      <Result state={fill}>{result => result.warehouses.length ? <>
+        <div className="table-scroll"><table>
+          <thead><tr><th>Entrepôt</th><th>Stock</th><th>Capacité</th><th>Remplissage</th><th>Statut</th></tr></thead>
+          <tbody>{result.warehouses.map(item => <tr key={item.warehouse_id}>
+            <td>{warehouses.value?.find(warehouse => warehouse.id === item.warehouse_id)?.name ?? item.warehouse_id}</td>
+            <td>{item.stock_quantity}</td><td>{item.capacity_units}</td>
+            <td>{item.fill_rate_pct === null ? '—' : `${item.fill_rate_pct} %`}</td>
+            <td><span className={item.status === 'normal' ? 'status active' : 'status'}>
+              {item.status === 'normal' ? 'Normal' : 'Saturation proche'}</span></td>
+          </tr>)}</tbody>
+        </table></div>
+        <p className="integration-note">Seuil de saturation : {result.threshold_pct} % · Source : {result.source?.status}</p>
+      </> : <p className="empty">Aucun entrepôt.</p>}</Result>
     </section>
     <section className="panel integration-panel">
       <div className="list-heading"><h2>Stock par produit</h2></div>
@@ -154,16 +189,16 @@ function LogisticsData({ token }) {
 }
 
 export function LogisticsPage({ session }) {
-  return <Page title="Logistics" session={session} roles={['admin', 'analyst', 'logistics', 'logistics_operator']}>
+  return <Page title="Logistics">
     <LogisticsData token={session?.token} />
   </Page>
 }
 
-function OrdersData({ token, customerId }) {
+function OrdersData({ token, customerId, canCreate }) {
   const [cursors, setCursors] = useState([])
   const cursor = cursors.at(-1)
   const [revision, refresh] = useState(0)
-  const { productId, selectProduct, products, warehouses, stock } = useStock(token, revision, customerId == null)
+  const { productId, selectProduct, products, warehouses, stock } = useStock(token, revision, canCreate && customerId == null)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -205,7 +240,7 @@ function OrdersData({ token, customerId }) {
   }
 
   return <>
-    <section className="panel">
+    {canCreate && <section className="panel">
       <div className="list-heading"><h2>Nouvelle commande</h2></div>
       <form className="filters" onSubmit={submit}>
         {customerId == null && <label>Identifiant client<input type="number" name="customer_id" min="1" max="2147483647" required /></label>}
@@ -226,15 +261,16 @@ function OrdersData({ token, customerId }) {
         }}>Nouvelle demande</button>
       </form>
       {error && <p className="integration-note" role="alert">{error}</p>}
-      {result && <p className="integration-note" role="status">Commande {result.order_id} · {result.status} · {result.stage}</p>}
-    </section>
+      {result && <p className="integration-note" role="status">Commande {result.order_id} · {ORDER_STATUS[result.status] ?? result.status}</p>}
+    </section>}
     <section className="panel integration-panel">
       <div className="list-heading"><h2>Commandes</h2></div>
       <Result state={orders}>{page => page.items.length ? <>
         <div className="table-scroll"><table>
-          <thead><tr><th>Commande</th><th>Statut</th><th>Étape</th><th>Date</th><th>Total</th></tr></thead>
+          <thead><tr><th>Commande</th>{customerId == null && <th>Client</th>}<th>Statut</th><th>Date</th><th>Total</th></tr></thead>
           <tbody>{page.items.map(order => <tr key={order.order_id}>
-            <td>{order.order_id}</td><td>{order.status}</td><td>{order.stage}</td>
+            <td>{order.order_id}</td>{customerId == null && <td>{order.customer_id}</td>}
+            <td>{ORDER_STATUS[order.status] ?? order.status}</td>
             <td>{new Date(order.created_at).toLocaleString('fr-FR')}</td>
             <td>{formatMoney(order.total_cents, order.currency)}</td>
           </tr>)}</tbody>
@@ -252,9 +288,10 @@ function OrdersData({ token, customerId }) {
 export function OrdersPage({ session }) {
   if (session?.role === 'customer') return <>
     <header className="page-title"><h1>Mes commandes</h1></header>
-    <OrdersData token={session.token} customerId={session.profile.customer_id} />
+    <OrdersData token={session.token} customerId={session.profile.customer_id} canCreate />
   </>
-  return <Page title="Orders" session={session} roles={['admin', 'order_operator']}>
-    <OrdersData token={session?.token} />
+  // analyst et logistics lisent les commandes ; seul admin en crée depuis l'espace interne.
+  return <Page title="Orders">
+    <OrdersData token={session.token} canCreate={session.role === 'admin'} />
   </Page>
 }

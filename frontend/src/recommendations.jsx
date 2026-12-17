@@ -20,8 +20,9 @@ export function Recommendations({ onSelect, onBrowse, revision, token, productId
     setResult({ status: 'loading', products: [] })
     loadRecommendations(endpoint, controller.signal, token, productId).then(products => {
       if (!controller.signal.aborted) setResult({ status: products.length ? 'ready' : 'empty', products })
-    }).catch(() => {
-      if (!controller.signal.aborted) setResult({ status: 'error', products: [] })
+    }).catch(failure => {
+      // 503 : la table n'existe pas encore, le premier passage du batch n'est pas terminé.
+      if (!controller.signal.aborted) setResult({ status: failure.status === 503 ? 'pending' : 'error', products: [] })
     })
     return () => controller.abort()
   }, [attempt, revision, endpoint, token, productId])
@@ -45,11 +46,12 @@ export function Recommendations({ onSelect, onBrowse, revision, token, productId
         <>
           <p role={result.status === 'error' ? 'alert' : 'status'}>
             {result.status === 'empty' ? 'Aucune recommandation active pour le moment.'
+              : result.status === 'pending' ? 'Les recommandations sont en cours de calcul.'
               : 'Les recommandations sont indisponibles.'}
           </p>
           <div className="recommendation-actions">
             <button type="button" className="plain" onClick={onBrowse}>Parcourir les produits actifs</button>
-            {result.status === 'error' && (
+            {['error', 'pending'].includes(result.status) && (
               <button type="button" className="plain" onClick={() => setAttempt(value => value + 1)}>Réessayer</button>
             )}
           </div>

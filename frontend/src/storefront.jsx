@@ -42,7 +42,7 @@ function ProductDetails({ product, onClose, session, onLogin, onSelect }) {
       <dl className="details">{Object.entries(product.attributes ?? {}).map(([key, value]) => <div key={key}>
         <dt>{key}</dt><dd>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd>
       </div>)}</dl>
-      {['admin', 'order_operator', 'customer'].includes(session?.role) ?
+      {['admin', 'customer'].includes(session?.role) ?
         <a className="primary" href="#orders" onClick={onClose}>{session?.role === 'customer' ? 'Commander ↗' : 'Ouvrir les commandes ↗'}</a> :
         <p className="checkout-note">L’achat en ligne pour les clients est indisponible sur cette version.</p>}
       {!session && <button className="secondary" type="button" onClick={() => { onClose(); onLogin() }}>Se connecter</button>}
@@ -120,7 +120,7 @@ export function Storefront({ home, initialCategory, session, onLogin }) {
         document.getElementById('aquasave-main').scrollIntoView()
       }} />
     </section>
-    <footer className="shop-footer"><Brand /><a href="#boutique">Catalogue</a><a href="#engagement">Notre engagement</a><a href="#overview">Espace interne</a></footer>
+    <footer className="shop-footer"><Brand /><a href="#boutique">Catalogue</a><a href="#engagement">Notre engagement</a></footer>
     <button className="assistant-fab" type="button" onClick={openAssistant}>Assistant d’achat</button>
     {assistantMounted && <dialog ref={assistantDialog} className="assistant-widget" aria-labelledby="shopping-title" onClose={() => setAssistant(false)}>
       <button className="close" aria-label="Fermer l’assistant" onClick={() => assistantDialog.current.close()}>×</button>

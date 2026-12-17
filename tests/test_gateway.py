@@ -47,12 +47,8 @@ class GatewayTests(unittest.TestCase):
 
     @staticmethod
     def headers(role, subject="account"):
-        if role in {"viewer", "order_operator", "payment_operator", "logistics_operator", "orders_service"}:
-            now = int(time.time())
-            claims = {"iss": ISSUER, "aud": AUDIENCE, "sub": "orders" if role == "orders_service" else subject,
-                      "role": role, "roles": ["logistics" if role == "logistics_operator" else role],
-                      "iat": now, "exp": now + 900}
-            token = jwt.encode(claims, TEST_KEY, algorithm="HS256")
+        if role == "orders_service":
+            token = issue_token(Principal("orders", "service_account"))
         else:
             token = issue_token(Principal(subject, role, 42 if role == "customer" else None))
         return {"Authorization": f"Bearer {token}"}
@@ -95,7 +91,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_orders_pagination_and_filters_are_forwarded(self):
         params = {"cursor": "42", "limit": "10", "status": "paid", "customer_id": "1"}
-        response = self.client.get("/v1/orders", params=params, headers=self.headers("order_operator"))
+        response = self.client.get("/v1/orders", params=params, headers=self.headers("admin"))
         self.assertEqual(response.status_code, 200)
         upstream = self.upstream_requests[-1].url
         self.assertEqual((upstream.host, upstream.path), ("orders.test", "/v1/orders"))
@@ -110,7 +106,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(len(self.upstream_requests), 1)
 
     def test_mutation_requires_scope_at_gateway(self):
-        for role, expected in ((None, 401), ("viewer", 403), ("orders_service", 403)):
+        for role, expected in ((None, 401), ("analyst", 403), ("orders_service", 403)):
             headers = self.headers(role) if role else {}
             response = self.client.post("/graphql", json={"query": MUTATION}, headers=headers)
             self.assertEqual(response.status_code, expected)
@@ -153,7 +149,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(denied.status_code, 401)
         denied = self.client.get("/v1/orders", headers=self.headers("orders_service"))
         self.assertEqual(denied.status_code, 403)
-        self.assertEqual(self.client.get("/v1/orders/42", headers=self.headers("order_operator")).status_code, 200)
+        self.assertEqual(self.client.get("/v1/orders/42", headers=self.headers("admin")).status_code, 200)
         self.assertEqual(self.client.get("/v1/inventory/42", headers=self.headers("orders_service")).status_code, 200)
         self.assertEqual(self.client.post("/v1/payments", headers={
             **self.headers("orders_service"), "Idempotency-Key": "order-42", "X-Role": "admin",
@@ -174,17 +170,17 @@ class GatewayTests(unittest.TestCase):
         for service, port in (("orders", 8083), ("inventory", 8081), ("payments", 8082)):
             self.assertEqual(UPSTREAMS[service][1], f"http://127.0.0.1:{port}")
 
-        payments = self.headers("payment_operator")
+        payments = self.headers("admin")
         for identifier in ("0", "2147483648", "12345678901234567890"):
             self.assertEqual(self.client.get(f"/v1/payments/{identifier}", headers=payments).status_code, 422)
         self.assertEqual(self.client.get("/v1/payments/2147483647", headers=payments).status_code, 200)
         stock = self.client.get("/v1/inventory", params={"product_id": "1022"},
-                                headers=self.headers("order_operator"))
+                                headers=self.headers("admin"))
         self.assertEqual(stock.status_code, 200)
         body = {"warehouse_id": 1, "quantity": 8, "expected_quantity": 6}
         self.assertEqual(self.client.put("/v1/inventory/1022", json=body,
                                         headers=self.headers("orders_service")).status_code, 403)
-        update = self.client.put("/v1/inventory/1022", json=body, headers=self.headers("logistics_operator"))
+        update = self.client.put("/v1/inventory/1022", json=body, headers=self.headers("logistics"))
         self.assertEqual(update.status_code, 200)
         path = "/v1/reservations/2f176bca-47dc-4bfc-a479-ded942bfadbd/confirm"
         self.assertEqual(self.client.post(path, headers=self.headers("orders_service")).status_code, 200)
@@ -208,11 +204,10 @@ class GatewayTests(unittest.TestCase):
         ]
         expected = {
             "admin": (200, 200, 200, 200, 200),
-            "logistics_operator": (200, 200, 403, 403, 403),
-            "order_operator": (200, 403, 403, 403, 403),
+            "logistics": (200, 200, 403, 403, 403),
+            "catalog_manager": (200, 403, 403, 403, 403),
             "analyst": (200, 403, 403, 403, 403),
             "orders_service": (200, 403, 200, 200, 200),
-            "viewer": (403, 403, 403, 403, 403),
             "customer": (403, 403, 403, 403, 403),
         }
         for role, statuses in expected.items():
@@ -255,24 +250,13 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.client.get("/v1/warehouses", headers=analyst).status_code, 200)
         self.assertEqual(self.upstream_requests[-1].url.host, "inventory.test")
 
-    def test_legacy_user_accounts_do_not_gain_privileges(self):
-        verifier = password_verifier("test-password-only")
-        accounts = {role: {"role": role, "password": verifier}
-                    for role in ("order_operator", "payment_operator", "logistics_operator")}
-        self.client.app.state.login_limit.limit = 4
-        with patch.dict(os.environ, {"AQUASAVE_ACCOUNTS": json.dumps(accounts)}):
-            for role in ("order_operator", "payment_operator"):
-                response = self.client.post("/v1/auth/login", json={"username": role, "password": "test-password-only"})
-                self.assertEqual(response.status_code, 403)
-            response = self.client.post("/v1/auth/login", json={
-                "username": "logistics_operator", "password": "test-password-only",
-            })
-        response.raise_for_status()
-        body = response.json()
-        self.assertEqual(body["roles"], ["logistics"])
-        headers = {"Authorization": "Bearer " + body["access_token"]}
-        self.assertEqual(self.client.get("/v1/inventory", headers=headers).status_code, 200)
-        self.assertEqual(self.client.get("/v1/orders", headers=headers).status_code, 403)
+    def test_roles_outside_the_statement_are_refused(self):
+        now = int(time.time())
+        for role in ("viewer", "order_operator", "payment_operator", "logistics_operator"):
+            claims = {"iss": ISSUER, "aud": AUDIENCE, "sub": "account", "roles": [role], "iat": now, "exp": now + 900}
+            token = jwt.encode(claims, TEST_KEY, algorithm="HS256")
+            response = self.client.get("/v1/inventory", headers={"Authorization": "Bearer " + token})
+            self.assertEqual(response.status_code, 401, role)
 
     def test_customer_profile_and_orders_route(self):
         headers = self.headers("customer", "client-recette")

@@ -49,6 +49,26 @@ function useCatalog(search, category, status, revision) {
   return { ...results, categories }
 }
 
+// Stock disponible par produit, tous entrepôts, lu dans le service Stock.
+function useStock(token, revision) {
+  const [stock, setStock] = useState(null)
+  useEffect(() => {
+    if (!token) return
+    const controller = new AbortController()
+    fetch('/v1/inventory', { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(response => response.ok ? response.json() : Promise.reject())
+      .then(rows => {
+        const totals = {}
+        for (const row of rows) totals[row.product_id] = (totals[row.product_id] ?? 0) + row.available_quantity
+        if (!controller.signal.aborted) setStock(totals)
+      }).catch(() => {
+        if (!controller.signal.aborted) setStock(null)
+      })
+    return () => controller.abort()
+  }, [token, revision])
+  return stock
+}
+
 export function Catalog({ session, onUnauthorized }) {
   const canWrite = ['admin', 'catalog_manager'].includes(session?.role)
   const [search, setSearch] = useState('')
@@ -59,6 +79,7 @@ export function Catalog({ session, onUnauthorized }) {
   const [notice, setNotice] = useState('')
   const [showAssistant, setShowAssistant] = useState(false)
   const { items, loading, error, categories } = useCatalog(search, category, status, revision)
+  const stock = useStock(session?.token, revision)
   const filtered = Boolean(search.trim() || category || status)
   const refresh = () => setRevision(previous => previous + 1)
 
@@ -134,7 +155,7 @@ export function Catalog({ session, onUnauthorized }) {
         {!error && items.length > 0 && (
           <div className="table-scroll" aria-busy={loading}>
             <table>
-              <thead><tr><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Statut</th>{canWrite && <th>Actions</th>}</tr></thead>
+              <thead><tr><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Stock</th><th>Statut</th>{canWrite && <th>Actions</th>}</tr></thead>
               <tbody>
                 {items.map(product => (
                   <tr key={product.product_id}>
@@ -146,6 +167,7 @@ export function Catalog({ session, onUnauthorized }) {
                     </td>
                     <td><span className="category">{product.category}</span></td>
                     <td className="money">{price(product.price_cents)}</td>
+                    <td>{stock?.[product.product_id] ?? '—'}</td>
                     <td><Status active={product.active} /></td>
                     {canWrite && <td>
                       <div className="actions">

@@ -9,12 +9,14 @@ import { ThemeSwitch, useTheme } from './theme.jsx'
 import './styles.css'
 import './redesign.css'
 
+// Matrice des droits de l'équipe : l'énoncé, plus le rôle customer qui ne voit que ses commandes.
+const STAFF = ['admin', 'catalog_manager', 'analyst', 'logistics']
 const tabs = [
-  { id: 'overview', name: 'Overview', icon: '◫', description: 'Les indicateurs dépendent de l’API de synthèse de la plateforme.' },
-  { id: 'orders', name: 'Orders', icon: '≡', description: 'Les commandes apparaîtront lorsque l’API Orders sera disponible.' },
-  { id: 'catalog', name: 'Catalog', icon: '◇' },
-  { id: 'logistics', name: 'Logistics', icon: '⇄', description: 'Les stocks et entrepôts dépendent de l’API Inventory.' },
-  { id: 'observability', name: 'Platform Observability', icon: '∿' },
+  { id: 'overview', name: 'Overview', icon: '◫', roles: STAFF },
+  { id: 'orders', name: 'Orders', icon: '≡', roles: ['admin', 'analyst', 'logistics', 'customer'] },
+  { id: 'catalog', name: 'Catalog', icon: '◇', roles: STAFF },
+  { id: 'logistics', name: 'Logistics', icon: '⇄', roles: ['admin', 'analyst', 'logistics'] },
+  { id: 'observability', name: 'Platform Observability', icon: '∿', roles: ['admin'] },
 ]
 
 function currentTab() {
@@ -57,7 +59,8 @@ function App() {
         <nav aria-label="Boutique">
           <a href="#boutique" aria-current={tab.id === 'shop' ? 'page' : undefined}>Catalogue</a>
           <a href="#engagement">Notre engagement</a>
-          {session?.role === 'customer' ? <a href="#orders">Mes commandes</a> : <a href="#overview">Espace interne</a>}
+          {session?.role === 'customer' && <a href="#orders">Mes commandes</a>}
+          {STAFF.includes(session?.role) && <a href={`#${tabs.find(item => item.roles.includes(session.role)).id}`}>Espace interne</a>}
         </nav>
         <div className="navigation-tools">
           <ThemeSwitch {...appearance} />
@@ -71,15 +74,16 @@ function App() {
     </div>
   )
 
+  const allowed = tab.roles.includes(session?.role)
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="console-brand"><Brand /><ThemeSwitch {...appearance} /></div>
         <nav aria-label="Navigation principale">
-          {tabs.map(item => (
+          {tabs.filter(item => item.roles.includes(session?.role)).map(item => (
             <a key={item.id} href={`#${item.id}`} aria-current={tab.id === item.id ? 'page' : undefined}>
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-              {item.name}
+              {item.id === 'orders' && session.role === 'customer' ? 'Mes commandes' : item.name}
             </a>
           ))}
           <a className="back-to-shop" href="#boutique">↗ Boutique AquaSave</a>
@@ -87,7 +91,9 @@ function App() {
       </aside>
       <main>
         <Session session={session} notice={notice} onSession={setSession} />
-        {tab.id === 'catalog' ? (
+        {!allowed ? <section className="panel placeholder">
+          <p>{session ? 'Votre rôle ne donne pas accès à cet espace.' : 'Connectez-vous pour accéder à cet espace.'}</p>
+        </section> : tab.id === 'catalog' ? (
           <Catalog session={session} onUnauthorized={() => {
             setSession(null)
             setNotice('Reconnectez-vous pour modifier le catalogue.')

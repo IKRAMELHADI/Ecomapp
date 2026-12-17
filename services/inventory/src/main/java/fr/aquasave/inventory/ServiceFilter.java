@@ -128,7 +128,9 @@ public class ServiceFilter extends OncePerRequestFilter {
         boolean reader = roles.contains("analyst") || roles.contains("logistics");
         if ("POST".equals(method) && ("/v1/inventory/allocation/recommend".equals(path)
                 || "/v1/inventory/allocation/compare".equals(path))) return reader;
-        if ("GET".equals(method) && ("/v1/inventory".equals(path) || "/v1/warehouses".equals(path))) return reader;
+        // catalog_manager lit le stock pour la colonne stock de l'onglet Catalogue, pas les entrepôts.
+        if (inventoryRead) return reader || roles.contains("catalog_manager");
+        if ("GET".equals(method) && "/v1/warehouses".equals(path)) return reader;
         if ("POST".equals(method) && ("/v1/warehouses".equals(path) || "/v1/inventory".equals(path))) {
             return roles.contains("logistics");
         }

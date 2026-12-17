@@ -10,7 +10,7 @@ class OrderRepository:
                 FROM orders.checkout_requests c JOIN orders.orders o
                 ON (o.id,o.created_at)=(c.order_id,c.order_created_at)"""
 
-    LIST_SELECT = """SELECT o.id,o.created_at,o.status,c.stage,o.total_cents
+    LIST_SELECT = """SELECT o.id,o.customer_id,o.created_at,o.status,c.stage,o.total_cents
                      FROM orders.orders o JOIN orders.checkout_requests c
                      ON (o.id,o.created_at)=(c.order_id,c.order_created_at)"""
 

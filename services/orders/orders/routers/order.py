@@ -113,7 +113,7 @@ def list_orders(request):
             cursor=params.cursor, limit=params.limit, status=params.status, customer_id=customer_id if customer_id is not None else params.customer_id
         )
     item_list = [OrderListItem(
-        order_id=row["id"], created_at=row["created_at"], status=row["status"],
+        order_id=row["id"], customer_id=row["customer_id"], created_at=row["created_at"], status=row["status"],
         stage=row["stage"], total_cents=row["total_cents"], currency="EUR"
     ) for row in items]
     response = OrderListResponse(items=item_list, next_cursor=next_cursor, has_more=has_more)

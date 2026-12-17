@@ -201,14 +201,14 @@ def create_app(transport=None):
             "token_type": "bearer",
             "expires_in": TOKEN_SECONDS,
             "role": principal.role,
-            "roles": [principal.canonical_role],
+            "roles": [principal.role],
         }, headers={"Cache-Control": "no-store"})
 
     @app.get("/auth/me")
     def profile(request: Request):
         principal = authenticate(request)
         return JSONResponse({
-            "username": principal.subject, "role": principal.canonical_role,
+            "username": principal.subject, "role": principal.role,
             "customer_id": principal.customer_id,
         }, headers={"Cache-Control": "no-store"})
 
