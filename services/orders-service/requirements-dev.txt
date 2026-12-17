@@ -1,4 +1,3 @@
 -r requirements.txt
 -r ../payment-service/requirements.txt
--r ../catalog-service/requirements.txt
 pytest==9.2.0

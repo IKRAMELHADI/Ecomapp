@@ -75,6 +75,8 @@ jobs:
         run: |
           docker pull -q postgres:16
           docker pull -q mongo:8
+          python -m venv ../catalog-service/.venv
+          ../catalog-service/.venv/bin/pip install -q -r ../catalog-service/requirements.txt
           pip install -r requirements-dev.txt
           python -m pytest -q
 

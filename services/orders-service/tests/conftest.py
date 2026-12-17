@@ -21,6 +21,8 @@ from orders.clients.http import CircuitBreaker
 from orders.clients.runtime import get_runtime, close_runtime
 
 ROOT=Path(__file__).resolve().parents[3]
+# Le Catalogue a ses propres versions de dépendances, incompatibles avec celles de Paiement : son environnement à part.
+CATALOG_PYTHON=ROOT/"services/catalog-service/.venv"/("Scripts/python.exe" if os.name=="nt" else "bin/python")
 
 
 def script(name):
@@ -149,7 +151,7 @@ def temporary_platform():
                     AQUASAVE_JWT_SECRET="test-secret-key-for-testing-purposes-only-32chars",
                     AQUASAVE_ACCOUNTS="{}",
                 )
-                args = [sys.executable, "-B", "-m", "uvicorn", "catalog.main:app", "--host", "127.0.0.1",
+                args = [str(CATALOG_PYTHON), "-B", "-m", "uvicorn", "catalog.main:app", "--host", "127.0.0.1",
                       "--port", str(catalog_port), "--no-access-log", "--log-level", "warning"]
                 cwd = ROOT/"services/catalog-service"
                 probe = catalog_url + "/health"

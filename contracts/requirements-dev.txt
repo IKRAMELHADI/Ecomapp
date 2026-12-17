@@ -1,2 +1,4 @@
 PyYAML==6.0.3
 openapi-spec-validator==0.7.2
+confluent-kafka==2.16.2
+pytest==9.2.0
