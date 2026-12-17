@@ -210,7 +210,7 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >
-        JWT HS256 émis par la gateway, avec iss (aquasave-gateway), aud (aquasave-api), sub, roles (liste), iat et exp.
+        JWT HS256 émis par la gateway, avec iss (aquasave-auth), aud (aquasave-api), sub, roles (liste), iat et exp.
         L'API vérifie la signature, l'expiration, l'émetteur et l'audience, puis compare roles aux rôles autorisés.
   schemas:
     Summary:

@@ -60,7 +60,7 @@ import json, os, sys, time
 from datetime import datetime, timedelta, timezone
 import httpx, jwt
 url, every, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
-claims = {"iss": "aquasave-gateway", "aud": "aquasave-api", "iat": datetime.now(timezone.utc),
+claims = {"iss": "aquasave-auth", "aud": "aquasave-api", "iat": datetime.now(timezone.utc),
           "sub": "sondeur", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=2)}
 headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["AQUASAVE_JWT_SECRET"], algorithm="HS256")}
 known = set()
@@ -258,7 +258,7 @@ import json, os, sys, time
 from datetime import datetime, timedelta, timezone
 import httpx, jwt
 base, day, since, count = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
-claims = {"iss": "aquasave-gateway", "aud": "aquasave-api", "iat": datetime.now(timezone.utc),
+claims = {"iss": "aquasave-auth", "aud": "aquasave-api", "iat": datetime.now(timezone.utc),
           "sub": "mesure", "roles": ["analyst"], "exp": datetime.now(timezone.utc) + timedelta(hours=1)}
 headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["AQUASAVE_JWT_SECRET"], algorithm="HS256")}
 out = {}

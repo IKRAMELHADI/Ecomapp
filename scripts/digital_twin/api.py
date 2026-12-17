@@ -76,7 +76,7 @@ def install(app,demo=False):
         if not demo:
             import jwt
             owner=jwt.decode(headers[0].split()[1],os.environ["AQUASAVE_JWT_SECRET"],algorithms=["HS256"],
-                             audience="aquasave-api",issuer="aquasave-gateway")["sub"]
+                             audience="aquasave-api",issuer="aquasave-auth")["sub"]
         return owner,headers[0]
 
     errors={code:{"description":msg} for code,msg in [(401,"JWT invalide"),(403,"Accès interdit"),

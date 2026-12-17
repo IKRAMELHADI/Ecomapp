@@ -4,7 +4,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from orders.config import Settings
-from orders.clients.business import InventoryClient, PaymentsClient, CatalogClient
+from orders.clients.business import AuthClient, InventoryClient, PaymentsClient, CatalogClient
 
 
 class Runtime:
@@ -17,12 +17,14 @@ class Runtime:
         self.inventory = InventoryClient(settings.inventory_url)
         self.payments = PaymentsClient(settings.payments_url)
         self.catalog = CatalogClient(settings.catalog_url)
+        self.auth = AuthClient(settings.auth_url)
 
     def close(self):
         self.pool.close()
         self.inventory.close()
         self.payments.close()
         self.catalog.close()
+        self.auth.close()
 
 
 _runtime = None

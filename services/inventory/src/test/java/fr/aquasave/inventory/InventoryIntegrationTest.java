@@ -60,7 +60,7 @@ class InventoryIntegrationTest {
     static String authClaims(java.util.Map<String, Object> claimsMap) {
         try {
             var now = java.time.Instant.now();
-            var builder = new com.nimbusds.jwt.JWTClaimsSet.Builder().subject("test").issuer("aquasave-gateway")
+            var builder = new com.nimbusds.jwt.JWTClaimsSet.Builder().subject("test").issuer("aquasave-auth")
                     .audience("aquasave-api").issueTime(java.util.Date.from(now))
                     .expirationTime(java.util.Date.from(now.plusSeconds(600)));
             claimsMap.forEach(builder::claim);

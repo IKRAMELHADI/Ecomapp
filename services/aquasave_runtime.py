@@ -5,10 +5,10 @@ import time
 import jwt
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 
-ISSUER = "aquasave-gateway"
+ISSUER = "aquasave-auth"
 AUDIENCE = "aquasave-api"
 OFFICIAL_ROLES = frozenset({"admin", "catalog_manager", "analyst", "logistics", "service_account", "customer"})
-TECHNICAL_SUBJECTS = frozenset({"orders", "dashboard", "gateway-customer-auth"})
+TECHNICAL_SUBJECTS = frozenset({"orders", "dashboard"})
 SCOPES = {
     "admin": {"orders:read", "orders:write", "payments:read", "payments:write"},
     "catalog_manager": set(),
@@ -19,7 +19,6 @@ SCOPES = {
 TECHNICAL_SCOPES = {
     "orders": {"payments:write"},
     "dashboard": set(),
-    "gateway-customer-auth": {"customer_auth:write"},
 }
 
 
@@ -36,10 +35,19 @@ def bearer(subject, roles, **overrides):
     return "Bearer " + jwt.encode({**claims, **overrides}, signing_key(), algorithm="HS256")
 
 
-def authorize(headers, service, method, *, identity=None):
+def subject_of(headers):
+    # Sujet lu sans vérification, seulement pour le journal des refus.
+    try:
+        return jwt.decode(headers[0].partition(" ")[2], options={"verify_signature": False}).get("sub", "-")
+    except (jwt.InvalidTokenError, IndexError, AttributeError):
+        return "-"
+
+
+def authorize(headers, service, method, *, identity=None, path="-"):
     status = _authorize(headers, service, method, identity)
     if status:
-        logging.getLogger("aquasave.auth").warning("access_denied service=%s method=%s status=%s", service, method, status)
+        logging.getLogger("aquasave.auth").warning("access_denied service=%s sub=%s method=%s path=%s status=%s",
+                                                   service, subject_of(headers), method, path, status)
     return status
 
 

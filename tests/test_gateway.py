@@ -9,7 +9,7 @@ import httpx
 import jwt
 
 from services.gateway.app import UPSTREAMS, create_app
-from services.security import AUDIENCE, ISSUER, Principal, issue_token, password_verifier
+from services.security import AUDIENCE, ISSUER, Principal, issue_token
 
 
 TEST_KEY = "gateway-test-signing-key-only-for-tests-123"
@@ -22,9 +22,6 @@ class GatewayTests(unittest.TestCase):
         self.upstream_requests = []
         self.enterContext(patch.dict(os.environ, {
             "AQUASAVE_JWT_SECRET": TEST_KEY,
-            "AQUASAVE_ACCOUNTS": json.dumps({"ikram": {
-                "role": "catalog_manager", "password": password_verifier("test-password-only"),
-            }}),
             "GATEWAY_WINDOW_SECONDS": "60",
             "GATEWAY_API_LIMIT": "12",
             "GATEWAY_LOGIN_LIMIT": "2",
@@ -33,14 +30,13 @@ class GatewayTests(unittest.TestCase):
             "INVENTORY_API_URL": "http://inventory.test",
             "PAYMENTS_API_URL": "http://payments.test",
             "DASHBOARD_API_URL": "http://dashboard.test",
+            "AUTH_API_URL": "http://auth.test",
         }))
         transport = httpx.MockTransport(self.upstream)
         self.client = self.enterContext(TestClient(create_app(transport)))
 
     def upstream(self, request):
         self.upstream_requests.append(request)
-        if request.url.path.startswith("/internal/customer/"):
-            return httpx.Response(201 if request.url.path.endswith("/register") else 200, json={"customer_id": 42})
         if request.url.path == "/v1/dashboard/alerts":
             return httpx.Response(200, json=self.alerts_payload)
         return httpx.Response(200, json={"accepted": True})
@@ -53,18 +49,13 @@ class GatewayTests(unittest.TestCase):
             token = issue_token(Principal(subject, role, 42 if role == "customer" else None))
         return {"Authorization": f"Bearer {token}"}
 
-    def test_login_signature_claims_and_quota(self):
-        response = self.client.post("/auth/token", json={"username": "ikram", "password": "test-password-only"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.headers["cache-control"], "no-store")
-        body = response.json()
-        claims = jwt.decode(body["access_token"], TEST_KEY, algorithms=["HS256"], issuer=ISSUER, audience=AUDIENCE)
-        self.assertEqual((claims["sub"], claims["roles"], claims["exp"] - claims["iat"]), ("ikram", ["catalog_manager"], 900))
-        self.assertNotIn("role", claims)
-        failure = self.client.post("/auth/token", json={"username": "ikram", "password": "wrong"})
-        self.assertEqual(failure.status_code, 401)
-        self.assertEqual(failure.headers["www-authenticate"], "Bearer")
-        limited = self.client.post("/auth/token", json={"username": "ikram", "password": "wrong"})
+    def test_login_is_forwarded_to_auth_and_limited(self):
+        credentials = {"username": "ikram", "password": "test-password-only"}
+        self.assertEqual(self.client.post("/v1/auth/login", json=credentials).status_code, 200)
+        upstream = self.upstream_requests[-1]
+        self.assertEqual((str(upstream.url), json.loads(upstream.content)), ("http://auth.test/v1/auth/login", credentials))
+        self.assertEqual(self.client.post("/v1/auth/refresh", json={"refresh_token": "x" * 40}).status_code, 200)
+        limited = self.client.post("/v1/auth/login", json=credentials)
         self.assertEqual(limited.status_code, 429)
         self.assertGreater(int(limited.headers["retry-after"]), 0)
         self.assertEqual(self.client.get("/health").status_code, 200)
@@ -260,30 +251,19 @@ class GatewayTests(unittest.TestCase):
 
     def test_customer_profile_and_orders_route(self):
         headers = self.headers("customer", "client-recette")
-        self.assertEqual(self.client.get("/auth/me").status_code, 401)
-        self.assertEqual(self.client.get("/auth/me", headers=headers).json(), {
-            "username": "client-recette", "role": "customer", "customer_id": 42,
-        })
+        self.assertEqual(self.client.get("/v1/auth/me").status_code, 401)
+        self.assertEqual(self.client.get("/v1/auth/me", headers=headers).status_code, 200)
+        self.assertEqual(str(self.upstream_requests[-1].url), "http://auth.test/v1/auth/me")
         self.assertEqual(self.client.get("/v1/orders", headers=headers).status_code, 200)
         self.assertEqual(self.client.get("/v1/inventory", headers=headers).status_code, 403)
 
-    def test_public_registration_provisions_only_customer(self):
-        self.client.app.state.login_limit.limit = 10
+    def test_public_registration_goes_to_orders_and_admin_routes_need_a_token(self):
         registration = {"username": "client-demo", "email": "client@example.invalid", "password": "un-secret-de-test"}
-        rejected = self.client.post("/auth/register", json=registration | {"role": "admin"})
-        self.assertEqual(rejected.status_code, 422)
-        self.assertEqual(len(self.upstream_requests), 0)
-        created = self.client.post("/auth/register", json=registration)
-        self.assertEqual((created.status_code, created.json()["role"]), (201, "customer"))
-        upstream = self.upstream_requests[-1]
-        token = upstream.headers["Authorization"].split()[1]
-        claims = jwt.decode(token, TEST_KEY, algorithms=["HS256"], issuer=ISSUER, audience=AUDIENCE)
-        self.assertEqual((claims["sub"], claims["roles"]), ("gateway-customer-auth", ["service_account"]))
-        self.assertEqual(claims["exp"] - claims["iat"], 30)
-        login = self.client.post("/auth/token", json={"username": registration["username"], "password": registration["password"]})
-        self.assertEqual(login.status_code, 200)
-        customer = jwt.decode(login.json()["access_token"], TEST_KEY, algorithms=["HS256"], issuer=ISSUER, audience=AUDIENCE)
-        self.assertEqual((customer["roles"], customer["customer_id"]), (["customer"], 42))
+        self.assertEqual(self.client.post("/v1/customers", json=registration).status_code, 200)
+        self.assertEqual(str(self.upstream_requests[-1].url), "http://orders.test/v1/customers")
+        self.assertEqual(self.client.post("/v1/admin/users", json={}).status_code, 401)
+        self.assertEqual(self.client.post("/v1/admin/users", json={}, headers=self.headers("analyst")).status_code, 200)
+        self.assertEqual(str(self.upstream_requests[-1].url), "http://auth.test/v1/admin/users")
 
     def test_api_quota_limits_anonymous_reads(self):
         for _ in range(12):

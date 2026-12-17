@@ -139,7 +139,7 @@ def running(name):
 def token():
     b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=")
     head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    claims = {"iss": "aquasave-gateway", "aud": "aquasave-api", "sub": "preuve-alertes", "roles": ["analyst"],
+    claims = {"iss": "aquasave-auth", "aud": "aquasave-api", "sub": "preuve-alertes", "roles": ["analyst"],
               "iat": int(time.time()), "exp": int(time.time()) + 3600}
     body = b64(json.dumps(claims).encode())
     sig = b64(hmac.new(ENV["AQUASAVE_JWT_SECRET"].encode(), head + b"." + body, hashlib.sha256).digest())

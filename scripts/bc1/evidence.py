@@ -57,7 +57,7 @@ assert not lake["staging/quarantine_events"]
 dashboard=json.loads(dc("exec","-T","dashboard-api","python","-",code='''
 import os,jwt,time,urllib.request,json
 now=int(time.time())
-token=jwt.encode(dict(sub="validation",roles=["analyst"],iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+100),os.environ['AQUASAVE_JWT_SECRET'],algorithm='HS256')
+token=jwt.encode(dict(sub="validation",roles=["analyst"],iss="aquasave-auth",aud="aquasave-api",iat=now,exp=now+100),os.environ['AQUASAVE_JWT_SECRET'],algorithm='HS256')
 out={}
 for path in ['summary','alerts','warehouses']:
  req=urllib.request.Request('http://localhost:8000/v1/dashboard/'+path,headers={'Authorization':'Bearer '+token})

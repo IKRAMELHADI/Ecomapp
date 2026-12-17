@@ -57,7 +57,7 @@ import json, os, sys, time
 from datetime import datetime, timedelta, timezone
 import httpx, jwt
 url, every, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
-claims = {"iss": "aquasave-gateway", "aud": "aquasave-api", "iat": datetime.now(timezone.utc),
+claims = {"iss": "aquasave-auth", "aud": "aquasave-api", "iat": datetime.now(timezone.utc),
           "sub": "sondeur", "roles": ["logistics"], "exp": datetime.now(timezone.utc) + timedelta(hours=2)}
 headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["AQUASAVE_JWT_SECRET"], algorithm="HS256")}
 known = {}
@@ -82,7 +82,7 @@ ENTREPOTS = """
 import json, os, sys
 from datetime import datetime, timedelta, timezone
 import httpx, jwt
-claims = {"iss": "aquasave-gateway", "aud": "aquasave-api", "iat": datetime.now(timezone.utc),
+claims = {"iss": "aquasave-auth", "aud": "aquasave-api", "iat": datetime.now(timezone.utc),
           "sub": "preuve", "roles": ["logistics"], "exp": datetime.now(timezone.utc) + timedelta(minutes=5)}
 headers = {"Authorization": "Bearer " + jwt.encode(claims, os.environ["AQUASAVE_JWT_SECRET"], algorithm="HS256")}
 response = httpx.get(sys.argv[1], headers=headers, timeout=10)

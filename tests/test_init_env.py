@@ -1,5 +1,4 @@
 import importlib.util
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,7 +9,7 @@ spec = importlib.util.spec_from_file_location("init_env", script)
 bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
 
-EXAMPLE = ("AQUASAVE_DEMO_PASSWORD=change-me\nAQUASAVE_ACCOUNTS={}\n"
+EXAMPLE = ("AQUASAVE_DEMO_PASSWORD=change-me\n"
            "MONGO_ROOT_PASSWORD=replace_with_demo\nORDERS_DB_PASSWORD=replace_with_orders\nKAFKA_TOPIC_PARTITIONS=3\n")
 
 
@@ -25,11 +24,6 @@ class BootstrapTests(unittest.TestCase):
             self.assertNotEqual(raw["AQUASAVE_DEMO_PASSWORD"], raw["MONGO_ROOT_PASSWORD"])
             self.assertNotIn("replace_with", raw["MONGO_ROOT_PASSWORD"])
             self.assertEqual(raw["KAFKA_TOPIC_PARTITIONS"], "3")
-            accounts = json.loads(raw["AQUASAVE_ACCOUNTS"].strip("'"))
-            self.assertEqual({name: row["role"] for name, row in accounts.items()},
-                             {name: name for name in bootstrap.DEMO_ROLES})
-            self.assertTrue(all(row["password"] != raw["AQUASAVE_DEMO_PASSWORD"]
-                                for row in accounts.values()))
             bootstrap.main(root)
             self.assertEqual(first, (root / ".env").read_bytes())
 
@@ -43,7 +37,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(lines[:2], ["# local", "MONGO_ROOT_PASSWORD=mine"])
             raw = dict(line.split("=", 1) for line in lines[1:])
             self.assertEqual(set(raw), {"MONGO_ROOT_PASSWORD", "AQUASAVE_DEMO_PASSWORD", "ORDERS_DB_PASSWORD",
-                                        "KAFKA_TOPIC_PARTITIONS", "AQUASAVE_ACCOUNTS"})
+                                        "KAFKA_TOPIC_PARTITIONS"})
 
     def test_generated_secrets_never_start_with_a_dash_and_fit_minio(self):
         values = [bootstrap.filled("replace_with") for _ in range(200)]

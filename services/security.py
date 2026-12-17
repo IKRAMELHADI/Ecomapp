@@ -1,20 +1,15 @@
 """Shared JWT validation and permissions for AquaSave services."""
 
-import base64
 from dataclasses import dataclass
-import hashlib
-import hmac
-import json
 import logging
 import os
-import secrets
 import time
 
 from fastapi import HTTPException, Request
 from graphql import GraphQLError, OperationType, get_operation_ast, parse
 import jwt
 
-ISSUER = "aquasave-gateway"
+ISSUER = "aquasave-auth"
 AUDIENCE = "aquasave-api"
 TOKEN_SECONDS = 900
 RESERVATION_SCOPES = frozenset({"inventory:reserve", "inventory:confirm", "inventory:release"})
@@ -172,36 +167,3 @@ async def graphql_policy(request: Request):
         except HTTPException as error:
             logger.warning("access_denied status=%s scope=catalog:read", error.status_code)
             raise
-
-
-def password_verifier(password, salt=None):
-    if salt is None:
-        salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1)
-    return base64.urlsafe_b64encode(salt + digest).decode()
-
-
-def check_credentials(username, password):
-    try:
-        accounts = json.loads(os.getenv("AQUASAVE_ACCOUNTS", "{}"))
-        account = accounts.get(username, {})
-        verifier = account.get("password", "")
-        role = account.get("role")
-        raw = base64.b64decode(verifier, altchars=b"-_", validate=True)
-        if verifier and (len(raw) != 80 or not isinstance(role, str) or role not in ROLE_SCOPES):
-            raise ValueError
-        salt = raw[:16] if verifier else bytes(16)
-    except (AttributeError, TypeError, ValueError):
-        logger.error("Invalid AquaSave account configuration")
-        raise HTTPException(503, "Authentication unavailable") from None
-
-    actual = password_verifier(password, salt)
-    if not hmac.compare_digest(actual, verifier):
-        logger.warning("access_denied status=401 scope=login")
-        raise unauthorized()
-    if role == "service_account":
-        raise HTTPException(403, "Account requires explicit role provisioning")
-    customer_id = account.get("customer_id")
-    if role == "customer" and (type(customer_id) is not int or not 1 <= customer_id <= 2147483647):
-        raise HTTPException(403, "Account requires a customer identity")
-    return Principal(username, role, customer_id if role == "customer" else None)

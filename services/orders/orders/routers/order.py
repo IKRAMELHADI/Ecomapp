@@ -12,7 +12,7 @@ from psycopg.errors import InsufficientPrivilege, UndefinedColumn, UndefinedTabl
 from psycopg_pool import PoolClosed, PoolTimeout, TooManyRequests
 
 from orders.clients.runtime import get_runtime
-from orders.schemas.order import CreateOrderRequest, OrderResponse, OrderListParams, OrderListResponse, OrderListItem
+from orders.schemas.order import CreateOrderRequest, OrderResponse, OrderListParams, OrderListResponse, OrderListItem, CustomerRegistration, CustomerCreated
 from orders.repositories.order import OrderRepository
 from orders.services.checkout import CheckoutService
 from orders.services.errors import OrderError
@@ -148,5 +148,11 @@ def openapi(request):
                 {"in":"query","name":"customer_id","schema":{"type":"integer","minimum":1},"description":"Filtrer par client"}
             ],
             "responses":{"200":{"description":"Liste paginée des commandes","content":{"application/json":{"schema":OrderListResponse.model_json_schema()}}},**list_errors}}},
+            "/v1/customers":{"post":{"summary":"Inscription d'un client : fiche client dans orders, compte créé par Auth",
+                "security":[],"x-required-scope":"public",
+                "requestBody":{"required":True,"content":{"application/json":{"schema":CustomerRegistration.model_json_schema()}}},
+                "responses":{"201":{"description":"Client et compte créés","content":{"application/json":{"schema":CustomerCreated.model_json_schema()}}},
+                             "409":{"description":"Identifiant ou e-mail déjà utilisé"},"422":{"description":"Données invalides"},
+                             "503":{"description":"Auth ou PostgreSQL indisponible, rien n'est enregistré"}}}},
             "/v1/orders/{order_id}":{"get":{"parameters":[{"in":"path","name":"order_id","required":True,"schema":{"type":"integer","minimum":1}}],
                 "responses":{"200":{"description":"Avancement de la commande","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},"404":{"description":"Commande introuvable"},**errors}}}}}, "orders"))

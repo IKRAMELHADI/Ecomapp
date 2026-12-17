@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-import json
 import logging
 import math
 import os
@@ -10,12 +9,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 import httpx
-import jwt
-import time
-from pydantic import BaseModel, ConfigDict, Field
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
-from services.security import AUDIENCE, ISSUER, Principal, TOKEN_SECONDS, signing_key, authenticate, check_credentials, graphql_policy, issue_token, require_scope
+from services.security import authenticate, graphql_policy, require_scope
 from services.telemetry import install_telemetry, propagation
 
 from .observability import summary
@@ -29,7 +25,10 @@ UPSTREAMS = {
     "inventory": ("INVENTORY_API_URL", "http://127.0.0.1:8081"),
     "payments": ("PAYMENTS_API_URL", "http://127.0.0.1:8082"),
     "dashboard": ("DASHBOARD_API_URL", "http://127.0.0.1:8010"),
+    "auth": ("AUTH_API_URL", "http://127.0.0.1:8084"),
 }
+PUBLIC = None
+SIGNED_IN = "signed-in"
 
 ROUTES = (
     (re.compile(r"/v1/orders(?:/[0-9]+)?"), "GET", "orders", "orders:read"),
@@ -45,6 +44,11 @@ ROUTES = (
     (re.compile(r"/v1/payments"), "POST", "payments", "payments:write"),
     (re.compile(r"/v1/dashboard/(?:summary|alerts)"), "GET", "dashboard", "dashboard:read"),
     (re.compile(r"/v1/dashboard/warehouses"), "GET", "dashboard", "dashboard:warehouses"),
+    (re.compile(r"/v1/auth/(?:login|refresh|logout)"), "POST", "auth", PUBLIC),
+    (re.compile(r"/v1/auth/me"), "GET", "auth", SIGNED_IN),
+    # Le service Auth réserve lui-même ces routes à admin.
+    (re.compile(r"/v1/admin/(?:users|roles)"), "POST", "auth", SIGNED_IN),
+    (re.compile(r"/v1/customers"), "POST", "orders", PUBLIC),
 )
 
 REQUEST_HEADERS = {"accept", "authorization", "content-type", "idempotency-key"}
@@ -68,18 +72,6 @@ class FixedWindow:
             return max(1, math.ceil(self.ends - now))
         self.counts[key] = count + 1
         return None
-
-
-class Registration(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    username: str = Field(pattern=r"^[a-z0-9][a-z0-9_.-]{2,63}$")
-    email: str = Field(max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-    password: str = Field(min_length=12, max_length=256, repr=False)
-
-
-class Login(BaseModel):
-    username: str = Field(min_length=1, max_length=100)
-    password: str = Field(min_length=1, max_length=256, repr=False)
 
 
 def positive_integer(name, default):
@@ -115,7 +107,7 @@ def create_app(transport=None):
     async def rate_limit(request: Request, call_next):
         path = request.url.path
         window = None
-        if path.rstrip("/") in {"/auth/token", "/v1/auth/login", "/auth/register"}:
+        if path.rstrip("/") in {"/v1/auth/login", "/v1/auth/refresh", "/v1/customers"}:
             window = app.state.login_limit
         elif path in {"/assistant/shopping", "/assistant/shopping/"}:
             window = app.state.assistant_limit
@@ -140,78 +132,6 @@ def create_app(transport=None):
     async def health():
         return {"status": "ok"}
 
-    def configured_accounts():
-        try:
-            accounts = json.loads(os.getenv("AQUASAVE_ACCOUNTS") or "{}")
-            if not isinstance(accounts, dict):
-                raise ValueError
-            return accounts
-        except ValueError:
-            raise HTTPException(503, "Authentication unavailable") from None
-
-    async def customer_identity(request, action, payload):
-        now = int(time.time())
-        token = jwt.encode({
-            "iss": ISSUER, "aud": AUDIENCE, "sub": "gateway-customer-auth",
-            "roles": ["service_account"], "iat": now, "exp": now + 30,
-        }, signing_key(), algorithm="HS256")
-        try:
-            response = await request.app.state.client.post(
-                request.app.state.upstreams["orders"].rstrip("/") + "/internal/customer/" + action,
-                headers={"Authorization": "Bearer " + token}, json=payload,
-            )
-        except httpx.HTTPError:
-            raise HTTPException(503, "Customer accounts unavailable") from None
-        if response.status_code == 401 and action == "login":
-            raise HTTPException(401, "Valid credentials required", headers={"WWW-Authenticate": "Bearer"})
-        if response.status_code == 409 and action == "register":
-            raise HTTPException(409, "Account already exists")
-        if response.status_code != (201 if action == "register" else 200):
-            raise HTTPException(503, "Customer accounts unavailable")
-        try:
-            customer_id = response.json()["customer_id"]
-            if type(customer_id) is not int or not 1 <= customer_id <= 2147483647:
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            raise HTTPException(503, "Customer accounts unavailable") from None
-        return customer_id
-
-    @app.post("/auth/register", status_code=201)
-    async def register(request: Request, credentials: Registration):
-        if credentials.username in {username.lower() for username in configured_accounts()}:
-            raise HTTPException(409, "Account already exists")
-        payload = credentials.model_dump()
-        payload["email"] = credentials.email.lower()
-        await customer_identity(request, "register", payload)
-        return JSONResponse({"username": credentials.username, "role": "customer"}, status_code=201,
-                            headers={"Cache-Control": "no-store"})
-
-    @app.post("/auth/token")
-    @app.post("/v1/auth/login")
-    async def login(request: Request, credentials: Login):
-        if credentials.username in configured_accounts():
-            principal = check_credentials(credentials.username, credentials.password)
-        elif re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,63}", credentials.username):
-            customer_id = await customer_identity(request, "login", credentials.model_dump())
-            principal = Principal(credentials.username, "customer", customer_id)
-        else:
-            raise HTTPException(401, "Valid credentials required", headers={"WWW-Authenticate": "Bearer"})
-        return JSONResponse({
-            "access_token": issue_token(principal),
-            "token_type": "bearer",
-            "expires_in": TOKEN_SECONDS,
-            "role": principal.role,
-            "roles": [principal.role],
-        }, headers={"Cache-Control": "no-store"})
-
-    @app.get("/auth/me")
-    def profile(request: Request):
-        principal = authenticate(request)
-        return JSONResponse({
-            "username": principal.subject, "role": principal.role,
-            "customer_id": principal.customer_id,
-        }, headers={"Cache-Control": "no-store"})
-
     @app.api_route("/graphql", methods=["GET", "POST"])
     @app.api_route("/v1/graphql", methods=["GET", "POST"])
     async def graphql(request: Request):
@@ -229,7 +149,10 @@ def create_app(transport=None):
         path = f"/v1/{route}"
         for pattern, method, service, scope in ROUTES:
             if method == request.method and pattern.fullmatch(path):
-                require_scope(request, scope)
+                if scope == SIGNED_IN:
+                    authenticate(request)
+                elif scope is not PUBLIC:
+                    require_scope(request, scope)
                 if service == "payments" and request.method == "GET":
                     payment_id = path.rsplit("/", 1)[-1]
                     if len(payment_id) > 10 or not 1 <= int(payment_id) <= 2147483647:

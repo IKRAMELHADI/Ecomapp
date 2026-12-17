@@ -86,7 +86,7 @@ public class ServiceFilter extends OncePerRequestFilter {
             long now = Instant.now().getEpochSecond();
             if (!(raw.get("iat") instanceof Long issued) || !(raw.get("exp") instanceof Long expires)
                     || issued < 0 || issued > now || expires <= now || expires-issued > 900
-                    || !"aquasave-gateway".equals(claims.getIssuer())
+                    || !"aquasave-auth".equals(claims.getIssuer())
                     || !claims.getAudience().contains("aquasave-api")
                     || claims.getSubject()==null || claims.getSubject().isBlank()
                     || claims.getNotBeforeTime()!=null && claims.getNotBeforeTime().toInstant().isAfter(Instant.now()))

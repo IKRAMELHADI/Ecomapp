@@ -192,6 +192,66 @@ paths:
                 - GET, POST
       x-required-scope: orders:read
       description: Liste paginée des commandes avec filtres optionnels.
+  /v1/customers:
+    post:
+      summary: 'Inscription d''un client : fiche client dans orders, compte créé par Auth'
+      security: []
+      x-required-scope: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                username:
+                  pattern: ^[a-z0-9][a-z0-9_.-]{2,63}$
+                  title: Username
+                  type: string
+                email:
+                  maxLength: 254
+                  pattern: ^[^\s@]+@[^\s@]+\.[^\s@]+$
+                  title: Email
+                  type: string
+                password:
+                  maxLength: 256
+                  minLength: 12
+                  title: Password
+                  type: string
+              required:
+              - username
+              - email
+              - password
+              title: CustomerRegistration
+              type: object
+      responses:
+        '201':
+          description: Client et compte créés
+          content:
+            application/json:
+              schema:
+                properties:
+                  customer_id:
+                    title: Customer Id
+                    type: integer
+                  username:
+                    title: Username
+                    type: string
+                required:
+                - customer_id
+                - username
+                title: CustomerCreated
+                type: object
+        '409':
+          description: Identifiant ou e-mail déjà utilisé
+        '422':
+          description: Données invalides
+        '503':
+          description: Auth ou PostgreSQL indisponible, rien n'est enregistré
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
   /v1/orders/{order_id}:
     get:
       parameters:

@@ -116,7 +116,7 @@ def run(hold_seconds=0):
              "parents": [ref["spanID"] for ref in span["references"] if ref["refType"] == "CHILD_OF"]}
             for span in trace["spans"]
         ]
-        gateway_spans = [span for span in spans if span["service"] == "aquasave-gateway"]
+        gateway_spans = [span for span in spans if span["service"] == "aquasave-auth"]
         catalog_spans = [span for span in spans if span["service"] == "aquasave-catalog"]
         gateway_ids = {span["id"] for span in gateway_spans}
         catalog_ids = {span["id"] for span in catalog_spans}

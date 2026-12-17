@@ -40,7 +40,7 @@ class InventoryPermissionsIntegrationTest {
             .withDatabaseName("aquasave").withUsername("aquasave");
     static final String servicePassword = UUID.randomUUID().toString();
     static final String jwtSecret = UUID.randomUUID().toString();
-    static final String issuer = "aquasave-gateway";
+    static final String issuer = "aquasave-auth";
     static final String audience = "aquasave-api";
 
     static String auth(String role) {

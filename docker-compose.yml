@@ -19,6 +19,7 @@ services:
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?lancer scripts/init_env.py}
       PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?lancer scripts/init_env.py}
       ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:?lancer scripts/init_env.py}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?lancer scripts/init_env.py}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -164,6 +165,27 @@ services:
 
   # --- Services métier ---
 
+  # Comptes, rôles et jetons (JWT de 15 min, renouvellement avec rotation) sur le schéma auth.
+  auth:
+    build: ./services/auth-service
+    image: market-auth
+    container_name: market-auth
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+      AQUASAVE_DEMO_PASSWORD: ${AQUASAVE_DEMO_PASSWORD}
+      AUTH_DB_HOST: postgres
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8084/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
   catalog:
     build:
       context: .
@@ -240,6 +262,8 @@ services:
         condition: service_healthy
       catalog:
         condition: service_started
+      auth:
+        condition: service_healthy
     environment:
       AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
       ORDERS_DB_HOST: postgres
@@ -250,6 +274,7 @@ services:
       INVENTORY_URL: http://inventory:8081
       CATALOG_URL: http://catalog:8000
       PAYMENTS_URL: http://payments:8082
+      AUTH_URL: http://auth:8084
       OTEL_EXPORTER_OTLP_ENDPOINT: *otel
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/ready', timeout=3)"]
@@ -345,7 +370,6 @@ services:
         condition: service_started
     environment:
       AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
-      AQUASAVE_ACCOUNTS: ${AQUASAVE_ACCOUNTS:-}
       GATEWAY_UPSTREAM_TIMEOUT_SECONDS: ${GATEWAY_UPSTREAM_TIMEOUT_SECONDS:-25}
       OTEL_EXPORTER_OTLP_ENDPOINT: *otel
       PROMETHEUS_URL: http://prometheus:9090
@@ -354,6 +378,7 @@ services:
       INVENTORY_API_URL: http://inventory:8081
       PAYMENTS_API_URL: http://payments:8082
       DASHBOARD_API_URL: http://dashboard-api:8000
+      AUTH_API_URL: http://auth:8084
       SHOPPING_MODEL_BASE_URL: ${SHOPPING_MODEL_BASE_URL:-}
       SHOPPING_MODEL_NAME: ${SHOPPING_MODEL_NAME:-}
       SHOPPING_MODEL_API_KEY: ${SHOPPING_MODEL_API_KEY:-}
@@ -803,6 +828,7 @@ configs:
       [
         {"targets": ["catalog:8000"], "labels": {"job": "catalog"}},
         {"targets": ["gateway:8080"], "labels": {"job": "gateway"}},
+        {"targets": ["auth:8084"], "labels": {"job": "auth"}},
         {"targets": ["orders:8083"], "labels": {"job": "orders"}},
         {"targets": ["inventory:8081"], "labels": {"job": "inventory"}},
         {"targets": ["payments:8082"], "labels": {"job": "payments"}},

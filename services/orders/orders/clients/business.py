@@ -140,6 +140,20 @@ class CatalogClient(HttpClient):
         return ProductValidationResult(product=product, validated_price_cents=product.price_cents)
 
 
+class AccountExists(Exception):
+    pass
+
+
+class AuthClient(HttpClient):
+    def create_customer(self, username, password, customer_id):
+        body = {"username": username, "password": password, "customer_id": customer_id}
+        response = self.post("/v1/internal/customers", body)
+        if response.status_code == 409:
+            raise AccountExists()
+        if response.status_code != 201:
+            raise DependencyUnavailable()
+
+
 class ProductNotFound(Exception):
     pass
 

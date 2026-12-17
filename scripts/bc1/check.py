@@ -43,7 +43,7 @@ client=httpx.Client(timeout=8,trust_env=False)
 
 def token(sub,*roles,**kw):
     now=int(time.time())
-    c=dict(sub=sub,roles=list(roles),iss="aquasave-gateway",aud="aquasave-api",iat=now,exp=now+600)
+    c=dict(sub=sub,roles=list(roles),iss="aquasave-auth",aud="aquasave-api",iat=now,exp=now+600)
     return jwt.encode({**c,**kw},os.environ["AQUASAVE_JWT_SECRET"],algorithm="HS256")
 
 admin=token("operator","admin")

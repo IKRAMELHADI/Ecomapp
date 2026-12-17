@@ -23,9 +23,14 @@ def guard(get_response):
         if request.path in ("/health","/metrics","/ready","/openapi.json"):
             return get_response(request)
         start = time.perf_counter()
+        # Inscription publique : le client n'a pas encore de jeton.
+        if request.path == "/v1/customers":
+            response = get_response(request)
+            telemetry.observe(response.status_code, start)
+            return response
         identity = {}
-        service = "customer_auth" if request.path in ("/internal/customer/register", "/internal/customer/login") else "orders"
-        error = authorize([request.headers.get("Authorization","")], service, request.method, identity=identity)
+        error = authorize([request.headers.get("Authorization","")], "orders", request.method, identity=identity,
+                          path=request.path)
         request.auth_customer_id = identity.get("customer_id")
         if error:
             response = JsonResponse({"status": error}, status=error)

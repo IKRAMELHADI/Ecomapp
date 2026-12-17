@@ -4,10 +4,11 @@
 set -euo pipefail
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-  -v inventory="$INVENTORY_DB_PASSWORD" -v payments="$PAYMENTS_DB_PASSWORD" -v orders="$ORDERS_DB_PASSWORD" <<-'EOSQL'
+  -v inventory="$INVENTORY_DB_PASSWORD" -v payments="$PAYMENTS_DB_PASSWORD" -v orders="$ORDERS_DB_PASSWORD" -v auth="$AUTH_DB_PASSWORD" <<-'EOSQL'
     ALTER ROLE inventory_service WITH PASSWORD :'inventory';
     ALTER ROLE payments_service WITH PASSWORD :'payments';
     ALTER ROLE orders_service WITH PASSWORD :'orders';
+    ALTER ROLE auth_service WITH PASSWORD :'auth';
 EOSQL
 
 echo "Mots de passe des rôles de service configurés."

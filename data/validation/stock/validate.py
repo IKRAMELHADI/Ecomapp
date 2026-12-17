@@ -60,7 +60,7 @@ def token(role="logistics"):
     header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     # iat, et 900 s au plus : Inventory refuse un jeton sans date d'émission ou plus long.
     now = int(time.time())
-    claims = b64(json.dumps({"iss": "aquasave-gateway", "aud": "aquasave-api", "sub": "preuve-stock", "roles": [role],
+    claims = b64(json.dumps({"iss": "aquasave-auth", "aud": "aquasave-api", "sub": "preuve-stock", "roles": [role],
                              "iat": now, "exp": now + 900}).encode())
     signature = hmac.new(ENV["AQUASAVE_JWT_SECRET"].encode(), f"{header}.{claims}".encode(), hashlib.sha256).digest()
     return f"{header}.{claims}.{b64(signature)}"

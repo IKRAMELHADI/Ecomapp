@@ -58,3 +58,15 @@ class OrderListResponse(BaseModel):
     items: list[OrderListItem]
     next_cursor: Optional[PositiveInt] = None
     has_more: bool
+
+
+class CustomerRegistration(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    username: str = Field(pattern=r"^[a-z0-9][a-z0-9_.-]{2,63}$")
+    email: str = Field(max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    password: str = Field(min_length=12, max_length=256)
+
+
+class CustomerCreated(BaseModel):
+    customer_id: int
+    username: str
