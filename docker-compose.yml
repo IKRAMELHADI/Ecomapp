@@ -545,8 +545,12 @@ services:
     depends_on:
       minio-init:
         condition: service_completed_successfully
+      catalog:
+        condition: service_started
     environment:
       MINIO_ENDPOINT: http://minio:9000
+      # Lecture publique du catalogue, sans passer par la gateway : le batch tourne sur le réseau interne.
+      CATALOG_GRAPHQL_URL: http://catalog:8000/graphql
       LAKE_INGEST_SECRET: ${LAKE_INGEST_SECRET}
       LAKE_STAGING_SECRET: ${LAKE_STAGING_SECRET}
       LAKE_CURATED_SECRET: ${LAKE_CURATED_SECRET}

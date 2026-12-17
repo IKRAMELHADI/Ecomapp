@@ -89,7 +89,7 @@ def test_the_seed_catalog_passes_whole(spark):
     good, quarantine = split(raw)
 
     assert quarantine.count() == 0
-    assert good.count() == good.select("product_id").distinct().count() == describe(SOURCE_FILE)["enregistrements"]
+    assert good.count() == good.select("product_id").distinct().count() == describe(SOURCE_FILE.read_bytes(), SOURCE_FILE.name)["enregistrements"]
 
 
 def test_the_seed_descriptions_and_attributes_reach_staging_unchanged(spark):
