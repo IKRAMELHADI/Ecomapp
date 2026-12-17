@@ -33,6 +33,32 @@ du batch catalogue, événements puis recommandations. Le repli de
 la boutique utilise les produits actifs. Le jeu Olist est chargé
 séparément. [Recette de soutenance et procédure Olist](preparation-soutenance.md)
 
+## Validation de la branche de publication
+
+Un clone local neuf de `728b66b` a été démarré avec le mode `--web`
+et un volume MongoDB dédié. Le test a confirmé les 24 produits actifs
+via GraphQL, les 24 WebP distincts sur le frontend, la connexion et le
+profil de démonstration, les refus HTTP 401 et la Recherche classique.
+Le premier seed a inséré 24 produits. Le second en a inséré zéro.
+
+| Contrôle rejoué | Résultat |
+| --- | --- |
+| Python, dont bootstrap, Catalog, Gateway et autorisations | 49 réussis, 12 ignorés dans cet environnement |
+| React et Vite | 11 tests réussis, build réussi |
+| OpenAPI métier | 13 tests et 5 sous-tests réussis |
+| Contrats AsyncAPI Kafka et OpenAPI Dashboard | 31 tests réussis |
+| Consommateur des paiements | 21 tests réussis en conteneur isolé, sans Kafka ni JVM |
+| Prometheus | Tests des règles réussis |
+| Compose et lanceur | Configurations vérifiées, huit cibles de supervision, syntaxe Bash valide |
+
+Avec environ 7 Gio disponibles sur le Mac, la validation de cette branche
+a démarré uniquement le mode web. Il reste à rejouer la recette
+`--commerce` puis `--full`, la montée des huit cibles et les flux
+Kafka, Spark et Delta, en environnement isolé disposant de ressources
+adaptées. Les preuves existantes de Saga, d’observabilité, de Qwen et
+des 312 tests Data concernent la référence avant les ajouts ciblés
+de publication. L’ETL Olist aval sur l’archive complète reste à exécuter.
+
 ## Revue des 19 commits propres à fusion
 
 | Commit | Décision |
