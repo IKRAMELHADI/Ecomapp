@@ -94,6 +94,7 @@ public class ServiceFilter extends OncePerRequestFilter {
             Set<String> roles = roles(raw);
             if (raw.containsKey("role") || roles.isEmpty()) return 401;
             boolean technical = roles.contains("service_account");
+            request.setAttribute("sub", claims.getSubject());
             if (technical != TECHNICAL_SUBJECTS.contains(claims.getSubject())
                     || technical && ((List<?>)raw.get("roles")).size() != 1
                     || roles.contains("customer")) return 403;
@@ -170,7 +171,8 @@ public class ServiceFilter extends OncePerRequestFilter {
             int error = authorize(req);
             if (error == 0) chain.doFilter(req,res);
             else {
-                org.slf4j.LoggerFactory.getLogger(ServiceFilter.class).warn("access_denied method={} status={}", req.getMethod(), error);
+                org.slf4j.LoggerFactory.getLogger(ServiceFilter.class).warn("access_denied sub={} method={} path={} status={}",
+                        req.getAttribute("sub") == null ? "-" : req.getAttribute("sub"), req.getMethod(), req.getRequestURI(), error);
                 if (error==401) res.setHeader("WWW-Authenticate","Bearer");
                 res.setStatus(error);
                 res.setContentType("application/json");

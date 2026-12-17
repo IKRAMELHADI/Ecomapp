@@ -109,6 +109,7 @@ def authenticate(request):
 
 
 def require_scope(request, scope):
+    principal = None
     try:
         principal = authenticate(request)
         roles = request.state.jwt_roles
@@ -122,7 +123,8 @@ def require_scope(request, scope):
         if scope not in scopes and not dashboard_inventory:
             raise HTTPException(403, "Permission denied")
     except HTTPException as error:
-        logger.warning("access_denied status=%s scope=%s", error.status_code, scope)
+        logger.warning("access_denied status=%s sub=%s method=%s path=%s scope=%s", error.status_code,
+                       principal.subject if principal else "-", request.method, request.url.path, scope)
         raise
     return principal
 
@@ -165,5 +167,6 @@ async def graphql_policy(request: Request):
         try:
             authenticate(request)
         except HTTPException as error:
-            logger.warning("access_denied status=%s scope=catalog:read", error.status_code)
+            logger.warning("access_denied status=%s sub=- method=%s path=%s scope=catalog:read", error.status_code,
+                           request.method, request.url.path)
             raise
