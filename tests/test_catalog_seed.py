@@ -4,7 +4,6 @@ from collections import Counter
 import importlib.util
 import json
 from pathlib import Path
-import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -91,15 +90,26 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(result["stocks_created"], len(self.data["inventory"]))
         self.assertEqual(posts, [{**s, "warehouse_id": 7} for s in self.data["inventory"]])
 
-    def test_mongo_failure_stops_and_never_uses_interactive_repl(self):
-        settings = {"MONGO_ROOT_USER": "test", "MONGO_ROOT_PASSWORD": "private-test-password"}
-        with patch.object(seed.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "private")) as run:
-            with self.assertRaises(RuntimeError):
-                seed.insert_mongo(self.data, settings)
-        args = run.call_args.args[0]
-        self.assertIn("--eval", args)
-        self.assertNotIn(settings["MONGO_ROOT_PASSWORD"], str(args))
-
+    def test_mongo_insert_keeps_existing_products_and_refuses_foreign_ids(self):
+        class Products:
+            def __init__(self, docs):
+                self.docs = {d["product_id"]: d for d in docs}
+            def find_one(self, query):
+                return self.docs.get(query["product_id"])
+            def update_one(self, query, update, upsert):
+                new = query["product_id"] not in self.docs
+                self.docs.setdefault(query["product_id"], update["$setOnInsert"])
+                return type("Result", (), {"upserted_id": query["product_id"] if new else None})()
+            def count_documents(self, query):
+                return sum(d.get("source") == query["source"] for d in self.docs.values())
+        first = self.data["products"][0]
+        kept = {**first, "source": seed.SOURCE, "price_cents": 1}
+        products = Products([kept])
+        result = seed.insert_mongo(self.data, products)
+        self.assertEqual(result, {"products_created": 23, "products_present": 24})
+        self.assertEqual(products.docs[first["product_id"]]["price_cents"], 1)
+        with self.assertRaises(ValueError):
+            seed.insert_mongo(self.data, Products([{**first, "source": "autre"}]))
 
 if __name__ == "__main__":
     unittest.main()

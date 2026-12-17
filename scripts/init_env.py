@@ -1,6 +1,6 @@
-"""Prépare un clone neuf : .env, secrets/ et comptes de démonstration.
+"""Prépare le fichier .env d'un clone neuf, ou complète un .env existant.
 
-Crée les fichiers locaux de la recette neuve. Une relance conserve les valeurs existantes.
+Les valeurs déjà présentes sont conservées ; seules les variables absentes de .env sont ajoutées depuis .env.example.
 """
 import base64
 import hashlib
@@ -9,11 +9,9 @@ import os
 from pathlib import Path
 import re
 import secrets
-import stat
 
 ROOT = Path(__file__).resolve().parents[1]
 PLACEHOLDERS = ("change-me", "replace_with")
-SECRET_FILES = ("pg_admin_password", "inventory_db_password", "payments_db_password", "orders_db_password")
 # Un compte par rôle de l'énoncé qui se connecte à l'écran ; service_account ne se connecte pas.
 DEMO_ROLES = ("admin", "analyst", "logistics", "catalog_manager")
 ASSIGNMENT = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")
@@ -30,60 +28,43 @@ def accounts(password):
     return json.dumps({role: {"role": role, "password": verifier(password)} for role in DEMO_ROLES},
                       separators=(",", ":"))
 
+
 def filled(value):
-    return secrets.token_urlsafe(32) if any(mark in value for mark in PLACEHOLDERS) else value
+    # Hexadécimal : jamais de tiret en tête (mc le lirait comme une option) et 32 caractères, sous la limite de 40
+    # de MinIO pour une clé secrète.
+    return secrets.token_hex(16) if any(mark in value for mark in PLACEHOLDERS) else value
 
 
-def complete(example):
-    """Le texte de .env : les lignes existantes (ou celles de l'exemple), puis les variables qui manquent."""
-    lines, values = [], {}
+def complete(example, current=""):
+    """Le texte de .env : les lignes existantes, puis les variables de l'exemple qui manquent, remplies."""
+    lines = current.splitlines()
+    values = {m[1]: m[2] for m in map(ASSIGNMENT.match, lines) if m}
+    added = []
     for line in example.splitlines():
         match = ASSIGNMENT.match(line)
-        if match:
+        if match and match[1] not in values:
             values[match[1]] = filled(match[2])
-            line = f"{match[1]}={values[match[1]]}"
-        lines.append(line)
+            added.append(f"{match[1]}={values[match[1]]}")
     if values.get("AQUASAVE_ACCOUNTS", "").strip("'\"") in ("", "{}"):
         # Entre apostrophes : Docker Compose lit alors le JSON tel quel.
         entry = f"AQUASAVE_ACCOUNTS='{accounts(values['AQUASAVE_DEMO_PASSWORD'])}'"
-        lines = [line for line in lines if not line.startswith("AQUASAVE_ACCOUNTS=")] + [entry]
-    return "\n".join(lines) + "\n"
-
-
-def private_file(path):
-    if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
-        raise ValueError(f"{path.name} doit être un fichier privé (chmod 600).")
-
-
-def create_private(path, value):
-    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as file:
-        file.write(value)
+        lines = [line for line in lines if not line.startswith("AQUASAVE_ACCOUNTS=")]
+        added = [line for line in added if not line.startswith("AQUASAVE_ACCOUNTS=")] + [entry]
+    return "\n".join(lines + added) + "\n", len(added)
 
 
 def main(root=ROOT):
     env = root / ".env"
-    folder = root / "secrets"
-    folder.mkdir(mode=0o700, exist_ok=True)
-    metadata = folder.lstat()
-    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_mode & 0o077:
-        raise ValueError("Le dossier secrets doit être privé (chmod 700).")
-    if env.exists() or env.is_symlink():
-        private_file(env)
-    else:
-        example = (root / ".env.example").read_text(encoding="utf-8")
-        create_private(env, complete(example))
-    for name in SECRET_FILES:
-        file = folder / f"{name}.txt"
-        if file.exists() or file.is_symlink():
-            private_file(file)
-        else:
-            create_private(file, secrets.token_urlsafe(24))
-    print("Configuration locale prête. Le mot de passe des comptes de démonstration est dans .env.")
+    example = (root / ".env.example").read_text(encoding="utf-8")
+    current = env.read_text(encoding="utf-8") if env.exists() else ""
+    text, added = complete(example, current)
+    if added:
+        env.write_text(text, encoding="utf-8")
+        if os.name == "posix":
+            env.chmod(0o600)
+    print(f"{added} variable(s) ajoutée(s) à .env. Le mot de passe des comptes de démonstration est dans .env.")
     return 0
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(main())
-    except (OSError, ValueError) as error:
-        raise SystemExit(str(error))
+    raise SystemExit(main())

@@ -4,11 +4,9 @@ Existing products/photos/prices and stock counters are never overwritten.
 MongoDB writes and Inventory calls are resumable, not one distributed transaction.
 """
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -108,46 +106,33 @@ def initialize_inventory(data, base):
     return {"warehouse_id": warehouse["id"], "stocks_created": created}
 
 
-def insert_mongo(data, settings, container="aquasave-mongo"):
-    env = os.environ.copy()
-    env.update(MONGO_SEED_USER=settings["MONGO_ROOT_USER"], MONGO_SEED_PASSWORD=settings["MONGO_ROOT_PASSWORD"])
+def insert_mongo(data, collection):
     documents = [{**product, "source": SOURCE, "is_demo": True} for product in data["products"]]
-    program = "const products=" + json.dumps(documents, ensure_ascii=True) + ";\n" + r"""
-const c = new Mongo('mongodb://' + encodeURIComponent(process.env.MONGO_SEED_USER) + ':' +
-  encodeURIComponent(process.env.MONGO_SEED_PASSWORD) + '@127.0.0.1:27017/?authSource=admin');
-const collection = c.getDB('aquasave').getCollection('products');
-for (const p of products) {
-  const existing = collection.findOne({product_id:p.product_id});
-  if (existing && (existing.source !== p.source || existing.sku !== p.sku))
-    throw new Error('Identifiant produit deja utilise par une autre source : ' + p.product_id);
-}
-const uniqueId = collection.getIndexes().some(i => i.unique && !i.sparse && !i.partialFilterExpression
-  && Object.keys(i.key).length === 1 && i.key.product_id === 1);
-if (!uniqueId) collection.createIndex({product_id:1},{unique:true,name:'uq_product_id'});
-let created=0;
-for (const p of products) {
-  const r=collection.updateOne({product_id:p.product_id,source:p.source,sku:p.sku},{$setOnInsert:p},{upsert:true});
-  created += r.upsertedCount;
-}
-print(JSON.stringify({products_created:created,products_present:collection.countDocuments({source:'aquasave_demo_v1'})}));
-"""
-    result = subprocess.run(["docker", "exec", "-i", "-e", "MONGO_SEED_USER", "-e", "MONGO_SEED_PASSWORD",
-                             container, "mongosh", "--quiet", "--nodb", "--eval", program],
-                            text=True, encoding="utf-8", capture_output=True, env=env, timeout=30)
-    if result.returncode:
-        raise RuntimeError("Import MongoDB échoué ; vérifier les identifiants, les doublons et les journaux locaux")
-    # mongosh can include prompts; print only the machine-readable summary line.
-    summaries = [line[line.find('{'):].strip() for line in result.stdout.splitlines() if '"products_created"' in line]
-    if not summaries:
-        raise RuntimeError("Résumé MongoDB absent : exécution non confirmée")
-    return json.loads(summaries[-1])
+    for product in documents:
+        existing = collection.find_one({"product_id": product["product_id"]})
+        if existing and (existing.get("source") != SOURCE or existing.get("sku") != product["sku"]):
+            raise ValueError("Identifiant produit déjà utilisé par une autre source")
+    created = 0
+    for product in documents:
+        result = collection.update_one({"product_id": product["product_id"], "source": SOURCE, "sku": product["sku"]},
+                                       {"$setOnInsert": product}, upsert=True)
+        created += int(result.upserted_id is not None)
+    return {"products_created": created, "products_present": collection.count_documents({"source": SOURCE})}
+
+
+def service_token():
+    """Jeton admin court signé avec la clé commune, pour le conteneur de chargement initial."""
+    if os.environ.get("AQUASAVE_INVENTORY_TOKEN", "").strip() or not os.environ.get("AQUASAVE_JWT_SECRET"):
+        return
+    sys.path.insert(0, str(ROOT))
+    from services.security import Principal, issue_token
+    os.environ["AQUASAVE_INVENTORY_TOKEN"] = issue_token(Principal("demo-seed", "admin"))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="Insérer dans MongoDB et initialiser les stocks via Inventory")
-    parser.add_argument("--inventory-url", default="http://127.0.0.1:8081")
-    parser.add_argument("--mongo-container", default="aquasave-mongo")
+    parser.add_argument("--inventory-url", default=os.environ.get("INVENTORY_URL", "http://127.0.0.1:8081"))
     parser.add_argument("--catalog-only", action="store_true", help="Charger uniquement les produits dans MongoDB")
     args = parser.parse_args(argv)
     try:
@@ -157,19 +142,18 @@ def main(argv=None):
         if not args.apply:
             print("Aucune écriture. Utiliser --apply pour charger les données de démonstration.")
             return 0
+        sys.path.insert(0, str(ROOT))
+        from services.catalog.storage import connect, ensure_indexes, products_collection
+        with connect() as client:
+            products = products_collection(client)
+            ensure_indexes(products)
+            print("MongoDB :", insert_mongo(data, products))
         if not args.catalog_only:
-            api(args.inventory_url, "/v1/warehouses")
-        # Reuse the repository's tested literal .env reader without executing its validator.
-        spec = importlib.util.spec_from_file_location("settings_reader", ROOT / "artifacts/validation/PG-T06/verify_development.py")
-        reader = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(reader)
-        settings = reader.load_settings(ROOT / ".env")
-        print("MongoDB :", insert_mongo(data, settings, args.mongo_container))
-        if not args.catalog_only:
+            service_token()
             print("Inventory :", initialize_inventory(data, args.inventory_url))
         return 0
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError, StopIteration, subprocess.TimeoutExpired) as error:
-        # Never echo .env contents, passwords or raw database diagnostics.
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, StopIteration, urllib.error.URLError) as error:
+        # Ne jamais afficher de mot de passe ni de diagnostic brut de la base.
         print("Chargement interrompu (" + type(error).__name__ + "). "
               "Corriger le prérequis puis relancer : les produits et stocks existants seront conservés.", file=sys.stderr)
         return 1
