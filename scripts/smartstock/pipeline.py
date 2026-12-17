@@ -54,15 +54,15 @@ try:
     else:
         compose("build","stage-events")
     compose("build","dashboard-api")
-    inventory=Path("services/inventory")
+    inventory=Path("services/stock-service")
     jar,=(inventory/"target").glob("inventory-*-app.jar")
     assert jar.stat().st_mtime >= max(p.stat().st_mtime for p in (inventory/"src/main").rglob("*") if p.is_file())
     runtime="FROM eclipse-temurin:21-jre-alpine"
     dockerfile=runtime+(inventory/"Dockerfile").read_text(encoding="utf8").split(runtime,1)[1]
     build("-inventory",jar.parent,dockerfile.replace("--from=builder /app/target/",""))
-    for service in ("orders", "payments"):
-        folder = Path("services")/service
-        run("docker", "build", "-t", name+"-"+service, "-f", folder/"Dockerfile", "services")
+    for service, folder in (("orders", "orders-service"), ("payments", "payment-service")):
+        folder = Path("services")/folder
+        run("docker", "build", "-t", name+"-"+service, folder)
         run("docker", "build", "-t", name+"-"+service+"-relay", "-f", folder/"Dockerfile.relay", folder)
     build("-ik", work/"ik", """FROM python:3.14-slim
 WORKDIR /app

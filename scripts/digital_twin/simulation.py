@@ -83,7 +83,7 @@ _lock=Lock()
 
 def java_args():
     global _build
-    folder=ROOT/"services/inventory/src/main/java/fr/aquasave/inventory/allocation"
+    folder=ROOT/"services/stock-service/src/main/java/fr/aquasave/inventory/allocation"
     def binary(name):
         return str(Path(os.environ["JAVA_HOME"])/"bin"/name) if os.getenv("JAVA_HOME") else name
     with _lock:

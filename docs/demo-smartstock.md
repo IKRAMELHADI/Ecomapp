@@ -4,29 +4,27 @@
 
 ## Démarrage
 
-Depuis la racine de la branche feature/olist-etl avec les [fichiers du lot](publication-smartstock.txt). Prévoir Docker Desktop en mode Linux, Git, Chrome, JDK 21 avec JAVA_HOME, Python 3.14 et le lanceur py. Pour une installation neuve, préparer les environnements absents. Utiliser uniquement des mots de passe temporaires distincts à l'invite locale.
+Depuis la racine du dépôt. Prévoir Docker Desktop en mode Linux, Chrome, JDK 21 avec JAVA_HOME, Python 3.14 et le lanceur py. La démo ne dépend pas du `docker-compose.yml` : elle démarre sa propre plateforme temporaire. Utiliser uniquement des mots de passe temporaires distincts à l'invite locale.
 
 ```powershell
-git fetch origin ikram-feature
-git cat-file -t b738d33f4f7abde0ee1e2840dafe01cf46b2c016
 docker pull postgres:16
 docker pull mongo:8
-foreach ($dir in 'services/orders','services/payments','contracts') {
+foreach ($dir in 'services/orders-service','services/catalog-service') {
     if (!(Test-Path "$dir/.venv/Scripts/python.exe")) {
         py -3.14 -m venv "$dir/.venv"
     }
-    & "$dir/.venv/Scripts/python.exe" -m pip install -r "$dir/requirements-dev.txt"
 }
-$python = (Resolve-Path 'services/orders/.venv/Scripts/python.exe').Path
-& $python -m pip install pymongo==4.20.3 strawberry-graphql==0.345.3 opentelemetry-sdk==1.46.1 opentelemetry-exporter-otlp-proto-http==1.46.1 playwright==1.66.0
+& services/orders-service/.venv/Scripts/python.exe -m pip install -r services/orders-service/requirements-dev.txt
+& services/catalog-service/.venv/Scripts/python.exe -m pip install -r services/catalog-service/requirements.txt
+$python = (Resolve-Path 'services/orders-service/.venv/Scripts/python.exe').Path
 $env:PYTHONUTF8='1'
 $env:OUTBOX_ENABLED='false'
-Push-Location services/inventory
-try { .\mvnw.cmd -B -ntp verify } finally { Pop-Location }
+Push-Location services/stock-service
+try { .\mvnw.cmd -B -ntp package -DskipTests } finally { Pop-Location }
 & $python scripts/smartstock/demo.py
 ```
 
-Le test exige les images présentes localement et le JAR Inventory à jour. Catalog, security.py et telemetry.py sont extraits dans un répertoire temporaire par git archive au commit b738d33. La variable optionnelle TEST_CATALOG_REF permet d'évaluer une autre révision de confiance. La laisser absente pour reproduire les résultats.
+La démo exige les images présentes localement et le JAR Inventory à jour (`services/stock-service/target`). Orders et Payments tournent dans l'environnement d'Orders ; le Catalogue du dépôt tourne dans son propre environnement, car ses versions de dépendances diffèrent de celles de Payments.
 
 Saisir successivement les mots de passe admin, analyst, logistics et shop. Une saisie vide désactive le profil. Ouvrir [la démo](http://127.0.0.1:8765) après le démarrage. Utiliser un contexte de navigation distinct par profil pour éviter de remplacer le cookie de session, valable une heure. Ctrl+C dans le terminal ferme la plateforme et supprime ses seules instances temporaires. Relancer pour retrouver l'état initial. Aucun paiement bancaire réel.
 
@@ -54,13 +52,11 @@ Dans une application multi-articles, afficher le résultat par ligne. La démo t
 Après préparation et compilation ci-dessus, depuis la racine, dans la même session PowerShell. Le test Chrome lance sa propre plateforme sur un port libre et régénère les neuf captures ainsi que le [résultat SQL et navigateur](../docs/preuves/validation/smartstock_ui.json).
 
 ```powershell
-python -m unittest discover -s tests
-.\contracts\.venv\Scripts\python -m unittest discover -s contracts
-.\contracts\.venv\Scripts\python scripts/export_openapi.py --check
-Push-Location services/payments
-try { .\.venv\Scripts\python -m pytest -q --tb=short } finally { Pop-Location }
-Push-Location services/orders
-try { .\.venv\Scripts\python -m pytest -q --tb=short } finally { Pop-Location }
+Push-Location scripts/digital_twin
+try { & $python -m unittest test_twin } finally { Pop-Location }
+Push-Location services/orders-service
+try { & $python -m pytest -q --tb=short } finally { Pop-Location }
+& $python -m pip install playwright==1.66.0
 $env:SS_TEST_PORT='8765'
 & $python scripts/smartstock/test_ui.py
 ```
@@ -71,7 +67,7 @@ Deux réponses simulées au niveau du navigateur testent uniquement l'absence de
 
 Inspection de `origin/ikram-feature` au commit `b738d33`. Le projet Vite/React dispose de `frontend/src/main.jsx`, `catalog.jsx`, `catalog-api.js`, `session.jsx`, des recommandations et de l'assistant. La navigation comprend des emplacements commandes et logistique. Le parcours complet fiche, panier, checkout et confirmation reste à raccorder. Aucun fichier de cette branche n'a été remplacé.
 
-Pour intégrer le pilotage, exposer `smartstock-ui/app.js` et `style.css` côte à côte, par exemple sous `public/smartstock/`. Charger le module une fois dans l'entrée HTML avec `<script type="module" src="/smartstock/app.js"></script>`. Dans l'espace Logistics Intelligence, monter l'onglet SmartStock après chargement du module. Le Shadow DOM isole le style. Exemple React avec useEffect et useRef importés et transport stable fourni par l'application.
+Pour intégrer le pilotage, exposer `scripts/smartstock/ui/app.js` et `style.css` côte à côte, par exemple sous `public/smartstock/`. Charger le module une fois dans l'entrée HTML avec `<script type="module" src="/smartstock/app.js"></script>`. Dans l'espace Logistics Intelligence, monter l'onglet SmartStock après chargement du module. Le Shadow DOM isole le style. Exemple React avec useEffect et useRef importés et transport stable fourni par l'application.
 
 ```jsx
 function SmartStockPanel({ role, transport }) {

@@ -44,10 +44,10 @@ try:
     run(*dc, "build", "stage-olist", "dashboard-api")
     for job in ("load-olist", "stage-olist", "quality-olist"):
         run(*dc, "run", "--rm", "--no-deps", job, output=job+".log")
-    run("docker", "build", "-t", name+"-inventory", "services/inventory")
-    for service in ("orders", "payments"):
-        folder = Path("services")/service
-        run("docker", "build", "-t", name+"-"+service, "-f", folder/"Dockerfile", "services")
+    run("docker", "build", "-t", name+"-inventory", "services/stock-service")
+    for service, folder in (("orders", "orders-service"), ("payments", "payment-service")):
+        folder = Path("services")/folder
+        run("docker", "build", "-t", name+"-"+service, folder)
         run("docker", "build", "-t", name+"-"+service+"-relay", "-f", folder/"Dockerfile.relay", folder)
     build("-ik", work/"ik", """FROM python:3.14-slim
 WORKDIR /app

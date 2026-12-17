@@ -2,13 +2,12 @@
 
 ## Démarrer
 
-Depuis PowerShell, Docker Desktop en mode Linux et JDK 21 actif avec JAVA_HOME. Les environnements Orders, les images postgres:16 et mongo:8 et le JAR Inventory sont ceux du [guide SmartStock](demo-smartstock.md). Sur une machine neuve, suivre sa préparation jusqu'au Maven verify. Le module de simulation compile les sources Java dans un dossier temporaire au premier appel.
+Depuis PowerShell, Docker Desktop en mode Linux et JDK 21 actif avec JAVA_HOME. Les environnements Orders, les images postgres:16 et mongo:8 et le JAR Inventory sont ceux du [guide SmartStock](demo-smartstock.md). Sur une machine neuve, suivre sa préparation jusqu'à la construction du JAR. Lancer depuis la racine du dépôt. Le module de simulation compile les sources Java dans un dossier temporaire au premier appel.
 
 ```powershell
-Set-Location 'C:\Users\User\Desktop\MS_Efrei\Data_Use_Case\Ecomapp'
 $env:PYTHONUTF8='1'
 $env:OUTBOX_ENABLED='false'
-$python=(Resolve-Path services/orders/.venv/Scripts/python.exe).Path
+$python=(Resolve-Path services/orders-service/.venv/Scripts/python.exe).Path
 & $python scripts/smartstock/demo.py --port 8765
 ```
 

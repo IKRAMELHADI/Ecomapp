@@ -14,7 +14,7 @@ from fastapi.security import HTTPBearer
 import httpx2 as http
 from simulation import ROOT, Scenario, compare, run, WEIGHTS
 from advisor import advise
-sys.path.insert(0,str(ROOT/"services"))
+sys.path.insert(0,str(ROOT/"services/orders-service"))
 from aquasave_runtime import authorize, bearer
 
 slots=threading.BoundedSemaphore(2)

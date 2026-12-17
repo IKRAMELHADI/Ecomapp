@@ -13,7 +13,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT/"services/orders/tests"), str(ROOT/"services/orders")]
+sys.path[:0] = [str(ROOT/"services/orders-service/tests"), str(ROOT/"services/orders-service")]
 from conftest import temporary_platform, free_port
 from aquasave_runtime import bearer
 from django.core.wsgi import get_wsgi_application

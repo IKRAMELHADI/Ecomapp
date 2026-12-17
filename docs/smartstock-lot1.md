@@ -10,7 +10,7 @@ Aucune route HTTP existante, aucun contrat Kafka, aucune Saga et aucun comportem
 
 | Fichier | Rôle |
 |---|---|
-| `services/inventory/src/main/java/fr/aquasave/inventory/allocation/AllocationEngine.java` | Registre des stratégies et point d'entrée `allocate(...)` |
+| `services/stock-service/src/main/java/fr/aquasave/inventory/allocation/AllocationEngine.java` | Registre des stratégies et point d'entrée `allocate(...)` |
 | `.../allocation/AllocationStrategy.java` | Interface commune aux stratégies |
 | `.../allocation/FirstFitStrategy.java` | Stratégie premier entrepôt éligible par identifiant croissant |
 | `.../allocation/MaxAvailableStrategy.java` | Stratégie du plus grand disponible |
@@ -22,13 +22,13 @@ Aucune route HTTP existante, aucun contrat Kafka, aucune Saga et aucun comportem
 | `.../allocation/AllocationDecision.java` | Décision complète et explicable |
 | `.../allocation/CandidateEvaluation.java` | Rang, score, critères ou raison d'exclusion |
 | `.../allocation/AllocationExclusionReason.java` | `NO_AVAILABLE_STOCK`, `INSUFFICIENT_AVAILABLE` |
-| `services/inventory/src/main/java/fr/aquasave/inventory/service/AllocationService.java` | Adaptateur Spring en transaction en lecture seule |
-| `services/inventory/src/main/java/fr/aquasave/inventory/config/SmartStockConfiguration.java` | Beans moteur, pondérations et stratégie par défaut |
-| `services/inventory/src/main/java/fr/aquasave/inventory/repository/InventoryRepository.java` | Requête `allocationCandidates(productId)` |
-| `services/inventory/src/main/java/fr/aquasave/inventory/entity/AllocationWarehouseStock.java` | Projection JDBC des candidats |
-| `services/inventory/src/main/resources/application.properties` | Pondérations par défaut et stratégie par défaut |
-| `services/inventory/src/test/java/fr/aquasave/inventory/allocation/AllocationEngineTest.java` | 11 tests unitaires sans Spring ni PostgreSQL |
-| `services/inventory/src/test/java/fr/aquasave/inventory/InventoryIntegrationTest.java` | 3 tests d'intégration sur PostgreSQL temporaire |
+| `services/stock-service/src/main/java/fr/aquasave/inventory/service/AllocationService.java` | Adaptateur Spring en transaction en lecture seule |
+| `services/stock-service/src/main/java/fr/aquasave/inventory/config/SmartStockConfiguration.java` | Beans moteur, pondérations et stratégie par défaut |
+| `services/stock-service/src/main/java/fr/aquasave/inventory/repository/InventoryRepository.java` | Requête `allocationCandidates(productId)` |
+| `services/stock-service/src/main/java/fr/aquasave/inventory/entity/AllocationWarehouseStock.java` | Projection JDBC des candidats |
+| `services/stock-service/src/main/resources/application.properties` | Pondérations par défaut et stratégie par défaut |
+| `services/stock-service/src/test/java/fr/aquasave/inventory/allocation/AllocationEngineTest.java` | 11 tests unitaires sans Spring ni PostgreSQL |
+| `services/stock-service/src/test/java/fr/aquasave/inventory/InventoryIntegrationTest.java` | 3 tests d'intégration sur PostgreSQL temporaire |
 
 ## Candidats et éligibilité
 
@@ -119,7 +119,7 @@ Soient `W` le nombre d'entrepôts, `S` le nombre de lignes de stock et `E` le no
 
 ## Validation observée
 
-Commande exécutée depuis `services/inventory` avec `OUTBOX_ENABLED=false` :
+Commande exécutée depuis `services/stock-service` avec `OUTBOX_ENABLED=false` :
 
 ```powershell
 .\mvnw.cmd -B -ntp verify
