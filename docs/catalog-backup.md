@@ -9,18 +9,19 @@ et de vérifier un instantané cohérent de la collection.
 
 ## Créer une archive
 
-Depuis la racine d’Ecomapp, utiliser le virtualenv et les MongoDB Database Tools
+Depuis `services/catalog-service`, utiliser le virtualenv et les MongoDB Database Tools
 (`mongodump`). Le script reprend la même connexion que Catalog. Avec un compte dédié,
 définir `CATALOG_MONGO_URI` et lui donner les seuls droits nécessaires à la lecture
 de la collection et de ses métadonnées. Pour la démonstration locale, les commandes
 ci-dessous utilisent la configuration MongoDB déjà présente dans `.env`.
 
 ```bash
+cd services/catalog-service
 source .venv/bin/activate
 set -a
-source .env
+source ../../.env
 set +a
-python -m scripts.catalog_backup --archive "backups/catalog-$(date +%Y%m%d-%H%M%S).archive.gz"
+python -m scripts.backup --archive "../../backups/catalog-$(date +%Y%m%d-%H%M%S).archive.gz"
 ```
 
 Le fichier est créé en lecture et écriture pour son propriétaire, sans écrasement.
@@ -38,11 +39,11 @@ compare également la source avant et après le test. Il s’arrête en cas de d
 
 ```bash
 catalog_image=$(docker inspect --format '{{.Image}}' market-mongodb)
-python -m scripts.catalog_backup --verify --image "$catalog_image" \
-  --evidence docs/catalog-restore-evidence.json
+python -m scripts.backup --verify --image "$catalog_image" \
+  --evidence ../../docs/catalog-restore-evidence.json
 ```
 
-Ajouter `--archive backups/catalog-verifie.archive.gz` pour conserver ce nouveau dump.
+Ajouter `--archive ../../backups/catalog-verifie.archive.gz` pour conserver ce nouveau dump.
 Sans cette option, l’archive de test reste temporaire. Le test arrête uniquement le
 conteneur temporaire qu’il a lancé. Le [relevé JSON](catalog-restore-evidence.json)
 contient les résultats et le SHA-256, sans corps des documents ni identifiants de connexion.

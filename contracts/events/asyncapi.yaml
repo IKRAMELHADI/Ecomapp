@@ -359,7 +359,7 @@ components:
                 $ref: "#/components/schemas/OrderCreated"
       examples:
         - name: commande-payee
-          summary: Message publié par le relais d'Orders pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais d'Orders lors de l'intégration du 16/12.
           payload:
             event_id: 7354f74e-70be-4aa4-a112-3f9a66c6e4c3
             event_type: order_created
@@ -389,7 +389,7 @@ components:
                 $ref: "#/components/schemas/OrderOutcome"
       examples:
         - name: commande-payee
-          summary: Message publié par le relais d'Orders pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais d'Orders lors de l'intégration du 16/12.
           payload:
             event_id: 4fe8df3a-a26d-494e-8619-bc4b394c7019
             event_type: order_confirmed
@@ -414,7 +414,7 @@ components:
                 $ref: "#/components/schemas/OrderOutcome"
       examples:
         - name: paiement-refuse
-          summary: Message publié par le relais d'Orders pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais d'Orders lors de l'intégration du 16/12.
           payload:
             event_id: 418a365a-c980-439f-a9e9-1c570eff81c2
             event_type: order_failed
@@ -463,7 +463,7 @@ components:
                 $ref: "#/components/schemas/Payment"
       examples:
         - name: paiement-accepte
-          summary: Message publié par le relais de Payments pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais de Payments lors de l'intégration du 16/12.
           payload:
             event_id: e73e2a21-e188-4835-9bda-a4a0b5c7a072
             event_type: payment_succeeded
@@ -490,7 +490,7 @@ components:
                 $ref: "#/components/schemas/Payment"
       examples:
         - name: au-dessus-de-200-euros
-          summary: Message publié par le relais de Payments pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais de Payments lors de l'intégration du 16/12.
           payload:
             event_id: 57990410-3c84-42df-ac7c-781a6f225f2f
             event_type: payment_failed
@@ -517,7 +517,7 @@ components:
                 $ref: "#/components/schemas/StockMovement"
       examples:
         - name: reservation
-          summary: Message publié par le relais d'Inventory pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais d'Inventory lors de l'intégration du 16/12.
           payload:
             event_id: c42fcb26-2c9b-4527-8d35-fd89c9713214
             event_type: stock_reserved
@@ -544,7 +544,7 @@ components:
                 $ref: "#/components/schemas/StockMovement"
       examples:
         - name: liberation
-          summary: Message publié par le relais d'Inventory pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais d'Inventory lors de l'intégration du 16/12.
           payload:
             event_id: 53846594-5ac2-48fb-a88b-929c22148853
             event_type: stock_released
@@ -571,7 +571,7 @@ components:
                 $ref: "#/components/schemas/StockMovement"
       examples:
         - name: vente
-          summary: Message publié par le relais d'Inventory pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais d'Inventory lors de l'intégration du 16/12.
           payload:
             event_id: 226c4643-10ae-4673-b703-007cbae5b3b6
             event_type: stock_confirmed
@@ -632,7 +632,7 @@ components:
                 $ref: "#/components/schemas/WarehouseStock"
       examples:
         - name: creation-de-ligne
-          summary: Message publié par le relais d'Inventory pendant la répétition de fusion du 16/12.
+          summary: Message publié par le relais d'Inventory lors de l'intégration du 16/12.
           payload:
             event_id: 6203dc0e-e98e-415d-b6f4-ae89a125badd
             event_type: warehouse_stock_updated

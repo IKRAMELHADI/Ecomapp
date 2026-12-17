@@ -35,7 +35,7 @@ Date: 12 décembre 2026
 | `origin/feat/data-platform` | `7eb6cb8` | 08/12 | Kafka/Spark/Delta, KPI, Recommandations, API Dashboard |
 | `origin/main` | `6177892` | 23/10 | Ancien socle microservices |
 
-### 2.2 Travaux Codex/Ikram déjà implémentés
+### 2.2 Travaux d'Ikram déjà implémentés
 
 #### Gateway (`services/gateway/app.py`)
 - Routage REST vers Orders/Inventory/Payments/Catalog

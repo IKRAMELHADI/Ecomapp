@@ -1,7 +1,7 @@
 # ADR-006 : Feature store en instantanés Delta et recommandation par co-achat, catégorie et popularité
 
 - Statut : proposé par Idriss, à valider en équipe
-- Date : 8 décembre 2026, complété le 16 décembre 2026 (similarité des fiches sur AquaSave)
+- Date : 8 décembre 2026, complété le 16 décembre 2026 (similarité des fiches sur AquaSave), mis à jour le 17 décembre 2026 (calcul automatique, catalogue lu dans le service)
 - Volet : extension proposée par l'équipe, hors énoncé (données et indicateurs : compétences C2.3 et C2.4)
 
 ## Contexte
@@ -117,7 +117,8 @@ Ce que l'on accepte, à dire à l'oral :
 - pas de recommandation par client : elle ne concernerait qu'environ 2 % des clients, et demanderait que l'API lise un historique par client, donc une donnée personnelle, même pseudonymisée ;
 - un instantané par mois, recalculé en entier à chaque lancement, et pas de base en ligne. À plus grande échelle, il faudrait n'ajouter que le dernier instantané et servir les variables depuis une base clé-valeur ;
 - un produit désactivé est retiré de la liste sans être remplacé, donc la liste peut compter moins de produits que demandé. Le statut est celui de la dernière copie du catalogue dans le lake ;
-- le catalogue du lake vient du fichier de départ (`data/seed/aquasave_catalog.json`), déposé en zone raw puis contrôlé en staging, et non du service Catalogue, qui n'est pas encore dans le compose. Un produit modifié dans le service n'arrive dans le lake qu'avec un nouveau dépôt du fichier. La source se remplacera par une lecture GraphQL du service ; les zones et les contrôles ne changent pas.
+- le catalogue du lake est lu dans le service Catalogue (requête GraphQL publique) à chaque passe du conteneur `batch`, toutes les 15 minutes, puis contrôlé en staging. Un produit créé, archivé ou supprimé dans l'onglet Catalogue n'arrive donc dans les listes qu'à la passe suivante. Au premier démarrage, tant que le catalogue est vide, le fichier de départ (`data/seed/aquasave_catalog.json`) le remplace ;
+- les listes se recalculent seules, sans commande à lancer : le conteneur `batch` enchaîne catalogue, zone curated, recommandations et catalogue de données.
 
 ## Compromis CAP et BASE
 

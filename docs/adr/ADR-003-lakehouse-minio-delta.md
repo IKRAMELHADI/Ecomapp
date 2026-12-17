@@ -1,7 +1,7 @@
 # ADR-003 : Lakehouse sur MinIO et Delta Lake, quatre zones et gouvernance
 
 - Statut : proposé par Idriss, à valider en équipe (droits par zone à valider avec Ikram)
-- Date : 4 décembre 2026, mis à jour le 16 décembre 2026
+- Date : 4 décembre 2026, mis à jour le 17 décembre 2026 (batch automatique, catalogue lu dans le service)
 - Volet : 2, Data Lake et Lakehouse (compétences C1.3 et C2.3)
 
 ## Contexte
@@ -58,6 +58,7 @@ Le schéma des quatre zones, avec les sources, les jobs et les comptes, est dans
 - *Qualité* : contrôles automatiques en staging, quarantaine avec motifs, rapport de qualité historisé dans `consumption/olist_quality`. En curated, les règles métier des événements (issue sans création, montants incohérents, paiement sans commande, stock au-delà de la capacité) écartent les événements dans `curated/events/quarantine`, et le job vérifie à chaque lancement que lus = retenus + quarantaine.
 - *Versions* : time travel et `RESTORE` de Delta ; les fichiers remplacés restent 7 jours, le journal 30 jours.
 - *Petits fichiers* : les flux compactent leurs tables eux-mêmes (`autoCompact`) ; `compact-lake` compacte les tables batch et passe `VACUUM` partout.
+- *Ordonnancement* : le conteneur `batch` (`data/run_batch.py`) enchaîne au démarrage puis toutes les 15 minutes le dépôt du catalogue, son staging, la zone curated des événements, les recommandations AquaSave et le catalogue de données. Une étape à la fois, chacune avec son compte MinIO : la mémoire reste bornée à une JVM, et une étape en échec arrête la passe. Le catalogue est lu dans le service Catalogue par sa requête GraphQL publique, et redéposé seulement s'il a changé. Olist, la purge et la compaction restent à la demande.
 
 **Sécurité.**
 

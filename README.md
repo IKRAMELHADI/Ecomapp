@@ -1,187 +1,85 @@
-# AquaSave — Smart Water Conservation Marketplace
+# AquaSave — plateforme e-commerce et data
 
+Boutique d'équipements d'économie d'eau, construite pour le projet Market : microservices (Auth, Catalogue, Commandes, Stock, Paiement), gateway Kong, Kafka, Spark Structured Streaming, lakehouse MinIO + Delta Lake, API Dashboard, supervision Prometheus, Grafana et OpenTelemetry.
 
-## Démarrer depuis un clone vierge
+## Démarrer
 
-Installer Python 3 et Docker avec Compose v2, puis exécuter depuis la
-racine du clone :
-
-```bash
-bash scripts/start-aquasave.sh --web
-```
-
-Ouvrir http://127.0.0.1:5190. Ce mode prépare les secrets locaux et
-démarre MongoDB, Catalog, la Gateway et React. Il charge les 24 produits
-canoniques et laisse Kafka et Spark arrêtés si le projet est neuf.
-
-Le mode `--commerce` ajoute PostgreSQL, Inventory, Payments, Orders,
-Kafka KRaft et les relais. Le mode `--full` ajoute le Lakehouse, les flux
-Data, le Dashboard et la supervision. Ces deux modes sont des étapes
-supplémentaires à lancer lorsque le Mac a de la marge. Pour reprendre
-le volume de la soutenance existante, utiliser le lanceur du jury et
-ses secrets privés. [Guide de lancement et état des vérifications](docs/integration/publication.md)
-
-## Lancer Catalog depuis le terminal VS Code
-
-Ouvrir le dossier Ecomapp. Le service utilise Python, FastAPI, Strawberry et PyMongo.
-Réutiliser le MongoDB 8 du projet sur le port local 27022. Pour une première installation,
-`docker compose up -d mongodb` démarre uniquement le service MongoDB de ce dépôt.
+Prérequis : Docker avec Compose v2 (environ 12 Go de mémoire libre pour la plateforme complète) et Python 3.
 
 ```bash
-source .venv/bin/activate
-# Charger la configuration locale du projet dans le terminal.
-set -a
-source .env
-set +a
-python -m services.catalog.seed
-python -m uvicorn main:app --host 127.0.0.1 --port 8000
+python scripts/init_env.py   # crée .env depuis .env.example et génère les secrets locaux
+docker compose up -d         # démarre toute la plateforme
 ```
 
-Si les dépendances manquent, lancer `python -m pip install -r services/catalog/requirements.txt`
-dans le virtualenv. Le catalogue utilise `catalog.products` par défaut. Pour utiliser un compte MongoDB
-dédié avec des droits sur cette base, fournir `CATALOG_MONGO_URI` via l'environnement. Pour sélectionner
-une autre base, définir `CATALOG_MONGO_DB`. En l'absence d'URI, le service reprend les variables
-`MONGO_ROOT_USER` et `MONGO_ROOT_PASSWORD` du Compose pour la démo locale. Le script de seed insère
-seulement les identifiants absents. Les mutations exigent maintenant un jeton JWT avec le rôle `catalog_manager`, y compris en accès direct.
+Au premier lancement, la construction des images prend plusieurs minutes. Le conteneur `seed` charge les 24 produits et leurs stocks, puis le conteneur `batch` alimente le lake et les recommandations (première passe en 3 minutes environ, puis toutes les 15 minutes). `docker compose ps` montre l'état de chaque service.
 
-Ouvrir [GraphiQL](http://127.0.0.1:8000/graphql) ou vérifier l'accès MongoDB avec
-`curl -fsS http://127.0.0.1:8000/health`. La vérification renvoie HTTP 503 si MongoDB devient indisponible
-après le démarrage.
+| Adresse | Contenu |
+|---|---|
+| http://127.0.0.1:5190 | Application AquaSave (5 onglets selon le rôle, plus la boutique) |
+| http://127.0.0.1:3000 | Grafana : tableaux plateforme et pipeline data |
+| http://127.0.0.1:9090 | Prometheus |
+| http://127.0.0.1:16686 | Jaeger : traces |
+| http://127.0.0.1:9001 | Console MinIO (zones du lake) |
 
-```graphql
-query {
-  products(active: true, search: "fuite") {
-    product_id
-    name
-    price_cents
-    description
-    attributes
-  }
-  mousseur: product(product_id: "2") {
-    name
-    attributes
-  }
-}
-```
+L'interface n'appelle que la gateway, qui vérifie le jeton (401) et les quotas (429) ; chaque service contrôle ensuite le rôle (403).
 
-Le détecteur expose sa connectivité et son autonomie. Le mousseur expose son débit et son filetage.
-MongoDB conserve ces attributs hétérogènes sous forme de documents imbriqués. GraphQL permet de choisir
-les champs de la fiche en une seule requête. Les réservations, commandes et paiements gardent leurs routes
-REST pour exposer les opérations métier et leurs statuts HTTP.
+## Comptes
 
-## Contrat et intégration
+Le mot de passe des comptes de démonstration est la valeur `AQUASAVE_DEMO_PASSWORD` du fichier `.env`.
 
-Le schéma exécuté correspond à `contracts/graphql/catalog.graphql`. Le lot ajoute `description`,
-le filtre `search` et la mutation `archiveProduct`. Le filtre `category` compare le libellé exact.
-Le filtre `active` accepte les deux valeurs et son omission retourne tous les statuts. La recherche
-utilise l'index texte français de MongoDB sur le nom et la description, avec recherche par termes.
-Les résultats sont triés par identifiant.
+| Compte | Onglets |
+|---|---|
+| visiteur | Boutique |
+| client (inscription depuis la boutique) | Boutique, Mes commandes |
+| `catalog_manager` | Vue d'ensemble, Catalogue (édition) |
+| `analyst` | Vue d'ensemble, Commandes, Catalogue, Logistique (lecture) |
+| `logistics` | Vue d'ensemble, Commandes et Catalogue (lecture), Logistique |
+| `admin` | Les cinq onglets, gestion des comptes |
 
-GraphQL sérialise `product_id` comme chaîne décimale, MongoDB le stocke comme entier positif et
-un index unique protège les créations concurrentes. Inventory attend un entier et Orders utilise un
-`BIGINT` pour les lignes de commande. Pour les clients JavaScript, conserver la chaîne GraphQL
-jusqu'à une conversion qui préserve les entiers 64 bits. Valider avec Ameni la plage des identifiants
-de démonstration avant le chargement du stock et convenir du déclenchement de sa création lors de
-l'ajout d'un produit.
+## Preuves en direct
 
-`createProduct` et `updateProduct` reçoivent `ProductInput`. Le prix utilise des centimes
-entiers. `updateProduct` remplace les champs éditables et conserve l'identifiant. Omettre
-`description` ou `attributes` les remet à null. `archiveProduct` met `active` à false et
-peut être rejouée. La suppression physique reste désactivée tant qu'Orders et Inventory ne
-fournissent pas de contrôle fiable sur les références.
+Commandes à lancer depuis la racine pendant que la plateforme tourne ; l'effet se voit dans l'onglet indiqué.
 
-Un identifiant de lecture absent renvoie `null`. Les erreurs métier GraphQL utilisent
-`errors[].extensions.code` avec `BAD_USER_INPUT`, `CONFLICT`, `NOT_FOUND` ou `STORAGE_ERROR`.
+| Onglet | Commande | Effet attendu |
+|---|---|---|
+| Commandes | `python ci/parcours.py` | commande payée, refus au-dessus de 200 € avec stock rendu, rejeu idempotent, 401 et 403 |
+| Commandes | `docker compose stop inventory`, commander, puis `docker compose start inventory` | circuit breaker ouvert côté Commandes, puis reprise |
+| Vue d'ensemble | `docker run --rm --network ecomapp_default -e KAFKA_BOOTSTRAP=kafka:9092 market-data python produce_stock.py --count 300 --rate 20` | alertes de rupture proche en quelques secondes |
+| Vue d'ensemble | `docker kill market-spark-orders`, puis `docker compose up -d spark-orders` | le KPI reprend sans perte ni doublon (checkpoint) |
+| Catalogue | créer un produit dans le formulaire | sa ligne de stock à zéro apparaît (événement `product_created`) ; un produit déjà commandé est archivé au lieu d'être supprimé |
+| Logistique | `docker compose run --rm -e PYTHONPATH=/app -v ./data/validation/time-travel:/validation --entrypoint python curate-olist /validation/validate.py` (profil `olist`, après le chargement Olist) | incident sur un KPI retrouvé en relisant la version précédente, puis annulé par `RESTORE` ; autres preuves du lake (zones, droits, compaction) dans `data/validation/` |
+| Observabilité | `docker compose stop payments`, puis `docker compose start payments` | Paiement « Indisponible » avec son alerte dans l'onglet et dans Grafana en moins de 10 s, puis retour à la normale |
+| Auth | se connecter avec `admin` puis avec `analyst` | la santé des services (`/v1/dashboard/services`) répond à `admin` et refuse `analyst` (403) ; l'onglet n'est proposé qu'à `admin` |
+
+## Dépôt
+
+| Dossier | Contenu |
+|---|---|
+| `contracts/` | contrats écrits d'abord : OpenAPI, GraphQL, événements Kafka (AsyncAPI) |
+| `services/` | `auth-service`, `catalog-service`, `orders-service`, `payment-service`, `stock-service` |
+| `data/` | Kafka, Spark, lakehouse, batch, API Dashboard, collecteur de clics |
+| `gateway/` | configuration Kong |
+| `observability/` | Prometheus, Grafana, OpenTelemetry |
+| `ui/` | application React |
+| `database/` | scripts PostgreSQL (un schéma et un rôle par service) |
+| `docs/` | ADR (`docs/adr/`), architecture, preuves (`docs/preuves/`), documentation data (`docs/data/`) |
+| `ci/` | scripts lancés par l'intégration continue |
 
 ## Tests
 
-Depuis la racine du dépôt avec le virtualenv actif et les variables MongoDB chargées comme ci-dessus.
+La CI (`.github/workflows/ci.yml`) lance à chaque commit les tests des services, des contrats, de la plateforme data, de l'interface, la validation de la configuration (compose, Kong, règles Prometheus) et le parcours complet à travers la gateway. En local :
 
 ```bash
-python -m unittest discover -s tests -v
-CATALOG_TEST_MONGO=1 python -m unittest discover -s tests -v
+bash ci/config.sh     # compose, Kong, Prometheus, copies partagées
+bash ci/auth.sh       # service Auth sur une base jetable
+python ci/parcours.py # parcours de commande sur la plateforme démarrée
 ```
 
-Le premier lancement exécute les tests sans MongoDB. Le second lance aussi le service HTTP sur un port local
-libre et exécute les scénarios contre une base MongoDB temporaire créée pour les tests. Le compte
-MongoDB doit pouvoir créer et supprimer cette base de test. La suite couvre la création, la lecture
-réelle depuis MongoDB, les filtres et la recherche, la modification, l'archivage, les erreurs et le
-rejeu du jeu de démonstration.
+## Décisions
 
-## État du dépôt au début du lot
-
-`main.py` contenait un prototype GraphQL en mémoire. Les dossiers Inventory, Orders et Payments
-étaient vides dans cette copie. Le dépôt contenait leurs contrats REST et un script SQL pour le
-schéma Orders. Le diagramme Mermaid représente l'architecture cible. Aucun template frontend
-n'a été trouvé dans cette copie du dépôt.
-
-## Interface React
-
-L'interface se trouve dans `frontend/` et ouvre Catalog par défaut. Catalog et Platform
-Observability consomment les données réelles de la Gateway. Overview, Orders et Logistics
-attendent les API métier et les indicateurs. Les prix sont affichés en euros à partir des centimes.
-
-Démarrer Catalog sur le port 8000 et la Gateway sur le port 8080 selon le
-[guide Gateway et sécurité](docs/gateway.md), puis ouvrir un autre terminal VS Code à la racine d'Ecomapp.
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Ouvrir [AquaSave](http://127.0.0.1:5173/). Vite transmet `/graphql`, `/auth`, `/v1`, `/observability` et `/assistant` à la Gateway locale sur le port 8080.
-La variable `GATEWAY_API_TARGET` permet de choisir une autre adresse. Le proxy est aussi disponible
-avec `npm run preview`. En déploiement, router ces chemins vers la Gateway depuis le serveur
-qui distribue `dist/`.
-
-Depuis Catalog, sélectionner un nom ouvre la fiche avec les attributs du produit.
-Les filtres sont appliqués par MongoDB. Utiliser **Se connecter** avec un compte
-`catalog_manager` pour accéder aux formulaires d'ajout et de modification. L'archivage demande une confirmation et conserve la fiche au statut inactif.
-
-```bash
-npm test
-npm run build
-```
-
-Les tests frontend couvrent la validation du formulaire et les échanges GraphQL.
-
-## Observabilité
-
-Prometheus collecte Catalog et la Gateway. Grafana charge le tableau de bord AquaSave.
-OpenTelemetry relie les traces HTTP et GraphQL, consultables dans Jaeger et Grafana Explore.
-L’onglet Platform Observability lit un résumé agrégé depuis la Gateway.
-
-Voir le [guide Observabilité](docs/observability.md) pour lancer la stack, vérifier les
-métriques et reproduire l’arrêt puis le redémarrage contrôlés de Catalog.
-
-## Sauvegarde MongoDB, recommandations et soutenance
-
-- [Sauvegarde et restauration](docs/catalog-backup.md) décrit le dump du catalogue,
-  la restauration isolée et les vérifications. Le [relevé de recette](docs/catalog-restore-evidence.json)
-  confirme la conformité des produits, des types BSON et des index.
-- [Intégration des recommandations](docs/recommendations.md) décrit l’API proposée et le
-  branchement configurable. Sans service connecté, le bouton de repli filtre les produits
-  actifs du catalogue.
-- [Bilan de soutenance](docs/ikram-soutenance.md) récapitule la démonstration et les
-  intégrations à convenir avec Ameni et Idriss. Le
-  [diagramme d’architecture](docs/architecture/microservices.mmd) distingue ces flux.
-
-## Préparer l’intégration de l’équipe
-
-Le [dossier d’intégration](docs/integration-equipe.md) liste les contrats à valider,
-les responsabilités d’Ameni et d’Idriss, et les tests à rejouer. La [procédure de
-rotation](docs/rotation-identifiants.md) décrit les vérifications et les changements
-à effectuer après accord, sans exposer de valeur de connexion.
-
-## Assistant d’achat
-
-Le [guide Assistant d’achat](docs/shopping-assistant.md) décrit le parcours de
-recherche et de comparaison, la configuration serveur du modèle, le repli en
-recherche classique et les commandes de test.
-
-- [Guide des services métier d’Ameni](docs/integration/ameni.md)
-- [Contrats OpenAPI et guide d’intégration d’Ameni](docs/integration-contracts-ameni.md)
-- [Environnement PostgreSQL et Compose métier](docs/integration-environment.md)
-- [Validation des contrats et périmètre de la baseline](docs/validation-contracts-ameni.md)
-- [Recette de la branche d’intégration](docs/integration/recette-ameni-3245b19.md)
+- [ADR-001 PostgreSQL](docs/adr/ADR-001-postgresql-commandes-stock-paiements.md)
+- [ADR-002 MongoDB](docs/adr/ADR-002-mongodb-catalogue.md)
+- [ADR-003 Lakehouse](docs/adr/ADR-003-lakehouse-minio-delta.md)
+- [ADR-004 Gateway, API et authentification](docs/adr/ADR-004-gateway-api-authentification.md)
+- [ADR-005 Kafka et Spark Streaming](docs/adr/ADR-005-kafka-spark-streaming.md)
+- [ADR-006 Feature store et recommandation](docs/adr/ADR-006-feature-store-recommandation.md)
