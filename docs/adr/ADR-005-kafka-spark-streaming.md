@@ -23,10 +23,10 @@ Les services publient commandes, paiements, stocks, livraisons, catalogue et cli
 
 Exactly-once sur le lake : Kafka garde les messages, le checkpoint enregistre offsets et état, chaque écriture est idempotente (`txnAppId`, `MERGE` sur `event_id`). L'alerte par refus de paiement passe par un consommateur Kafka dédié : les micro-lots ne tenaient pas 2 s.
 
-**CAP et BASE** : en production, Kafka se règle côté cohérence (`acks=all`, `min.insync.replicas=2`) ; preuve à trois brokers : 0 perte en `acks=all`, 492 messages à une seule copie en `acks=1`. Entre Kafka et le lake, cohérence à terme : l'API renvoie l'âge du KPI.
+**CAP et BASE** : Kafka se règle côté cohérence. En production : trois brokers, `replication.factor=3`, `min.insync.replicas=2`, `acks=all`. La démo garde un seul broker pour tenir dans la mémoire d'un poste ; la réplication est prouvée à part, sur trois brokers : un broker perdu coûte 9 à 16 s d'écritures en attente et 0 perte à 3 copies, contre 549 envois en erreur à 1 copie ; deux brokers perdus, 0 message acquitté en `acks=all`, 492 à une seule copie en `acks=1`. Entre Kafka et le lake, cohérence à terme : l'API renvoie l'âge du KPI.
 
 ## Conséquences
 
 - Apports, mesurés : événement → API p95 3,4 s ; refus de paiement p99 0,43 s ; panne → alerte 5,7 s ; reprise après `docker kill` en 16,8 s sans perte ni doublon ; lag maximal 559 à 150 messages/s. Avant/après : KPI en ajout plutôt qu'en `MERGE` et lots de 2 s, p95 de 10,9 s à 3,4 s.
-- Coûts et risques : un broker sans réplication en démo ; une JVM par job ; image de 3,8 Go ; paniers en lots de 15 s pour tenir 60 s.
-- Plan B : trois brokers répliqués ; Flink si une cible passe sous la seconde.
+- Coûts et risques : un seul broker en démo (s'il tombe, le flux s'arrête sans perdre ce qui est écrit) ; sur trois brokers, le KPI reste exact mais se fige jusqu'à 65 s à la perte d'un chef ; une JVM par job ; image de 3,8 Go ; paniers en lots de 15 s pour tenir 60 s.
+- Plan B : Flink si une cible passe sous la seconde.
