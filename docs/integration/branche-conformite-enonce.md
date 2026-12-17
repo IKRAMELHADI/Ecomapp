@@ -191,7 +191,7 @@ docker compose up -d --build
 | `ui` | `npm ci`, tests, build |
 | `parcours` | Démarre la pile métier et joue [ci/parcours.py](../../ci/parcours.py) |
 
-Le parcours fait 10 contrôles : 401 sans jeton, jeton falsifié refusé, inscription, commande payée, demande rejouée, refus au-dessus de 200 € avec stock rendu, un client ne voit que ses commandes, `customer` refusé sur les entrepôts, `analyst` refusé à la commande. Il a été joué deux fois en local : 10/10. La CI n'a pas encore tourné sur GitHub, puisque rien n'est poussé.
+Le parcours fait 12 contrôles : 401 sans jeton, jeton falsifié refusé, inscription, commande payée, demande rejouée, refus au-dessus de 200 € avec stock rendu, un client ne voit que ses commandes, commande sans `customer_id` rattachée au client du jeton, 403 sur la commande d'un autre client, `customer` refusé sur les entrepôts, `analyst` refusé à la commande. Dernier passage en local : 12/12. La CI n'a pas encore tourné sur GitHub, puisque rien n'est poussé.
 
 ## Vérifications faites
 
@@ -206,6 +206,7 @@ Le parcours fait 10 contrôles : 401 sans jeton, jeton falsifié refusé, inscri
 | Orders | 53 passés |
 | Jumeau numérique | 9 passés |
 | Démo SmartStock | Rejouée de bout en bout |
+| `ci/parcours.py` | 12/12, dont commande d'un autre client (403) et `customer_id` pris dans le jeton |
 | Contrats | 49 passés |
 | API Dashboard | 137 passés |
 | Collecteur | 10 passés |
@@ -221,9 +222,9 @@ Pas encore fait :
 
 ## Points à décider ensemble
 
-1. **Commande d'un autre client** : Commandes répond 404, la précision de l'enseignant ne tranche pas entre 404 et 403. Choix d'Ameni gardé tel quel.
-2. **`customer_id` à la commande** : il est envoyé par l'interface et comparé au jeton, pas déduit du jeton. Gardé tel quel.
-3. **`sub` du jeton** : c'est le nom d'utilisateur, pas un identifiant numérique. Gardé tel quel.
+1. **Commande d'un autre client** (tranché) : 403, refus journalisé avec le `sub`, comme tout refus de droit dans les services ; 404 seulement pour une commande inexistante.
+2. **`customer_id` à la commande** (tranché) : un client peut l'omettre, Commandes prend celui du jeton ; s'il l'envoie, il doit être le sien (403 sinon). L'interface qui l'envoie continue de fonctionner. Obligatoire pour un compte interne (422).
+3. **`sub` du jeton** (tranché) : reste le nom d'utilisateur. Le lien compte-commandes passe par `customer_id`, stable ; changer le `sub` toucherait Auth, les comptes techniques et les journaux sans rien apporter.
 4. **Recettes d'avant la fusion** : `scripts/bc1` et `scripts/smartstock/pipeline.py` ont leurs chemins à jour mais n'ont pas été rejoués ; le `docker-compose.yml` unique les remplace. À garder ou à retirer.
 5. **Kong et le DNS** (corrigé) : Kong gardait l'ancienne adresse d'un conteneur recréé (durée de vie Docker de 600 s, puis adresse périmée resservie jusqu'à 3 600 s) et répondait 502 ou 503. Il relit maintenant le DNS toutes les 5 s (`KONG_DNS_VALID_TTL`, `KONG_DNS_STALE_TTL`, `KONG_DNS_NOT_FOUND_TTL` dans le compose). Mesure : Catalogue recréé sur une nouvelle adresse, un seul 502 pendant son démarrage puis 200, contre plus de 70 s de 502 avant. Délai de connexion ramené de 60 s à 2 s, sans nouvelle tentative, et DNS en adresses A seulement : un service arrêté donne un 503 immédiat au lieu d'une attente.
 6. **Longueur des ADR** : ADR-003, 005 et 006 dépassent une page.
