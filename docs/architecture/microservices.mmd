@@ -1,42 +1,61 @@
-
 flowchart TB
-    UI["Interface AquaSave - 5 onglets"]
-    GW["API Gateway - JWT, routage, rate limiting"]
+    UI["React AquaSave · cinq onglets"]
+    GW["API Gateway · JWT, RBAC, quotas"]
+    CAT["Catalog Service · GraphQL"]
+    MODEL["Modèle de langage configurable"]
+    MDB[("MongoDB · catalog.products")]
+    BACKUP["Sauvegarde et vérification isolée"]
 
-    UI --> GW
+    UI -->|"GraphQL, connexion, supervision"| GW
+    UI -->|"Assistant d’achat"| GW
+    GW -.->|"Interprétation optionnelle de la question"| MODEL
+    GW -->|"GraphQL et contexte de trace"| CAT
+    CAT --> MDB
+    MDB -->|"Dump en lecture seule"| BACKUP
 
-    GW -->|REST /v1| ORD["Orders Service"]
-    GW -->|REST /v1| INV["Inventory Service"]
-    GW -->|REST /v1| PAY["Payments Service"]
-    GW -->|GraphQL| CAT["Catalog Service"]
-
-    ORD -->|Consulter un produit| CAT
-    ORD -->|Reserver ou liberer le stock| INV
-    ORD -->|Demander un paiement| PAY
-
-    subgraph DB["Stockage operationnel"]
-        PG1[("PostgreSQL - orders")]
-        PG2[("PostgreSQL - inventory")]
-        PG3[("PostgreSQL - payments")]
-        MDB[("MongoDB - catalog")]
+    subgraph OBS["Supervision opérationnelle"]
+        PROM["Prometheus · métriques et alerte"]
+        GRAF["Grafana · tableau de bord"]
+        OTEL["OpenTelemetry Collector"]
+        JAEGER["Jaeger · traces"]
+        GRAF --> PROM
+        GRAF --> JAEGER
+        OTEL --> JAEGER
     end
 
-    ORD --> PG1
-    INV --> PG2
-    PAY --> PG3
-    CAT --> MDB
+    PROM -->|"Scrape"| GW
+    PROM -->|"Scrape"| CAT
+    GW -->|"Résumé Prometheus"| PROM
+    GW -->|"OTLP"| OTEL
+    CAT -->|"OTLP"| OTEL
 
-    ORD -.->|Evenements commandes| K["Kafka"]
-    INV -.->|Evenements stock| K
-    PAY -.->|Evenements paiement| K
+    subgraph PENDING["Intégrations équipe en attente"]
+        ORD["Orders · Ameni"]
+        INV["Inventory · Ameni"]
+        PAY["Payments · Ameni"]
+        PG[("PostgreSQL · Ameni")]
+        K["Kafka · Idriss"]
+        SP["Spark Structured Streaming · Idriss"]
+        DL[("MinIO / Lakehouse · Idriss")]
+        REC["API de recommandations · Ameni / Idriss"]
+    end
 
-    K --> SP["Spark Structured Streaming"]
-    SP --> DL["MinIO / Lakehouse - raw, staging, curated, consumption"]
-
-    GW -.-> OBS["Prometheus - Grafana - OpenTelemetry - Logs"]
-    ORD -.-> OBS
-    INV -.-> OBS
-    PAY -.-> OBS
-    CAT -.-> OBS
-    SP -.-> OBS
-
+    GW -.->|REST| ORD
+    GW -.->|REST| INV
+    GW -.->|REST| PAY
+    ORD -.-> CAT
+    ORD -.-> INV
+    ORD -.-> PAY
+    ORD -.-> PG
+    INV -.-> PG
+    PAY -.-> PG
+    ORD -.->|Événements| K
+    INV -.->|Événements| K
+    PAY -.->|Événements| K
+    K -.-> SP
+    SP -.-> DL
+    UI -.->|"Endpoint de recommandations configurable"| REC
+    PROM -.->|"Cibles à convenir"| ORD
+    PROM -.->|"Cibles à convenir"| INV
+    PROM -.->|"Cibles à convenir"| PAY
+    PROM -.->|"Exporters et métriques à convenir"| SP

@@ -1,0 +1,38 @@
+services:
+  mongodb:
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --nodb
+        - --eval
+        - 'quit(new Mongo("mongodb://mongodb:27017/?directConnection=true").getDB("admin").runCommand({ping: 1}).ok === 1 ? 0 : 1)'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  catalog:
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      CATALOG_MONGO_DB: aquasave
+  inventory:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-inventory
+  payments:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-payments
+  orders:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-orders
+  gateway:
+    environment:
+      AQUASAVE_INTEGRATION_METRICS: "1"
+  data-exporter:
+    extends: {file: docker-compose.yml, service: data-exporter}
+    container_name: ${COMPOSE_PROJECT_NAME:?}-data-exporter
+    image: ${COMPOSE_PROJECT_NAME:?}-data
+    networks: [aquasave-integration]
+  payment-failures:
+    extends: {file: docker-compose.yml, service: payment-failures}
+    container_name: ${COMPOSE_PROJECT_NAME:?}-payment-failures
+    image: ${COMPOSE_PROJECT_NAME:?}-data
+    networks: [aquasave-integration]

@@ -1,0 +1,115 @@
+{
+  "$defs": {
+    "Drop": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "DELIVER",
+          "title": "Action",
+          "type": "string"
+        },
+        "site": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Site",
+          "type": "integer"
+        },
+        "product": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Product",
+          "type": "integer"
+        },
+        "day": {
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Day",
+          "type": "integer"
+        },
+        "units": {
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Units",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "site",
+        "product",
+        "day",
+        "units"
+      ],
+      "title": "Drop",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": false,
+      "properties": {
+        "strategy": {
+          "enum": [
+            "FIRST_FIT",
+            "MAX_AVAILABLE",
+            "SMARTSTOCK"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        },
+        "justification": {
+          "enum": [
+            "BALANCE",
+            "AVAILABILITY",
+            "BUFFER",
+            "DIVERT"
+          ],
+          "title": "Justification",
+          "type": "string"
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Drop"
+          },
+          "maxItems": 5,
+          "title": "Actions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "strategy",
+        "justification",
+        "actions"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "diagnostic": {
+      "enum": [
+        "PEAK",
+        "OUTAGE",
+        "SHORTAGE",
+        "FRAGMENTATION",
+        "STABLE"
+      ],
+      "title": "Diagnostic",
+      "type": "string"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/Proposal"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "title": "Proposals",
+      "type": "array"
+    }
+  },
+  "required": [
+    "diagnostic",
+    "proposals"
+  ],
+  "title": "Advice",
+  "type": "object"
+}

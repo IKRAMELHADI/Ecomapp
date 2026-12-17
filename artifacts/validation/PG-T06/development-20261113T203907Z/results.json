@@ -1,0 +1,32 @@
+{
+  "date_utc": "2026-11-13T20:39:07.787304+00:00",
+  "cible": "PostgreSQL de développement, docker-compose.yml, 127.0.0.1:5433",
+  "attendu": "Connexion TCP avec inventory_service, transaction read-only et SELECT count(*) FROM inventory.stock accepté",
+  "sql": "BEGIN READ ONLY;\nSELECT current_user, current_database(), inet_server_addr(), inet_server_port(), current_setting('server_version'), current_setting('transaction_read_only');\nSELECT count(*) AS stock_rows FROM inventory.stock;\nCOMMIT;\n",
+  "commande": "python artifacts/validation/PG-T06/verify_development.py",
+  "arguments_psql": [
+    "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.EXE",
+    "-X",
+    "-w",
+    "-h",
+    "127.0.0.1",
+    "-p",
+    "5433",
+    "-U",
+    "inventory_service",
+    "-d",
+    "aquasave",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-v",
+    "VERBOSITY=verbose",
+    "-A",
+    "-t"
+  ],
+  "execution": "psql lancé par subprocess ; SQL transmis sur stdin ; PGPASSWORD chargé en mémoire depuis .env ; transaction en lecture seule",
+  "code_retour": 0,
+  "stdout": "BEGIN\ninventory_service|<secret masqué>|172.24.0.3|5432|16.14 (Debian 16.14-1.pgdg13+1)|on\n0\nCOMMIT\n",
+  "stderr": "",
+  "statut": "OK",
+  "env_inchange": true
+}

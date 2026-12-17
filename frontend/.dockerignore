@@ -1,0 +1,11 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!nginx.conf.template
+!src/
+!src/**
+!public/
+!public/**
+**/.env*

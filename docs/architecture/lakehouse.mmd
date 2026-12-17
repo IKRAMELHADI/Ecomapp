@@ -1,0 +1,74 @@
+
+flowchart LR
+    subgraph SRC["Sources"]
+        K["Kafka - 6 topics<br/>orders, payments, inventory,<br/>logistics, catalog, web"]
+        OL["Olist - 9 CSV<br/>data/raw/olist"]
+        CJ["Catalogue AquaSave<br/>data/seed/aquasave_catalog.json"]
+    end
+
+    subgraph RAW["raw - compte lake-ingest"]
+        R1["raw/kafka_events<br/>messages tels quels, offsets"]
+        R2["raw/olist<br/>fichiers + manifeste"]
+        R3["raw/catalog<br/>fichier + manifeste"]
+    end
+
+    subgraph STG["staging - compte lake-staging"]
+        S1["staging/events<br/>types, UTC, centimes, sans doublon"]
+        S1Q["staging/quarantine_events<br/>avec motifs"]
+        S2["staging/olist/*<br/>clients pseudonymises, quarantaine, bilan"]
+        S3["staging/catalog_products"]
+        S3Q["staging/quarantine_catalog"]
+    end
+
+    subgraph CUR["curated - compte lake-curated"]
+        C1["curated/events<br/>orders, order_items, payments,<br/>stock_movements, warehouse_states,<br/>products, quarantine"]
+        C2["curated/olist<br/>orders, sales, products"]
+    end
+
+    subgraph CON["consumption"]
+        T1["Temps reel - lake-streaming<br/>orders_per_minute, alerts, alerts_stock,<br/>warehouse_fill, payment_failures,<br/>payment_peaks, cart_sessions"]
+        T2["Ventes - lake-curated<br/>sales_daily, sales_daily_category,<br/>olist_sales_daily"]
+        T3["Features et recommandations - lake-features<br/>features/*, reco/*"]
+        T4["Gouvernance<br/>olist_quality, data_catalog"]
+    end
+
+    CK[("checkpoints<br/>etat des flux")]
+
+    K -->|ingest-raw, lot de 30 s| R1
+    OL -->|load-olist| R2
+    CJ -->|load-catalog| R3
+
+    R1 -->|stage-events : controle, dedoublonnage par event_id| S1
+    R1 -.->|messages invalides| S1Q
+    R2 -->|stage-olist : UTC, centavos, HMAC| S2
+    R3 -->|stage-catalog| S3
+    R3 -.->|produits invalides| S3Q
+    S2 -->|quality-olist| T4
+
+    S1 -->|curate-events : regles metier| C1
+    S3 -->|curate-events| C1
+    S2 -->|curate-olist| C2
+
+    C1 -->|curate-events| T2
+    C2 -->|curate-olist| T2
+    C2 -->|features-olist, reco-olist| T3
+    C1 -->|reco-aquasave : similarite des fiches| T3
+
+    K ==>|lecture directe : spark-orders, spark-alerts,<br/>spark-payments, payment-failures| T1
+
+    R1 -.-> CK
+    S1 -.-> CK
+    T1 -.-> CK
+
+    API["API Dashboard - compte lake-api<br/>/v1/dashboard/summary, alerts, warehouses<br/>/v1/recommendations"]
+    AN["Equipe BI - compte analyst<br/>lecture de curated et consumption"]
+    EXP["data-exporter - compte lake-exporter<br/>lag lu dans les checkpoints"]
+    MNT["lake-maintenance<br/>build-catalog, compact-lake, purge-lake"]
+
+    T1 --> API
+    T3 --> API
+    C1 --> AN
+    C2 --> AN
+    T2 --> AN
+    CK --> EXP
+    MNT -.->|catalogue de donnees| T4

@@ -1,0 +1,10 @@
+**
+!services/
+!services/catalog/
+!services/catalog/requirements.txt
+!services/gateway/
+!services/gateway/**
+!services/security.py
+!services/telemetry.py
+**/__pycache__
+**/.env*

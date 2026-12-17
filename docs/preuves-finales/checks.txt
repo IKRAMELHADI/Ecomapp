@@ -1,0 +1,121 @@
+privileges f|f|f|f|f
+catalog ready
+http://orders:8083/v1/orders None 401
+http://orders:8083/v1/orders None 401
+http://orders:8083/v1/orders None 401
+http://orders:8083/v1/orders None 401
+http://orders:8083/v1/orders None 401
+http://orders:8083/v1/orders None 401
+http://orders:8083/v1/orders None 401
+http://orders:8083/v1/orders None 403
+http://orders:8083/v1/orders None 403
+http://orders:8083/v1/orders None 403
+http://orders:8083/v1/orders None 403
+http://orders:8083/v1/orders None 403
+http://payments:8082/v1/payments/1 None 401
+http://payments:8082/v1/payments/1 None 401
+http://payments:8082/v1/payments/1 None 401
+http://payments:8082/v1/payments/1 None 401
+http://payments:8082/v1/payments/1 None 401
+http://payments:8082/v1/payments/1 None 401
+http://payments:8082/v1/payments/1 None 401
+http://payments:8082/v1/payments/1 None 403
+http://payments:8082/v1/payments/1 None 403
+http://payments:8082/v1/payments/1 None 403
+http://payments:8082/v1/payments/1 None 403
+http://payments:8082/v1/payments/1 None 403
+http://inventory:8081/v1/inventory None 401
+http://inventory:8081/v1/inventory None 401
+http://inventory:8081/v1/inventory None 401
+http://inventory:8081/v1/inventory None 401
+http://inventory:8081/v1/inventory None 401
+http://inventory:8081/v1/inventory None 401
+http://inventory:8081/v1/inventory None 401
+http://inventory:8081/v1/inventory None 403
+http://inventory:8081/v1/inventory None 403
+http://inventory:8081/v1/inventory None 403
+http://inventory:8081/v1/inventory None 403
+http://inventory:8081/v1/inventory None 403
+http://orders:8083/v1/orders None 200
+http://orders:8083/v1/orders None 200
+http://orders:8083/v1/orders None 403
+http://orders:8083/v1/orders?limit=1 None 200
+http://inventory:8081/v1/warehouses None 200
+http://inventory:8081/v1/inventory None 200
+http://inventory:8081/v1/warehouses None 403
+http://inventory:8081/v1/inventory None 403
+http://payments:8082/v1/payments/999 None 404
+Gateway official admin GET 401
+Gateway official admin POST 401
+http://orders:8083/health None 200
+http://orders:8083/ready None 200
+http://payments:8082/health None 200
+http://payments:8082/ready None 200
+http://inventory:8081/health None 200
+http://inventory:8081/ready None 200
+prometheus {'payments': 1, 'orders': 1, 'inventory': 1}
+up {'orders': 1.0, 'inventory': 1.0, 'payments': 1.0}
+sum by(job)(aquasave_http_requests_total) {'payments': 13.0, 'orders': 16.0, 'inventory': 16.0}
+aquasave_http_request_duration_seconds_count {'payments': 13.0, 'orders': 16.0, 'inventory': 16.0}
+http://orders:8083/health None 200
+http://orders:8083/ready None 200
+http://payments:8082/health None 200
+http://payments:8082/ready None 200
+http://inventory:8081/health None 200
+http://inventory:8081/ready None 200
+prometheus {'payments': 1, 'orders': 1, 'inventory': 1}
+up {'orders': 1.0, 'inventory': 1.0, 'payments': 1.0}
+sum by(job)(aquasave_http_requests_total) {'payments': 13.0, 'orders': 16.0, 'inventory': 16.0}
+aquasave_http_request_duration_seconds_count {'payments': 13.0, 'orders': 16.0, 'inventory': 16.0}
+http://orders:8083/health None 200
+http://orders:8083/ready None 503
+http://payments:8082/health None 200
+http://payments:8082/ready None 503
+http://inventory:8081/health None 200
+http://inventory:8081/ready None 503
+prometheus {'payments': 0, 'orders': 0, 'inventory': 0}
+up {'orders': 1.0, 'inventory': 1.0, 'payments': 1.0}
+sum by(job)(aquasave_http_requests_total) {'payments': 13.0, 'orders': 16.0, 'inventory': 16.0}
+aquasave_http_request_duration_seconds_count {'payments': 13.0, 'orders': 16.0, 'inventory': 16.0}
+http://orders:8083/health None 200
+http://orders:8083/ready None 200
+http://payments:8082/health None 200
+http://payments:8082/ready None 200
+http://inventory:8081/health None 200
+http://inventory:8081/ready None 200
+prometheus {'payments': 1, 'orders': 1, 'inventory': 1}
+up {'orders': 1.0, 'inventory': 1.0, 'payments': 1.0}
+sum by(job)(aquasave_http_requests_total) {'payments': 13.0, 'orders': 16.0, 'inventory': 16.0}
+aquasave_http_request_duration_seconds_count {'payments': 13.0, 'orders': 16.0, 'inventory': 16.0}
+http://orders:8083/v1/orders accepted 201
+1 confirmed
+http://orders:8083/v1/orders accepted 200
+1 confirmed
+http://orders:8083/v1/orders?customer_id=1 None 403
+http://orders:8083/v1/orders?customer_id=2 None 403
+http://orders:8083/v1/orders/1 None 403
+http://orders:8083/v1/orders?limit=1&cursor=2&customer_id=1 None 403
+http://payments:8082/v1/payments/1 None 403
+http://orders:8083/v1/orders None 403
+http://inventory:8081/v1/inventory/101 None 200
+http://orders:8083/v1/orders declined 201
+2 released
+http://orders:8083/v1/orders declined 200
+2 released
+http://orders:8083/v1/orders restart 503
+3 reserved
+http://orders:8083/v1/orders restart 200
+3 confirmed
+persisted 0977ecbb-b6c4-41a7-8e08-89d4221b2b12
+http://orders:8083/v1/orders price 409
+price price_mismatch
+http://orders:8083/v1/orders unknown 404
+unknown product_not_found
+http://orders:8083/v1/orders short 409
+short stock_rejected
+http://orders:8083/v1/orders short 409
+4 stock_rejected
+http://inventory:8081/v1/inventory/101 None 200
+pending ['76cc0c7f-b001-4915-9ff2-aee2eaaa06de', 'c148f05f-44d6-40b7-8235-ba47bd9f7a67']
+recovered ['76cc0c7f-b001-4915-9ff2-aee2eaaa06de', 'c148f05f-44d6-40b7-8235-ba47bd9f7a67']
+dump_restore 4|3|99441|112650|103886|25|3|12|8|3 4|3|99441|112650|103886|25|3|12|8|3

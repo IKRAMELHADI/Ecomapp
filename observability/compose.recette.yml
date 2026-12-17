@@ -1,0 +1,23 @@
+services:
+  prometheus:
+    networks: [default, recette]
+  otel-collector:
+    networks:
+      default:
+      recette:
+        aliases: [aquasave-otel]
+
+networks:
+  recette:
+    external: true
+    name: ${AQUASAVE_RECETTE_NETWORK:-aquasave-verify-final_aquasave-integration}
+
+configs:
+  scrape_targets:
+    content: |
+      [
+        {"targets": ["catalog:8000"], "labels": {"job": "catalog"}},
+        {"targets": ["gateway:8080"], "labels": {"job": "gateway"}},
+        {"targets": ["dashboard-api:8000"], "labels": {"job": "dashboard"}},
+        {"targets": ["spark-orders:9108"], "labels": {"job": "spark-orders"}}
+      ]

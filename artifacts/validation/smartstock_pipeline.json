@@ -1,0 +1,142 @@
+{
+  "data_ref": "729c8e90018f2dafe37d1c70c2df74666fa867b7",
+  "published": 12,
+  "broker": 12,
+  "raw": 12,
+  "staged": 12,
+  "quarantined": 0,
+  "staged_allocated_sites": [
+    1
+  ],
+  "orders": [
+    {
+      "order": 1,
+      "correlation": "50bcdf89-d915-4c00-b8fb-db721c2d41ce",
+      "created": null,
+      "strategy": "SMARTSTOCK",
+      "allocated": 1
+    },
+    {
+      "order": 2,
+      "correlation": "3bd2ad76-9bea-46db-b83c-bb9cf895c1be",
+      "created": 1,
+      "strategy": null,
+      "allocated": null
+    }
+  ],
+  "dashboard": {
+    "orders": 2,
+    "revenue_cents": 12000,
+    "stockout_rate_pct": 50.0
+  },
+  "records": [
+    {
+      "topic": "inventory.events",
+      "partition": 1,
+      "offset": 0,
+      "key": "101-1",
+      "event": "stock_reserved",
+      "id": "b14246ae-3e43-48d7-9b18-75d71691b4cb",
+      "correlation": "50bcdf89-d915-4c00-b8fb-db721c2d41ce"
+    },
+    {
+      "topic": "inventory.events",
+      "partition": 1,
+      "offset": 1,
+      "key": "101-1",
+      "event": "stock_confirmed",
+      "id": "119b1569-41dd-4576-b5f3-e707771e1b2d",
+      "correlation": "50bcdf89-d915-4c00-b8fb-db721c2d41ce"
+    },
+    {
+      "topic": "inventory.events",
+      "partition": 1,
+      "offset": 2,
+      "key": "101-1",
+      "event": "stock_reserved",
+      "id": "6c516b46-5a4d-4abe-9b3b-32d651b7eb3d",
+      "correlation": "3bd2ad76-9bea-46db-b83c-bb9cf895c1be"
+    },
+    {
+      "topic": "inventory.events",
+      "partition": 1,
+      "offset": 3,
+      "key": "101-1",
+      "event": "stock_confirmed",
+      "id": "9368ace5-efd9-4d34-9678-4032264358f3",
+      "correlation": "3bd2ad76-9bea-46db-b83c-bb9cf895c1be"
+    },
+    {
+      "topic": "logistics.events",
+      "partition": 0,
+      "offset": 0,
+      "key": "1",
+      "event": "warehouse_stock_updated",
+      "id": "f6c14fc3-a435-4bdf-8133-64987199127b",
+      "correlation": "50bcdf89-d915-4c00-b8fb-db721c2d41ce"
+    },
+    {
+      "topic": "logistics.events",
+      "partition": 0,
+      "offset": 1,
+      "key": "1",
+      "event": "warehouse_stock_updated",
+      "id": "26bac918-9700-428b-8f39-0a54bdbf34a1",
+      "correlation": "3bd2ad76-9bea-46db-b83c-bb9cf895c1be"
+    },
+    {
+      "topic": "orders.events",
+      "partition": 1,
+      "offset": 0,
+      "key": "2",
+      "event": "order_created",
+      "id": "316de24f-95b9-4d8c-9a54-c1e88e712bab",
+      "correlation": "3bd2ad76-9bea-46db-b83c-bb9cf895c1be"
+    },
+    {
+      "topic": "orders.events",
+      "partition": 1,
+      "offset": 1,
+      "key": "2",
+      "event": "order_confirmed",
+      "id": "ab9e231b-5218-4312-bf9c-5581dc7bcb44",
+      "correlation": "3bd2ad76-9bea-46db-b83c-bb9cf895c1be"
+    },
+    {
+      "topic": "orders.events",
+      "partition": 2,
+      "offset": 0,
+      "key": "1",
+      "event": "order_created",
+      "id": "8aa4193a-dd04-4b25-9f0f-aebad39917af",
+      "correlation": "50bcdf89-d915-4c00-b8fb-db721c2d41ce"
+    },
+    {
+      "topic": "orders.events",
+      "partition": 2,
+      "offset": 1,
+      "key": "1",
+      "event": "order_confirmed",
+      "id": "721de6b6-9f09-422a-b757-76f7a869bc2f",
+      "correlation": "50bcdf89-d915-4c00-b8fb-db721c2d41ce"
+    },
+    {
+      "topic": "payments.events",
+      "partition": 1,
+      "offset": 0,
+      "key": "2",
+      "event": "payment_succeeded",
+      "id": "15e4911f-af21-468b-9814-39d6c597c789",
+      "correlation": "3bd2ad76-9bea-46db-b83c-bb9cf895c1be"
+    },
+    {
+      "topic": "payments.events",
+      "partition": 2,
+      "offset": 0,
+      "key": "1",
+      "event": "payment_succeeded",
+      "id": "053e3be0-582b-4973-8227-b1f7dcef9e35",
+      "correlation": "50bcdf89-d915-4c00-b8fb-db721c2d41ce"
+    }
+  ]
+}
