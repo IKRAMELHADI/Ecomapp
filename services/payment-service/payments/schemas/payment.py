@@ -19,6 +19,7 @@ class ProblemResponse(BaseModel):
 class CreatePaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
+    demo_token: Literal["demo_card_accepted","demo_card_declined"] | None = None
     order_id: PositiveInt32
     amount_cents: PositiveInt32
     currency: Literal["EUR"]

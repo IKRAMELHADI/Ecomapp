@@ -1,3 +1,4 @@
+import { Basket } from './checkout.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { listProducts } from './catalog-api.js'
 import { Recommendations } from './recommendations.jsx'
@@ -15,7 +16,7 @@ export function Brand() {
   return <a className="brand" href="#accueil">Aqua<span>Save</span></a>
 }
 
-function ProductCard({ product, onSelect, eager }) {
+function ProductCard({ product, onSelect, eager, add }) {
   return <article className="shop-card">
     <button className="product-image-button" type="button" onClick={() => onSelect(product)} aria-label={`Voir ${product.name}`}>
       <ProductImage product={product} eager={eager} />
@@ -24,11 +25,26 @@ function ProductCard({ product, onSelect, eager }) {
       <p className="eyebrow">{labelCategory(product.category)}</p>
       <h3><button className="product-name" type="button" onClick={() => onSelect(product)}>{product.name}</button></h3>
       <p className="card-price">{euro.format(product.price_cents / 100)}</p>
+      {add && Number(product.product_id)<=2147483647 && <button className="primary add-item" onClick={()=>add(product)}>Ajouter au panier</button>}
     </div>
   </article>
 }
 
-function ProductDetails({ product, onClose, session, onLogin, onSelect }) {
+function ProductDetails({ product, onClose, add, session, onLogin, onSelect }) {
+  const [stock,setStock]=useState(null)
+  useEffect(()=>{
+    const controller=new AbortController()
+    async function read(){
+      try {
+        const response=await fetch('/v1/availability/'+product.product_id,{cache:'no-store',signal:controller.signal})
+        if(!response.ok) throw new Error()
+        setStock(await response.json())
+      } catch { if(!controller.signal.aborted) setStock({availability:'unknown'}) }
+    }
+    read()
+    const poll=setInterval(read,4000)
+    return ()=>{clearInterval(poll);controller.abort()}
+  },[product.product_id])
   const dialog = useRef(null)
   const orderable = Number(product.product_id) <= 2147483647
   useEffect(() => {
@@ -43,16 +59,16 @@ function ProductDetails({ product, onClose, session, onLogin, onSelect }) {
       <div className="product-detail-copy">
       <h2 id="product-heading">{product.name}</h2>
       <p className="detail-price">{euro.format(product.price_cents / 100)}</p>
+      <p className="availability" role="status">{!stock?'Vérification de la disponibilité…':
+        stock.availability==='in_stock'?'En stock':stock.availability==='low_stock'?
+        'Plus que '+stock.remaining_units+' disponible'+(stock.remaining_units>1?'s':''):
+        stock.availability==='out_of_stock'?'Rupture de stock':'Disponibilité momentanément inconnue'}</p>
       {product.description && <p>{product.description}</p>}
       <dl className="details">{Object.entries(product.attributes ?? {}).map(([key, value]) => <div key={key}>
         <dt>{key}</dt><dd>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd>
       </div>)}</dl>
-      {['admin', 'customer'].includes(session?.role) ?
-        <a className="primary" href="#orders" onClick={() => {
-          if (session.role === 'customer') track('cart_updated', { items_count: 1, cart_total_cents: product.price_cents }, session.token)
-          onClose()
-        }}>{session?.role === 'customer' ? 'Commander ↗' : 'Ouvrir les commandes ↗'}</a> :
-        <p className="checkout-note">L’achat en ligne pour les clients est indisponible sur cette version.</p>}
+      {orderable && add && <button className="primary" disabled={stock?.availability==="out_of_stock"} onClick={()=>{add(product);onClose()}}>Ajouter au panier</button>}
+      {session?.role==='admin' && <a className="primary" href="#orders">Ouvrir les commandes ↗</a>}
       {!session && <button className="secondary" type="button" onClick={() => { onClose(); onLogin() }}>Se connecter</button>}
       </div>
     </div>
@@ -61,7 +77,8 @@ function ProductDetails({ product, onClose, session, onLogin, onSelect }) {
   </dialog>
 }
 
-export function Storefront({ home, initialCategory, session, onLogin }) {
+export function Storefront({ home, initialCategory, session, onLogin, basket }) {
+  const add = !session || session.role === 'customer' ? item => basket.change(item, 1) : null
   const [catalog, setCatalog] = useState(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -103,6 +120,7 @@ export function Storefront({ home, initialCategory, session, onLogin }) {
         <div>{home ? <h2>À découvrir dans la boutique</h2> : <h1>Équiper la maison et le jardin</h1>}</div>
         <button className="guide-link" type="button" onClick={openAssistant}>Demander conseil à Qwen <span aria-hidden="true">↗</span></button>
       </header>
+      <div className={add?'basket-layout':''}><div>
       {!home && <form className="shop-filters" role="search" onSubmit={event => event.preventDefault()}>
         <label>Rechercher un produit<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nom ou description" /></label>
         <label>Catégorie<select value={category} onChange={event => setCategory(event.target.value)}>
@@ -119,8 +137,9 @@ export function Storefront({ home, initialCategory, session, onLogin }) {
         setAttempt(value => value + 1)
       }}>Réessayer</button></div> : !visible ? <p className="empty panel" role="status">Chargement du catalogue…</p> :
         visible.length ? <div className="shop-grid">{(home ? visible.slice(0, 3) : visible).map((item, index) =>
-          <ProductCard key={item.product_id} product={item} eager={index < 4} onSelect={setProduct} />)}</div> :
+          <ProductCard add={add} key={item.product_id} product={item} eager={index < 4} onSelect={setProduct} />)}</div> :
           <p className="empty panel" role="status">Aucun produit actif ne correspond à ces critères.</p>}
+      </div>{add && <Basket session={session} basket={basket} onLogin={onLogin}/>}</div>
       <Recommendations token={session?.token} onSelect={setProduct} onBrowse={() => {
         setSearch('')
         setCategory('')
@@ -134,6 +153,6 @@ export function Storefront({ home, initialCategory, session, onLogin }) {
       <button className="close" aria-label="Fermer l’assistant" onClick={() => assistantDialog.current.close()}>×</button>
       <ShoppingAssistant suggestedPrompt={assistantPrompt} categories={categories} onSelect={item => { assistantDialog.current.close(); setProduct(item) }} />
     </dialog>}
-    {product && <ProductDetails key={product.product_id} product={product} onSelect={setProduct} session={session} onClose={() => setProduct(null)} onLogin={onLogin} />}
+    {product && <ProductDetails add={add} key={product.product_id} product={product} onSelect={setProduct} session={session} onClose={() => setProduct(null)} onLogin={onLogin} />}
   </>
 }

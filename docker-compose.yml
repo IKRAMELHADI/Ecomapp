@@ -284,6 +284,7 @@ services:
       auth:
         condition: service_healthy
     environment:
+      SHOP_LOW_STOCK_THRESHOLD: ${SHOP_LOW_STOCK_THRESHOLD:-5}
       AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
       ORDERS_DB_HOST: postgres
       ORDERS_DB_PORT: "5432"

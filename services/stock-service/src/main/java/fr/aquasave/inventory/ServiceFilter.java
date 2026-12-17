@@ -124,7 +124,7 @@ public class ServiceFilter extends OncePerRequestFilter {
                 || path.matches("/v1/reservations/[^/]+/(confirm|release)"));
         if (roles.contains("service_account")) {
             if ("dashboard".equals(subject)) return inventoryRead;
-            return reservation;
+            return reservation || ("POST".equals(method) && path.matches("/v1/reservations/[^/]+/restore"));
         }
         boolean reader = roles.contains("analyst") || roles.contains("logistics");
         if ("POST".equals(method) && ("/v1/inventory/allocation/recommend".equals(path)

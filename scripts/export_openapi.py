@@ -143,19 +143,22 @@ def enrich_orders(document):
                                       for k in ("order_id", "stage", "retryable")})
     sql = ROOT / "database/postgres"
     response["properties"]["status"]["enum"] = sql_values(
-        sql / "00_schema_snapshot.sql", r"CONSTRAINT chk_order_status.*?ARRAY\[(.*?)\]")
+        sql / "20_basket.sql", r"chk_order_status CHECK \(status IN \((.*?)\)\)")
     response["properties"]["stage"]["enum"] = sql_values(
-        sql / "07_orders_checkout.sql", r"CHECK \(stage IN \((.*?)\)\)")
+        sql / "19_checkout_saga.sql", r"CHECK \(stage IN \((.*?)\)\)")
     response["properties"]["stage"]["description"] = "Checkpoint durable de la Saga ; GET ne relance pas le parcours."
     request["description"] = "Types JSON stricts ; quantity * unit_price_cents <= 2147483647. Prix fourni par le client et valide par Catalog."
 
     list_response = list_get["responses"]["200"]["content"]["application/json"]["schema"]
     list_defs = list_response.pop("$defs")
+    import json
+    list_defs=json.loads(json.dumps(list_defs).replace("#/$defs/","#/components/schemas/"))
     list_response["properties"]["items"]["items"] = {"$ref": "#/components/schemas/OrderListItem"}
     components_schemas = {
-        "CreateOrderRequest": request,
+        "CreateOrderRequest": request["oneOf"][0],
+        "CartRequest": request["oneOf"][1],
         "OrderResponse": response,
-        "OrderListItem": list_defs["OrderListItem"],
+        **list_defs,
         "OrderListResponse": list_response,
     }
     # The list params schema (OrderListParams) from query parameters
@@ -173,7 +176,7 @@ def enrich_orders(document):
     # Ensure Problem schema is in components
     document["components"]["schemas"]["Problem"] = problem
 
-    post["requestBody"]["content"]["application/json"]["schema"] = {"$ref": "#/components/schemas/CreateOrderRequest"}
+    post["requestBody"]["content"]["application/json"]["schema"] = {"oneOf":[{"$ref":"#/components/schemas/CreateOrderRequest"},{"$ref":"#/components/schemas/CartRequest"}]}
     for operation in (post, get, list_get):
         for code in ("200", "201"):
             if code in operation["responses"]:
@@ -247,7 +250,7 @@ def build_documents(payments_python=None, orders_python=None):
                         for code, response in entry["responses"].items():
                             if int(code) >= 400:
                                 response["content"] = {"application/problem+json": {"schema": {"$ref": "#/components/schemas/ProblemResponse"}}}
-            document["info"]["description"] = "Simulateur EUR : accepté jusqu'à 20000 centimes inclus, refusé au-dessus. Acces via JWT Gateway. Les GET peuvent lire l'historique BRL."
+            document["info"]["description"] = "Hors jeton démo, simulateur EUR accepté jusqu'à 20000 centimes inclus, refusé au-dessus. Acces via JWT Gateway. Les GET peuvent lire l'historique BRL."
         describe(document, service)
         for schema in document.get("components", {}).get("schemas", {}).values():
             bound_identifiers(schema)

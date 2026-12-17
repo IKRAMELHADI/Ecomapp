@@ -8,6 +8,7 @@ import { Brand, Storefront } from './storefront.jsx'
 import { ThemeSwitch, useTheme } from './theme.jsx'
 import './styles.css'
 import './redesign.css'
+import { useBasket } from './checkout.jsx'
 
 // Matrice des droits de l'équipe : l'énoncé, plus le rôle customer qui ne voit que ses commandes.
 const STAFF = ['admin', 'catalog_manager', 'analyst', 'logistics']
@@ -34,6 +35,7 @@ function App() {
   const [tab, setTab] = useState(currentTab)
   const [session, setSession] = useState(null)
   const [notice, setNotice] = useState('')
+  const basket = useBasket(session)
   const login = useRef(null)
   useEffect(() => {
     const updateTab = () => {
@@ -68,7 +70,7 @@ function App() {
         </div>
       </header>
       <main id="aquasave-main" tabIndex={-1}>
-        <Storefront key={tab.id + (tab.category ?? '')} home={tab.id === 'home'} initialCategory={tab.category}
+        <Storefront basket={basket} key={tab.id + (tab.category ?? '')} home={tab.id === 'home'} initialCategory={tab.category}
           session={session} onLogin={() => login.current?.click()} />
       </main>
     </div>

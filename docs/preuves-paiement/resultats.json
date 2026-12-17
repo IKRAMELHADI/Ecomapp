@@ -1,0 +1,267 @@
+{
+  "chrome": "158.0.8127.108",
+  "initial": [
+    309,
+    0,
+    309
+  ],
+  "stock_refresh": true,
+  "sent": [
+    {
+      "product_id": 1001,
+      "quantity": 2,
+      "unit_price_cents": 790
+    },
+    {
+      "product_id": 1003,
+      "quantity": 1,
+      "unit_price_cents": 2490
+    },
+    {
+      "product_id": 1002,
+      "quantity": 1,
+      "unit_price_cents": 1190
+    }
+  ],
+  "cart": [
+    {
+      "product_id": 1001,
+      "quantity": 2,
+      "unit_price_cents": 790,
+      "product_name": "Mousseur pour robinet 6 L/min",
+      "line_total_cents": 1580,
+      "reservation_status": "reserved"
+    },
+    {
+      "product_id": 1003,
+      "quantity": 1,
+      "unit_price_cents": 2490,
+      "product_name": "Douchette \u00e9conomique 8 L/min",
+      "line_total_cents": 2490,
+      "reservation_status": "reserved"
+    },
+    {
+      "product_id": 1002,
+      "quantity": 1,
+      "unit_price_cents": 1190,
+      "product_name": "Mousseur orientable pour robinet",
+      "line_total_cents": 1190,
+      "reservation_status": "reserved"
+    }
+  ],
+  "total": 5260,
+  "reserved": [
+    309,
+    4,
+    305
+  ],
+  "elapsed_ms": 1848,
+  "paid": [
+    305,
+    0,
+    305
+  ],
+  "cancelled": [
+    309,
+    0,
+    309
+  ],
+  "timeline_count": 21,
+  "released": [
+    309,
+    0,
+    309
+  ],
+  "interrupted": [
+    306,
+    0,
+    306
+  ],
+  "resumed": [
+    309,
+    0,
+    309
+  ],
+  "restart_after_503": true,
+  "delta": {
+    "broker": 71,
+    "staged": 71,
+    "quarantined": 0
+  },
+  "kafka_count": 71,
+  "quarantine_candidates": 0,
+  "kafka_order_created": {
+    "items": [
+      {
+        "quantity": 2,
+        "product_id": 1001,
+        "product_name": "Mousseur pour robinet 6 L/min",
+        "line_total_cents": 1580,
+        "unit_price_cents": 790
+      },
+      {
+        "quantity": 1,
+        "product_id": 1003,
+        "product_name": "Douchette \u00e9conomique 8 L/min",
+        "line_total_cents": 2490,
+        "unit_price_cents": 2490
+      },
+      {
+        "quantity": 1,
+        "product_id": 1002,
+        "product_name": "Mousseur orientable pour robinet",
+        "line_total_cents": 1190,
+        "unit_price_cents": 1190
+      }
+    ],
+    "currency": "EUR",
+    "order_id": 1,
+    "customer_id": 1,
+    "total_cents": 5260
+  },
+  "events": [
+    {
+      "type": "order_created",
+      "correlation": "d84564e2-b708-4775-a203-b60c35303e76"
+    },
+    {
+      "type": "order_failed",
+      "correlation": "d84564e2-b708-4775-a203-b60c35303e76"
+    },
+    {
+      "type": "order_created",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "order_confirmed",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "order_cancellation_requested",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "order_cancelled",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "order_created",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "order_confirmed",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "order_cancellation_requested",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "order_cancelled",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "payment_failed",
+      "correlation": "d84564e2-b708-4775-a203-b60c35303e76"
+    },
+    {
+      "type": "payment_succeeded",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "payment_refunded",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "payment_succeeded",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "payment_refunded",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_confirmed",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_confirmed",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_adjusted",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_adjusted",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "d84564e2-b708-4775-a203-b60c35303e76"
+    },
+    {
+      "type": "stock_released",
+      "correlation": "d84564e2-b708-4775-a203-b60c35303e76"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "stock_confirmed",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "stock_confirmed",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "stock_adjusted",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "stock_adjusted",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_confirmed",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_adjusted",
+      "correlation": "34d352b0-0aa0-4226-857a-27eba4c45551"
+    },
+    {
+      "type": "stock_reserved",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "stock_confirmed",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    },
+    {
+      "type": "stock_adjusted",
+      "correlation": "2374412f-6a96-4bcb-9893-8d1c72690863"
+    }
+  ],
+  "db_card_markers": false,
+  "logs_card_markers": false,
+  "broker_card_markers": false
+}

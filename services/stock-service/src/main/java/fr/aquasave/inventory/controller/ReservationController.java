@@ -41,6 +41,13 @@ public class ReservationController {
         return service.confirm(id, correlationId);
     }
 
+    @PostMapping("/v1/reservations/{id}/restore")
+    public ReservationResponse restore(@PathVariable UUID id, @RequestHeader("X-Correlation-ID") UUID correlationId,
+            @RequestHeader("Idempotency-Key") String key) {
+        if (!key.matches("[!-~]{1,200}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return service.restore(id, correlationId);
+    }
+
     @PostMapping("/v1/reservations/{id}/release")
     public ReservationResponse release(@PathVariable UUID id,
             @RequestHeader(value = "X-Correlation-ID", required = false) UUID correlationId) {

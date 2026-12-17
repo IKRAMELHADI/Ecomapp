@@ -344,6 +344,28 @@ paths:
           description: Réservation déjà confirmée ou compteur réservé incohérent
         '503':
           $ref: '#/components/responses/Unavailable'
+  /v1/reservations/{id}/restore:
+    post:
+      operationId: restoreReservation
+      summary: Restaurer une vente confirmée une seule fois
+      x-required-scope: inventory:write
+      parameters:
+        - $ref: '#/components/parameters/ReservationId'
+        - {in: header, name: X-Correlation-ID, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, maxLength: 200}}
+      responses:
+        '200':
+          description: Stock restauré ou déjà restauré
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '404':
+          description: Réservation introuvable
+        '409':
+          description: Vente non confirmée ou capacité insuffisante
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
   parameters:
     ReservationId:
@@ -566,7 +588,7 @@ components:
           $ref: '#/components/schemas/PositiveInteger'
         status:
           type: string
-          enum: [reserved, confirmed, released]
+          enum: [reserved, confirmed, released, restored]
         allocation_strategy:
           type: string
           nullable: true

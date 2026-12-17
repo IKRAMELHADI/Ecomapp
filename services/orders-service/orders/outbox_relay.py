@@ -38,6 +38,8 @@ TOPICS = {
     "order_created": "orders.events",
     "order_confirmed": "orders.events",
     "order_failed": "orders.events",
+    "order_cancellation_requested": "orders.events",
+    "order_cancelled": "orders.events",
     "order_status_changed": "orders.events",
 }
 

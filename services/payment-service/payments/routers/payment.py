@@ -1,3 +1,4 @@
+from uuid import UUID
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Header, Path, Request, Response
@@ -20,7 +21,7 @@ def error_response(description):
                          422: error_response("Corps ou clé absent ou invalide"),
                          503: error_response("Accès PostgreSQL indisponible"),
                          500: error_response("Erreur interne")},
-              description="Simule un paiement EUR : accepté jusqu'à 20000 centimes inclus, refusé au-dessus. "
+              description="Avec demo_token, la carte de test détermine le résultat. Sinon le paiement EUR est accepté jusqu'à 20000 centimes inclus, refusé au-dessus. "
                           "Un refus métier est enregistré et renvoyé en 201 avec status=failed. "
                           "La même clé et les mêmes champs renvoient le paiement existant en 200.")
 def create_payment(body: CreatePaymentRequest, response: Response, request: Request, idempotency_key: Key,
@@ -37,3 +38,9 @@ def create_payment(body: CreatePaymentRequest, response: Response, request: Requ
                        500: error_response("Erreur interne")})
 def get_payment(payment_id: Annotated[int, Path(gt=0, le=2147483647)], request: Request):
     return PaymentService(request.app.state.pool).get(payment_id)
+
+
+@router.post("/{payment_id}/refund", response_model=PaymentResponse)
+def refund(payment_id: Annotated[int, Path(gt=0, le=2147483647)], request: Request,
+           idempotency_key: Key, correlation_id: Annotated[UUID, Header(alias="X-Correlation-ID")]):
+    return PaymentService(request.app.state.pool).refund(payment_id, correlation_id)

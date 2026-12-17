@@ -2,8 +2,8 @@
 openapi: 3.1.0
 info:
   title: AquaSave Payments
-  description: 'Simulateur EUR : accepté jusqu''à 20000 centimes inclus, refusé au-dessus. Acces via JWT Gateway.
-    Les GET peuvent lire l''historique BRL.'
+  description: Hors jeton démo, simulateur EUR accepté jusqu'à 20000 centimes inclus, refusé au-dessus. Acces via
+    JWT Gateway. Les GET peuvent lire l'historique BRL.
   version: 0.1.0
 paths:
   /v1/payments:
@@ -11,9 +11,9 @@ paths:
       tags:
       - Payments
       summary: Create Payment
-      description: 'Simule un paiement EUR : accepté jusqu''à 20000 centimes inclus, refusé au-dessus. Un refus
-        métier est enregistré et renvoyé en 201 avec status=failed. La même clé et les mêmes champs renvoient le
-        paiement existant en 200.'
+      description: Avec demo_token, la carte de test détermine le résultat. Sinon le paiement EUR est accepté jusqu'à
+        20000 centimes inclus, refusé au-dessus. Un refus métier est enregistré et renvoyé en 201 avec status=failed.
+        La même clé et les mêmes champs renvoient le paiement existant en 200.
       operationId: create_payment_v1_payments_post
       parameters:
       - name: Idempotency-Key
@@ -146,6 +146,63 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemResponse'
       x-required-scope: payments:read
+  /v1/payments/{payment_id}/refund:
+    post:
+      tags:
+      - Payments
+      summary: Refund
+      operationId: refund_v1_payments__payment_id__refund_post
+      parameters:
+      - name: payment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 2147483647
+          exclusiveMinimum: 0
+          title: Payment Id
+          format: int32
+          minimum: 1
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: ^[!-~]{1,200}$
+          title: Idempotency-Key
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: X-Correlation-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+        '405':
+          description: Méthode indisponible
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+      x-required-scope: payments:write
   /health:
     get:
       security: []
@@ -170,6 +227,14 @@ components:
   schemas:
     CreatePaymentRequest:
       properties:
+        demo_token:
+          anyOf:
+          - type: string
+            enum:
+            - demo_card_accepted
+            - demo_card_declined
+          - type: 'null'
+          title: Demo Token
         order_id:
           type: integer
           maximum: 2147483647
@@ -193,6 +258,15 @@ components:
       - amount_cents
       - currency
       title: CreatePaymentRequest
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
     PaymentResponse:
       properties:
         id:
@@ -245,6 +319,32 @@ components:
       - created_at
       - decline_reason
       title: PaymentResponse
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
     ProblemResponse:
       properties:
         type:

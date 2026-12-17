@@ -5,13 +5,17 @@ import { track } from './tracking.js'
 const errorText = error => error.message
 // Rechargement de la vue d'ensemble et de la logistique, comme l'onglet Observabilité.
 const REFRESH_MS = 5000
+import { AdminSaga, OrderLines, Delivery } from './order-followup.jsx'
+import { OrderDetail } from './checkout.jsx'
 const ORDER_STATUS = {
+  cancellation_in_progress:'Annulation en cours', out_for_delivery:'En livraison',
+  awaiting_payment:'Paiement en attente', cancellation_requested:'Annulation en cours',
   pending: 'En attente', paid: 'Payée', preparing: 'En préparation', shipped: 'Expédiée',
   delivered: 'Livrée', payment_failed: 'Paiement en échec', cancelled: 'Annulée',
 }
 // Suite d'une commande payée, avancée par admin : statut suivant et libellé du bouton.
 const NEXT_STATUS = {
-  paid: ['preparing', 'Préparer'], preparing: ['shipped', 'Expédier'], shipped: ['delivered', 'Livrer'],
+  paid: ['preparing', 'Préparer'], preparing: ['shipped', 'Expédier'], shipped: ['out_for_delivery','Mettre en livraison'], out_for_delivery: ['delivered','Livrer'],
 }
 const formatMoney = (cents, currency) => new Intl.NumberFormat('fr-FR', {
   style: 'currency', currency,
@@ -29,7 +33,7 @@ async function api(path, token, signal, options = {}) {
   return data
 }
 
-function useData(load, dependencies) {
+function useData(load, dependencies, keepPrevious=false) {
   const [state, setState] = useState({ value: null, error: '', loading: false })
   useEffect(() => {
     const controller = new AbortController()
@@ -37,7 +41,7 @@ function useData(load, dependencies) {
     load(controller.signal).then(value => {
       if (!controller.signal.aborted) setState({ value, error: '', loading: false })
     }).catch(error => {
-      if (!controller.signal.aborted) setState({ value: null, error: errorText(error), loading: false })
+      if (!controller.signal.aborted) setState(previous=>({value:keepPrevious?previous.value:null,error:errorText(error),loading:false}))
     })
     return () => controller.abort()
   }, dependencies)
@@ -199,11 +203,12 @@ export function LogisticsPage({ session }) {
   </Page>
 }
 
-function OrdersData({ token, customerId, canCreate, canAdvance }) {
+function OrdersData({ token, customerId, canCreate, canAdvance, session }) {
+  const [detail, selectDetail] = useState(null)
   const [cursors, setCursors] = useState([])
   const cursor = cursors.at(-1)
   const [revision, refresh] = useState(0)
-  const { productId, selectProduct, products, warehouses, stock } = useStock(token, revision, canCreate && customerId == null)
+  const { productId, selectProduct, products, warehouses, stock } = useStock(token, 0, Boolean(canCreate && customerId == null))
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -211,7 +216,12 @@ function OrdersData({ token, customerId, canCreate, canAdvance }) {
   const checkout = useRef(null)
   const orders = useData(signal => api(
     `/v1/orders?limit=25${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`, token, signal,
-  ), [token, cursor, revision])
+  ), [token, cursor, revision], true)
+  useEffect(()=>{
+    if (!canAdvance && !session) return
+    const handle=setInterval(()=>refresh(x=>x+1),canAdvance?1900:6000)
+    return ()=>clearInterval(handle)
+  },[canAdvance,session])
   const product = products.value?.find(item => item.product_id === productId)
   // Le formulaire de commande d'un client tient lieu de panier : sans envoi, la session finit en panier abandonné.
   const cart = (eventType, quantity) => customerId != null && product && quantity > 0 && track(eventType, {
@@ -264,7 +274,20 @@ function OrdersData({ token, customerId, canCreate, canAdvance }) {
   }
 
   return <>
-    {canCreate && <section className="panel">
+    {canAdvance && detail!=null && <button className="secondary" onClick={()=>{selectDetail(null);setCursors([])}}>Suivre la dernière commande</button>}
+    {canAdvance && orders.value?.items.length>0 && <AdminSaga token={token}
+      key={detail ?? orders.value.items.at(0).order_id} id={detail ?? orders.value.items.at(0).order_id}/>}
+    {session && orders.error && <p role="alert">{orders.error} · Nouvel essai automatique</p>}
+    {session && <Result state={{...orders,error:null}}>{page=>page.items.length ? page.items.map((row,index)=>
+      (detail===row.order_id || (detail==null && index===0)) ?
+        <OrderDetail key={row.order_id} session={session} id={row.order_id} statusLabel={ORDER_STATUS[row.status]}
+          version={row.delivery?.updated_at} refresh={()=>refresh(n=>n+1)}/> :
+        <section key={row.order_id} className="receipt"><OrderLines order={row}/>
+          <div><strong>{ORDER_STATUS[row.status]}</strong><Delivery delivery={row.delivery}/>
+          <button className="primary" onClick={()=>selectDetail(row.order_id)}>Ouvrir la commande nº {row.order_id}</button></div>
+        </section>) : <p>Aucune commande.</p>}</Result>}
+    {canCreate && <details className="panel"><summary>Créer une commande interne</summary>
+
       <div className="list-heading"><h2>Nouvelle commande</h2></div>
       <form className="filters" onSubmit={submit}>
         {customerId == null && <label>Identifiant client<input type="number" name="customer_id" min="1" max="2147483647" required /></label>}
@@ -287,14 +310,14 @@ function OrdersData({ token, customerId, canCreate, canAdvance }) {
       </form>
       {error && <p className="integration-note" role="alert">{error}</p>}
       {result && <p className="integration-note" role="status">Commande {result.order_id} · {ORDER_STATUS[result.status] ?? result.status}</p>}
-    </section>}
-    <section className="panel integration-panel">
+    </details>}
+    {!session && <section className="panel integration-panel">
       <div className="list-heading"><h2>Commandes</h2></div>
       <Result state={orders}>{page => page.items.length ? <>
         <div className="table-scroll"><table>
           <thead><tr><th>Commande</th>{customerId == null && <th>Client</th>}<th>Statut</th><th>Date</th><th>Total</th>{canAdvance && <th>Suivi</th>}</tr></thead>
           <tbody>{page.items.map(order => <tr key={order.order_id}>
-            <td>{order.order_id}</td>{customerId == null && <td>{order.customer_id}</td>}
+            <td>{canAdvance?<button className="secondary" onClick={()=>{selectDetail(order.order_id);window.scrollTo(0,0)}}>Voir nº {order.order_id}</button>:order.order_id}</td>{customerId == null && <td>{order.customer_id}</td>}
             <td>{ORDER_STATUS[order.status] ?? order.status}</td>
             <td>{new Date(order.created_at).toLocaleString('fr-FR')}</td>
             <td>{formatMoney(order.total_cents, order.currency)}</td>
@@ -308,14 +331,18 @@ function OrdersData({ token, customerId, canCreate, canAdvance }) {
             onClick={() => setCursors(stack => [...stack, page.next_cursor])}>Suivant</button>}
         </div>
       </> : <p className="empty">Aucune commande.</p>}</Result>
-    </section>
+    </section>}
+    {session && <div>
+      {cursors.length>0 && <button className="secondary" onClick={()=>{selectDetail(null);setCursors(c=>c.slice(0,-1))}}>Précédent</button>}
+      {orders.value?.has_more && <button className="secondary" onClick={()=>{selectDetail(null);setCursors(c=>[...c,orders.value.next_cursor])}}>Suivant</button>}
+    </div>}
   </>
 }
 
 export function OrdersPage({ session }) {
   if (session?.role === 'customer') return <>
-    <header className="page-title"><h1>Mes commandes</h1></header>
-    <OrdersData token={session.token} customerId={session.profile.customer_id} canCreate />
+    <header className="page-title"><h1>Mes commandes</h1><a href="#boutique">Retour au catalogue</a></header>
+    <OrdersData key={session.profile.customer_id} token={session.token} customerId={session.profile.customer_id} session={session} />
   </>
   // analyst et logistics lisent les commandes ; seul admin en crée depuis l'espace interne.
   return <Page title="Orders">

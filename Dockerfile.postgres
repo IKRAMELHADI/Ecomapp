@@ -3,7 +3,7 @@ FROM postgres:16
 
 # Copier les scripts SQL d'initialisation
 # Legacy deployment uses service credentials for relays. BC1 provisions separate accounts.
-COPY database/postgres/0*.sql database/postgres/1[0-2]*.sql database/postgres/15_smartstock.sql database/postgres/16_customer_accounts.sql database/postgres/17_auth_service.sql database/postgres/18_order_status_events.sql /docker-entrypoint-initdb.d/
+COPY database/postgres/0*.sql database/postgres/1[0-2]*.sql database/postgres/15_smartstock.sql database/postgres/16_customer_accounts.sql database/postgres/17_auth_service.sql database/postgres/18_order_status_events.sql database/postgres/19_checkout_saga.sql database/postgres/20_basket.sql /docker-entrypoint-initdb.d/
 
 # Copier le script d'initialisation des mots de passe
 COPY scripts/init-service-passwords.sh /docker-entrypoint-initdb.d/99-init-service-passwords.sh

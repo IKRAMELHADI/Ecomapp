@@ -68,7 +68,8 @@ class ContractTests(unittest.TestCase):
         published = {(path, method) for path, operations in self.documents["inventory"]["paths"].items()
                      for method in operations if path.startswith("/v1/") and method in {"get", "post", "put"}}
         self.assertEqual(actual, published)
-        self.assertEqual(len(actual), 10)
+        self.assertEqual(len(actual), 11)
+        self.assertIn(("/v1/reservations/{id}/restore", "post"), actual)
         self.assertEqual(self.documents["inventory"]["paths"]["/v1/inventory/allocation/compare"]["post"]["x-required-scope"], "inventory:read")
 
     def test_inventory_lot2_allocation_and_automatic_reservation_contract(self):

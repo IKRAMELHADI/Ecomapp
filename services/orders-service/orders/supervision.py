@@ -24,7 +24,7 @@ def guard(get_response):
             return get_response(request)
         start = time.perf_counter()
         # Inscription publique : le client n'a pas encore de jeton.
-        if request.path == "/v1/customers":
+        if request.path == "/v1/customers" or (request.method == "GET" and request.path.startswith("/v1/availability/")):
             response = get_response(request)
             telemetry.observe(response.status_code, start)
             return response

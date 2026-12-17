@@ -15,3 +15,4 @@ class Checkout:
     status: str
     total_cents: int
     correlation_id: UUID
+    updated_at: datetime | None = None

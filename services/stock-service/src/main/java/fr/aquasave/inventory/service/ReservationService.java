@@ -115,6 +115,27 @@ public class ReservationService {
         return response(updated);
     }
 
+    @Transactional
+    public ReservationResponse restore(UUID id, UUID correlation) {
+        var sale = repository.lock(id).orElseThrow(NotFound::new);
+        if ("restored".equals(sale.status())) return response(sale);
+        if (!"confirmed".equals(sale.status())) throw new Conflict("Réservation non confirmée.");
+        var warehouse = inventoryRepository.lockWarehouse(sale.warehouseId()).orElseThrow(NotFound::new);
+        var stock = inventoryRepository.lockStock(sale.productId(), sale.warehouseId()).orElseThrow(NotFound::new);
+        if (inventoryRepository.warehouseQuantity(sale.warehouseId()) + sale.quantity() > warehouse.capacityUnits())
+            throw new Conflict("Capacité insuffisante pour restaurer le stock.");
+        int quantity = Math.addExact(stock.quantity(), sale.quantity());
+        inventoryRepository.setQuantity(sale.productId(), sale.warehouseId(), quantity);
+        var restored = repository.setStatus(id, "restored");
+        inventoryRepository.writeOutbox("stock_adjusted", sale.productId() + "-" + sale.warehouseId(),
+                correlation, Map.of("reservation_id", id.toString(), "order_id", sale.orderId(),
+                "warehouse_id", sale.warehouseId(), "product_id", sale.productId(),
+                "quantity", quantity, "delta", sale.quantity(), "reason", "order_cancellation",
+                "available_quantity", quantity - stock.reservedQuantity()));
+        inventoryRepository.emitWarehouse(warehouse, correlation);
+        return response(restored);
+    }
+
     private void emitStock(Reservation reservation, String type, UUID correlationId) {
         // The preceding UPDATE holds this row until transaction completion.
         var stock = inventoryRepository.lockStock(reservation.productId(), reservation.warehouseId()).orElseThrow();

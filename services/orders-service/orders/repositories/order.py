@@ -5,12 +5,12 @@ from orders.services.errors import OrderError
 
 
 class OrderRepository:
-    SELECT = """SELECT c.idempotency_key,c.order_id,c.order_created_at,c.request,c.stage,
+    SELECT = """SELECT c.idempotency_key,c.order_id,c.order_created_at,c.request,c.stage,c.updated_at,
                        c.reservation_id,c.payment_id,c.correlation_id,o.status,o.total_cents
                 FROM orders.checkout_requests c JOIN orders.orders o
                 ON (o.id,o.created_at)=(c.order_id,c.order_created_at)"""
 
-    LIST_SELECT = """SELECT o.id,o.customer_id,o.created_at,o.status,c.stage,o.total_cents
+    LIST_SELECT = """SELECT o.id,o.customer_id,o.created_at,o.status,c.stage,o.total_cents,c.request,c.updated_at
                      FROM orders.orders o JOIN orders.checkout_requests c
                      ON (o.id,o.created_at)=(c.order_id,c.order_created_at)"""
 
@@ -78,6 +78,30 @@ class OrderRepository:
     def set_status(self, order_id, current, status):
         return self.connection.execute("UPDATE orders.orders SET status=%s WHERE id=%s AND status=%s",
                                         (status, order_id, current)).rowcount == 1
+
+    def create_cart(self, key, request, correlation):
+        total = sum(line["quantity"]*line["unit_price_cents"] for line in request["items"])
+        row = self.connection.execute("""INSERT INTO orders.orders(customer_id,total_cents)
+            VALUES (%s,%s) RETURNING id,created_at""", (request["customer_id"],total)).fetchone()
+        for line in request["items"]:
+            self.connection.execute("""INSERT INTO orders.order_items(order_id,order_created_at,product_id,quantity,
+                unit_price_cents,product_name,reservation_status) VALUES (%s,%s,%s,%s,%s,%s,'pending')""",
+                (row["id"],row["created_at"],line["product_id"],line["quantity"],line["unit_price_cents"],line["product_name"]))
+        self.connection.execute("""INSERT INTO orders.checkout_requests(idempotency_key,order_id,order_created_at,request,correlation_id)
+            VALUES (%s,%s,%s,%s,%s)""",(key,row["id"],row["created_at"],Jsonb(request),correlation))
+        return self.load(key)
+
+    def checkpoint(self, order, line):
+        # The line and the restart document always move together.
+        with self.connection.transaction():
+            changed = self.connection.execute("""UPDATE orders.order_items
+                SET reservation_status=%s,reservation_id=%s,allocation_strategy=%s
+                WHERE order_id=%s AND order_created_at=%s AND product_id=%s""",
+                (line["reservation_status"],line.get("reservation_id"),line.get("allocation_strategy"),
+                 order.order_id,order.order_created_at,line["product_id"]))
+            if changed.rowcount != 1:
+                raise RuntimeError("Missing or duplicate order line")
+            self.update_request(order.idempotency_key, order.request)
 
     def update_request(self, key, request):
         with self.connection.transaction():

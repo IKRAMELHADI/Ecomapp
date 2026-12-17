@@ -39,7 +39,8 @@ class PaymentService:
                 existing = repository.by_key(key)
                 if existing:
                     return self.replay(existing, request)
-                status = "succeeded" if request.amount_cents <= 20000 else "failed"
+                status = "succeeded" if (request.demo_token == "demo_card_accepted" or
+                                         request.demo_token is None and request.amount_cents <= 20000) else "failed"
                 row = repository.insert(request.order_id, request.amount_cents, request.currency, status, key)
                 if row is None:
                     # A concurrent request committed with this key during INSERT.
@@ -47,16 +48,6 @@ class PaymentService:
 
                 # Write outbox event
                 event_type = "payment_succeeded" if status == "succeeded" else "payment_failed"
-                event_payload = {
-                    "payment_id": row.id,
-                    "order_id": row.order_id,
-                    "amount_cents": row.amount_cents,
-                    "currency": row.currency,
-                    "status": row.status,
-                }
-                if status == "failed":
-                    event_payload["reason"] = "amount_exceeds_limit"
-
                 # Use provided correlation_id or generate one
                 corr_id = correlation_id if correlation_id else str(uuid.uuid4())
 
@@ -66,12 +57,12 @@ class PaymentService:
                     "amount_cents": row.amount_cents,
                     "currency": row.currency,
                     "status": row.status,
-                    "reason": "amount_exceeds_limit" if status == "failed" else None
+                    "reason": ("demo_declined" if request.demo_token else "amount_exceeds_limit") if status == "failed" else None
                 })
 
                 return self.response(row), True
         except UniqueViolation as error:
-            if error.diag.constraint_name == "uq_payments_success_eur_order":
+            if error.diag.constraint_name in ("uq_payments_success_eur_order","uq_eur_settled_order"):
                 raise PaymentConflict("Un paiement accepté existe déjà pour cette commande.") from None
             raise
 
@@ -82,3 +73,25 @@ class PaymentService:
             if row is None:
                 raise PaymentNotFound()
             return self.response(row)
+
+    def refund(self, payment_id, correlation_id):
+        # The payment itself is the unique refund resource, even across different retry keys.
+        with self.pool.connection() as connection:
+            repo = PaymentRepository(connection)
+            connection.execute("SELECT id FROM payments.payments WHERE id=%s FOR UPDATE", (payment_id,))
+            payment = repo.by_id(payment_id)
+            if payment is None:
+                raise PaymentNotFound()
+            if payment.currency != "EUR" or payment.status not in ("succeeded", "refunded"):
+                raise PaymentConflict("Paiement non remboursable.")
+            original = connection.execute(
+                "SELECT 1 FROM payments.outbox WHERE event_type='payment_succeeded' AND aggregate_id=%s AND correlation_id=%s",
+                (str(payment_id), str(correlation_id))).fetchone()
+            if not original:
+                raise PaymentConflict("Référence de paiement incompatible.")
+            if payment.status == "succeeded":
+                connection.execute("UPDATE payments.payments SET status='refunded' WHERE id=%s", (payment_id,))
+                repo.write_outbox("payment_refunded", payment_id, str(correlation_id), {
+                    "payment_id": payment_id, "order_id": payment.order_id, "status": "refunded",
+                    "amount_cents": payment.amount_cents, "currency": payment.currency})
+            return self.response(repo.by_id(payment_id))

@@ -41,6 +41,10 @@ channels:
     messages:
       order_created:
         $ref: "#/components/messages/order_created"
+      order_cancellation_requested:
+        $ref: "#/components/messages/order_cancellation_requested"
+      order_cancelled:
+        $ref: "#/components/messages/order_cancelled"
       order_confirmed:
         $ref: "#/components/messages/order_confirmed"
       order_failed:
@@ -49,9 +53,11 @@ channels:
         $ref: "#/components/messages/order_status_changed"
   payments:
     address: payments.events
-    description: Publié par Payments, une fois par paiement.
+    description: États du paiement et remboursement éventuel.
     x-key: "{payment_id}"
     messages:
+      payment_refunded:
+        $ref: "#/components/messages/payment_refunded"
       payment_succeeded:
         $ref: "#/components/messages/payment_succeeded"
       payment_failed:
@@ -193,6 +199,10 @@ components:
       type: object
       required: [product_id, quantity, unit_price_cents]
       properties:
+        product_name:
+          type: string
+        line_total_cents:
+          $ref: "#/components/schemas/Cents"
         product_id:
           $ref: "#/components/schemas/ProductId"
         warehouse_id:
@@ -224,6 +234,10 @@ components:
       type: object
       required: [order_id, total_cents, currency]
       properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
         order_id:
           $ref: "#/components/schemas/Id"
         status:
@@ -250,7 +264,7 @@ components:
           $ref: "#/components/schemas/Currency"
         status:
           type: string
-          enum: [succeeded, failed]
+          enum: [succeeded, failed, refunded]
         reason:
           type: [string, "null"]
     StockMovement:
@@ -291,10 +305,10 @@ components:
           $ref: "#/components/schemas/Id"
         status:
           type: string
-          enum: [preparing, shipped, delivered]
+          enum: [preparing, shipped, out_for_delivery, delivered]
         previous_status:
           type: string
-          enum: [paid, preparing, shipped]
+          enum: [paid, preparing, shipped, out_for_delivery]
     CatalogProduct:
       type: object
       required: [product_id, name, category, price_cents, active]
@@ -377,6 +391,56 @@ components:
                   quantity: 2
                   unit_price_cents: 790
               total_cents: 1580
+    order_cancellation_requested:
+      summary: Annulation demandée.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: order_cancellation_requested
+              payload:
+                $ref: "#/components/schemas/OrderOutcome"
+      examples:
+        - name: order_cancellation_requested
+          summary: Annulation demandée.
+          payload:
+            event_id: 8fa7211a-02dc-47d6-a9cd-201703da0330
+            event_type: order_cancellation_requested
+            schema_version: 1
+            event_time: "2026-12-17T10:00:00.000Z"
+            aggregate_id: "1"
+            correlation_id: fa91df0b-0892-431a-9e03-ba9ff2cc29eb
+            payload:
+              order_id: 1
+              status: cancellation_requested
+              total_cents: 1580
+              currency: EUR
+    order_cancelled:
+      summary: Annulation compensée.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: order_cancelled
+              payload:
+                $ref: "#/components/schemas/OrderOutcome"
+      examples:
+        - name: order_cancelled
+          summary: Annulation compensée.
+          payload:
+            event_id: 8fa7211a-02dc-47d6-a9cd-201703da0332
+            event_type: order_cancelled
+            schema_version: 1
+            event_time: "2026-12-17T10:00:02.000Z"
+            aggregate_id: "1"
+            correlation_id: fa91df0b-0892-431a-9e03-ba9ff2cc29eb
+            payload:
+              order_id: 1
+              status: cancelled
+              total_cents: 1580
+              currency: EUR
     order_confirmed:
       summary: Commande payée. C'est l'événement que compte le KPI des ventes.
       payload:
@@ -451,6 +515,33 @@ components:
               order_id: 2
               status: preparing
               previous_status: paid
+    payment_refunded:
+      summary: Remboursement simulé.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: payment_refunded
+              payload:
+                $ref: "#/components/schemas/Payment"
+      examples:
+        - name: payment_refunded
+          summary: Remboursement simulé.
+          payload:
+            event_id: 8fa7211a-02dc-47d6-a9cd-201703da0331
+            event_type: payment_refunded
+            schema_version: 1
+            event_time: "2026-12-17T10:00:01.000Z"
+            aggregate_id: "1"
+            correlation_id: fa91df0b-0892-431a-9e03-ba9ff2cc29eb
+            payload:
+              payment_id: 1
+              order_id: 1
+              amount_cents: 1580
+              currency: EUR
+              status: refunded
+              reason: null
     payment_succeeded:
       summary: Paiement accepté.
       payload:

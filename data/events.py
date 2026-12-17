@@ -10,9 +10,12 @@ TOPICS = {
     "order_confirmed": "orders.events",
     "order_failed": "orders.events",
     # Publié par Orders quand admin fait avancer une commande payée ; pas repris en curated (suivi, pas de vente).
+    "order_cancellation_requested": "orders.events",
+    "order_cancelled": "orders.events",
     "order_status_changed": "orders.events",
     # Format du service Payments : payment_id, order_id, amount_cents, currency, status, reason ; clé payment_id.
     "payment_succeeded": "payments.events",
+    "payment_refunded": "payments.events",
     "payment_failed": "payments.events",
     # available_quantity : disponible de la ligne produit/entrepôt après l'opération (physique moins réservé).
     "stock_reserved": "inventory.events",

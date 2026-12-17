@@ -37,6 +37,7 @@ producer = Producer({
 # Topic mapping
 TOPICS = {
     "payment_succeeded": "payments.events",
+    "payment_refunded": "payments.events",
     "payment_failed": "payments.events",
 }
 

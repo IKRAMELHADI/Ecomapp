@@ -73,9 +73,16 @@ services:
         plugins:
           - name: rate-limiting
             config: {minute: 10, policy: local, limit_by: ip}
+      - name: commercial-availability
+        methods: [GET]
+        paths: ["~/v1/availability/[0-9]+$"]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: {minute: 90, policy: local, limit_by: ip}
       - name: orders
         methods: [GET, POST]
-        paths: ["~/v1/orders(/[0-9]+(/status)?)?$"]
+        paths: ["~/v1/orders(/[0-9]+(/(status|pay|cancel|timeline))?)?$"]
         strip_path: false
         plugins: *jwt
 

@@ -63,7 +63,7 @@ class InventoryClient(HttpClient):
     def reserve(self, checkout, correlation_id=None):
         body = {name: checkout.request[name] for name in ("product_id", "warehouse_id", "quantity")}
         body["order_id"] = checkout.order_id
-        response = self.post("/v1/reservations", body, f"orders-reserve-{checkout.order_id}", correlation_id)
+        response = self.post("/v1/reservations", body, checkout.request.get("line_key", f"orders-reserve-{checkout.order_id}"), correlation_id)
         if response.status_code in (404, 409):
             raise StockRejected()
         reservation = result(response, ReservationResult)
@@ -92,10 +92,35 @@ class InventoryClient(HttpClient):
             raise DependencyUnavailable()
 
 
+    def restore(self, checkout, key):
+        res = result(self.post(f"/v1/reservations/{checkout.reservation_id}/restore", key=key,
+                               correlation_id=checkout.correlation_id), Restored)
+        self.validate(res, checkout)
+        if res.id != checkout.reservation_id:
+            raise DependencyUnavailable()
+
+
+class Restored(ReservationResult):
+    status: Literal["restored"]
+
+
+class Refunded(PaymentResult):
+    status: Literal["refunded"]
+
+
 class PaymentsClient(HttpClient):
+    def refund(self, checkout, key):
+        res = result(self.post(f"/v1/payments/{checkout.payment_id}/refund", key=key,
+                               correlation_id=checkout.correlation_id), Refunded)
+        if (res.id, res.order_id, res.amount_cents) != (checkout.payment_id, checkout.order_id, checkout.total_cents):
+            raise DependencyUnavailable()
+
     def pay(self, checkout, correlation_id=None):
         body = {"order_id": checkout.order_id, "amount_cents": checkout.total_cents, "currency": "EUR"}
-        payment = result(self.post("/v1/payments", body, f"orders-payment-{checkout.order_id}", correlation_id), PaymentResult)
+        if "demo_token" in checkout.request:
+            body["demo_token"] = checkout.request["demo_token"]
+        key = checkout.request.get("pay_key", f"orders-payment-{checkout.order_id}")
+        payment = result(self.post("/v1/payments", body, key, correlation_id), PaymentResult)
         if payment.order_id != checkout.order_id or payment.amount_cents != checkout.total_cents:
             raise DependencyUnavailable()
         return payment

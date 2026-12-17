@@ -4,9 +4,232 @@ info:
   title: AquaSave Orders
   version: 0.1.0
 paths:
+  /v1/availability/{product_id}:
+    get:
+      security: []
+      x-required-scope: public
+      parameters:
+      - in: path
+        name: product_id
+        required: true
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+      responses:
+        '200':
+          description: Disponibilité commerciale instantanée
+          content:
+            application/json:
+              schema:
+                properties:
+                  product_id:
+                    exclusiveMinimum: 0
+                    maximum: 2147483647
+                    title: Product Id
+                    type: integer
+                  availability:
+                    enum:
+                    - in_stock
+                    - low_stock
+                    - out_of_stock
+                    title: Availability
+                    type: string
+                  remaining_units:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    default: null
+                    title: Remaining Units
+                required:
+                - product_id
+                - availability
+                title: CommercialStock
+                type: object
+        '409':
+          description: Clé incompatible ou stock refusé
+        '422':
+          description: Données invalides
+        '500':
+          description: Erreur interne
+        '503':
+          description: Interruption rejouable
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+  /v1/orders/{order_id}/timeline:
+    get:
+      x-required-scope: admin
+      parameters:
+      - in: path
+        name: order_id
+        required: true
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+      responses:
+        '200':
+          description: Chronologie et Outbox
+          content:
+            application/json:
+              schema:
+                properties:
+                  correlation_id:
+                    format: uuid
+                    title: Correlation Id
+                    type: string
+                  items:
+                    items:
+                      additionalProperties: false
+                      properties:
+                        product_id:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Product Id
+                          type: integer
+                        quantity:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Quantity
+                          type: integer
+                        unit_price_cents:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Unit Price Cents
+                          type: integer
+                        product_name:
+                          title: Product Name
+                          type: string
+                        line_total_cents:
+                          title: Line Total Cents
+                          type: integer
+                        reservation_status:
+                          title: Reservation Status
+                          type: string
+                        reservation_id:
+                          anyOf:
+                          - format: uuid
+                            type: string
+                          - type: 'null'
+                          default: null
+                          title: Reservation Id
+                        allocation_strategy:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          default: null
+                          title: Allocation Strategy
+                      required:
+                      - product_id
+                      - quantity
+                      - unit_price_cents
+                      - product_name
+                      - line_total_cents
+                      - reservation_status
+                      title: AdminLine
+                      type: object
+                    title: Items
+                    type: array
+                  events:
+                    items:
+                      properties:
+                        event_id:
+                          format: uuid
+                          title: Event Id
+                          type: string
+                        event_type:
+                          title: Event Type
+                          type: string
+                        event_time:
+                          format: date-time
+                          title: Event Time
+                          type: string
+                        service:
+                          title: Service
+                          type: string
+                        product_id:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          title: Product Id
+                        status:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          title: Status
+                        published:
+                          title: Published
+                          type: boolean
+                        published_at:
+                          anyOf:
+                          - format: date-time
+                            type: string
+                          - type: 'null'
+                          title: Published At
+                        attempts:
+                          title: Attempts
+                          type: integer
+                      required:
+                      - event_id
+                      - event_type
+                      - event_time
+                      - service
+                      - product_id
+                      - status
+                      - published
+                      - published_at
+                      - attempts
+                      title: SagaEvent
+                      type: object
+                    title: Events
+                    type: array
+                  stage:
+                    title: Stage
+                    type: string
+                  status:
+                    title: Status
+                    type: string
+                  total_cents:
+                    title: Total Cents
+                    type: integer
+                  payment_status:
+                    title: Payment Status
+                    type: string
+                  interrupted_product_id:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    default: null
+                    title: Interrupted Product Id
+                required:
+                - correlation_id
+                - items
+                - events
+                - stage
+                - status
+                - total_cents
+                - payment_status
+                title: Timeline
+                type: object
+        '409':
+          description: Clé incompatible ou stock refusé
+        '422':
+          description: Données invalides
+        '500':
+          description: Erreur interne
+        '503':
+          description: Interruption rejouable
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
   /v1/orders:
     post:
-      summary: Commande EUR mono-produit avec validation Catalog
+      summary: Panier EUR multi-produits ou demande historique
       parameters:
       - in: header
         name: Idempotency-Key
@@ -16,15 +239,23 @@ paths:
           pattern: ^[!-~]{1,200}$
           minLength: 1
           maxLength: 200
+      - in: header
+        name: X-Checkout-Mode
+        schema:
+          type: string
+          enum:
+          - deferred
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateOrderRequest'
+              oneOf:
+              - $ref: '#/components/schemas/CreateOrderRequest'
+              - $ref: '#/components/schemas/CartRequest'
       responses:
         '201':
-          description: Commande créée, vérifier status paid ou payment_failed
+          description: Commande créée. Lire status et stage, dont awaiting_payment en mode deferred
           content:
             application/json:
               schema:
@@ -127,9 +358,13 @@ paths:
           type: string
           enum:
           - pending
+          - awaiting_payment
+          - cancellation_requested
           - paid
           - preparing
           - shipped
+          - out_for_delivery
+          - cancellation_in_progress
           - delivered
           - payment_failed
           - cancelled
@@ -252,6 +487,460 @@ paths:
           description: JWT absent ou invalide
         '403':
           description: Permission insuffisante
+  /v1/orders/{order_id}/pay:
+    post:
+      parameters:
+      - in: path
+        name: order_id
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          format: int32
+          maximum: 2147483647
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                token:
+                  enum:
+                  - demo_card_accepted
+                  - demo_card_declined
+                  - resume
+                  title: Token
+                  type: string
+                method:
+                  const: demo_card
+                  title: Method
+                  type: string
+              required:
+              - token
+              - method
+              title: PaymentChoice
+              type: object
+      responses:
+        '200':
+          description: État durable de la Saga
+          content:
+            application/json:
+              schema:
+                properties:
+                  items:
+                    items:
+                      additionalProperties: false
+                      properties:
+                        product_id:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Product Id
+                          type: integer
+                        quantity:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Quantity
+                          type: integer
+                        unit_price_cents:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Unit Price Cents
+                          type: integer
+                        product_name:
+                          title: Product Name
+                          type: string
+                        line_total_cents:
+                          title: Line Total Cents
+                          type: integer
+                        reservation_status:
+                          title: Reservation Status
+                          type: string
+                      required:
+                      - product_id
+                      - quantity
+                      - unit_price_cents
+                      - product_name
+                      - line_total_cents
+                      - reservation_status
+                      title: PublicLine
+                      type: object
+                    title: Items
+                    type: array
+                  delivery:
+                    anyOf:
+                    - properties:
+                        method:
+                          title: Method
+                          type: string
+                        status:
+                          title: Status
+                          type: string
+                        earliest:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          title: Earliest
+                        latest:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          title: Latest
+                        updated_at:
+                          format: date-time
+                          title: Updated At
+                          type: string
+                      required:
+                      - method
+                      - status
+                      - earliest
+                      - latest
+                      - updated_at
+                      title: Delivery
+                      type: object
+                    - type: 'null'
+                    default: null
+                  subtotal_cents:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    default: null
+                    title: Subtotal Cents
+                  shipping_cents:
+                    default: 0
+                    title: Shipping Cents
+                    type: integer
+                  payment_status:
+                    default: pending
+                    enum:
+                    - pending
+                    - succeeded
+                    - failed
+                    - refunded
+                    - not_started
+                    title: Payment Status
+                    type: string
+                  payment_method:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    default: null
+                    title: Payment Method
+                  correlation_id:
+                    anyOf:
+                    - format: uuid
+                      type: string
+                    - type: 'null'
+                    default: null
+                    title: Correlation Id
+                  product_name:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    default: null
+                    title: Product Name
+                  quantity:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    default: null
+                    title: Quantity
+                  order_id:
+                    title: Order Id
+                    type: integer
+                  created_at:
+                    format: date-time
+                    title: Created At
+                    type: string
+                  status:
+                    title: Status
+                    type: string
+                  stage:
+                    title: Stage
+                    type: string
+                  total_cents:
+                    title: Total Cents
+                    type: integer
+                  currency:
+                    const: EUR
+                    title: Currency
+                    type: string
+                  reservation_id:
+                    anyOf:
+                    - format: uuid
+                      type: string
+                    - type: 'null'
+                    title: Reservation Id
+                  payment_id:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Payment Id
+                  retryable:
+                    title: Retryable
+                    type: boolean
+                  allocation_strategy:
+                    anyOf:
+                    - enum:
+                      - SMARTSTOCK
+                      - FIRST_FIT
+                      - MAX_AVAILABLE
+                      type: string
+                    - type: 'null'
+                    default: null
+                    title: Allocation Strategy
+                required:
+                - order_id
+                - created_at
+                - status
+                - stage
+                - total_cents
+                - currency
+                - reservation_id
+                - payment_id
+                - retryable
+                title: OrderResponse
+                type: object
+        '409':
+          description: Clé incompatible ou stock refusé
+        '422':
+          description: Données invalides
+        '500':
+          description: Erreur interne
+        '503':
+          description: Interruption rejouable
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: orders:write
+  /v1/orders/{order_id}/cancel:
+    post:
+      parameters:
+      - in: path
+        name: order_id
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          format: int32
+          maximum: 2147483647
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-Saga-Step
+        schema:
+          type: string
+          enum:
+          - next
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: État durable de la Saga
+          content:
+            application/json:
+              schema:
+                properties:
+                  items:
+                    items:
+                      additionalProperties: false
+                      properties:
+                        product_id:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Product Id
+                          type: integer
+                        quantity:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Quantity
+                          type: integer
+                        unit_price_cents:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Unit Price Cents
+                          type: integer
+                        product_name:
+                          title: Product Name
+                          type: string
+                        line_total_cents:
+                          title: Line Total Cents
+                          type: integer
+                        reservation_status:
+                          title: Reservation Status
+                          type: string
+                      required:
+                      - product_id
+                      - quantity
+                      - unit_price_cents
+                      - product_name
+                      - line_total_cents
+                      - reservation_status
+                      title: PublicLine
+                      type: object
+                    title: Items
+                    type: array
+                  delivery:
+                    anyOf:
+                    - properties:
+                        method:
+                          title: Method
+                          type: string
+                        status:
+                          title: Status
+                          type: string
+                        earliest:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          title: Earliest
+                        latest:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          title: Latest
+                        updated_at:
+                          format: date-time
+                          title: Updated At
+                          type: string
+                      required:
+                      - method
+                      - status
+                      - earliest
+                      - latest
+                      - updated_at
+                      title: Delivery
+                      type: object
+                    - type: 'null'
+                    default: null
+                  subtotal_cents:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    default: null
+                    title: Subtotal Cents
+                  shipping_cents:
+                    default: 0
+                    title: Shipping Cents
+                    type: integer
+                  payment_status:
+                    default: pending
+                    enum:
+                    - pending
+                    - succeeded
+                    - failed
+                    - refunded
+                    - not_started
+                    title: Payment Status
+                    type: string
+                  payment_method:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    default: null
+                    title: Payment Method
+                  correlation_id:
+                    anyOf:
+                    - format: uuid
+                      type: string
+                    - type: 'null'
+                    default: null
+                    title: Correlation Id
+                  product_name:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    default: null
+                    title: Product Name
+                  quantity:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    default: null
+                    title: Quantity
+                  order_id:
+                    title: Order Id
+                    type: integer
+                  created_at:
+                    format: date-time
+                    title: Created At
+                    type: string
+                  status:
+                    title: Status
+                    type: string
+                  stage:
+                    title: Stage
+                    type: string
+                  total_cents:
+                    title: Total Cents
+                    type: integer
+                  currency:
+                    const: EUR
+                    title: Currency
+                    type: string
+                  reservation_id:
+                    anyOf:
+                    - format: uuid
+                      type: string
+                    - type: 'null'
+                    title: Reservation Id
+                  payment_id:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Payment Id
+                  retryable:
+                    title: Retryable
+                    type: boolean
+                  allocation_strategy:
+                    anyOf:
+                    - enum:
+                      - SMARTSTOCK
+                      - FIRST_FIT
+                      - MAX_AVAILABLE
+                      type: string
+                    - type: 'null'
+                    default: null
+                    title: Allocation Strategy
+                required:
+                - order_id
+                - created_at
+                - status
+                - stage
+                - total_cents
+                - currency
+                - reservation_id
+                - payment_id
+                - retryable
+                title: OrderResponse
+                type: object
+        '409':
+          description: Clé incompatible ou stock refusé
+        '422':
+          description: Données invalides
+        '500':
+          description: Erreur interne
+        '503':
+          description: Interruption rejouable
+        '401':
+          description: JWT absent ou invalide
+        '403':
+          description: Permission insuffisante
+      x-required-scope: orders:write
   /v1/orders/{order_id}/status:
     post:
       summary: 'Avancer une commande payée : en préparation, expédiée, livrée (admin)'
@@ -275,6 +964,7 @@ paths:
                   enum:
                   - preparing
                   - shipped
+                  - out_for_delivery
                   - delivered
                   title: Status
                   type: string
@@ -289,6 +979,123 @@ paths:
             application/json:
               schema:
                 properties:
+                  items:
+                    items:
+                      additionalProperties: false
+                      properties:
+                        product_id:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Product Id
+                          type: integer
+                        quantity:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Quantity
+                          type: integer
+                        unit_price_cents:
+                          exclusiveMinimum: 0
+                          maximum: 2147483647
+                          title: Unit Price Cents
+                          type: integer
+                        product_name:
+                          title: Product Name
+                          type: string
+                        line_total_cents:
+                          title: Line Total Cents
+                          type: integer
+                        reservation_status:
+                          title: Reservation Status
+                          type: string
+                      required:
+                      - product_id
+                      - quantity
+                      - unit_price_cents
+                      - product_name
+                      - line_total_cents
+                      - reservation_status
+                      title: PublicLine
+                      type: object
+                    title: Items
+                    type: array
+                  delivery:
+                    anyOf:
+                    - properties:
+                        method:
+                          title: Method
+                          type: string
+                        status:
+                          title: Status
+                          type: string
+                        earliest:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          title: Earliest
+                        latest:
+                          anyOf:
+                          - type: string
+                          - type: 'null'
+                          title: Latest
+                        updated_at:
+                          format: date-time
+                          title: Updated At
+                          type: string
+                      required:
+                      - method
+                      - status
+                      - earliest
+                      - latest
+                      - updated_at
+                      title: Delivery
+                      type: object
+                    - type: 'null'
+                    default: null
+                  subtotal_cents:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    default: null
+                    title: Subtotal Cents
+                  shipping_cents:
+                    default: 0
+                    title: Shipping Cents
+                    type: integer
+                  payment_status:
+                    default: pending
+                    enum:
+                    - pending
+                    - succeeded
+                    - failed
+                    - refunded
+                    - not_started
+                    title: Payment Status
+                    type: string
+                  payment_method:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    default: null
+                    title: Payment Method
+                  correlation_id:
+                    anyOf:
+                    - format: uuid
+                      type: string
+                    - type: 'null'
+                    default: null
+                    title: Correlation Id
+                  product_name:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    default: null
+                    title: Product Name
+                  quantity:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    default: null
+                    title: Quantity
                   order_id:
                     title: Order Id
                     type: integer
@@ -505,10 +1312,176 @@ components:
       - currency
       title: CreateOrderRequest
       type: object
-      description: Types JSON stricts ; quantity * unit_price_cents <= 2147483647. Prix fourni par le client et
-        valide par Catalog.
+    CartRequest:
+      additionalProperties: false
+      properties:
+        customer_id:
+          anyOf:
+          - exclusiveMinimum: 0
+            maximum: 2147483647
+            type: integer
+            format: int32
+            minimum: 1
+          - type: 'null'
+          default: null
+          title: Customer Id
+        currency:
+          const: EUR
+          title: Currency
+          type: string
+        items:
+          items:
+            additionalProperties: false
+            properties:
+              product_id:
+                exclusiveMinimum: 0
+                maximum: 2147483647
+                title: Product Id
+                type: integer
+              quantity:
+                exclusiveMinimum: 0
+                maximum: 2147483647
+                title: Quantity
+                type: integer
+              unit_price_cents:
+                exclusiveMinimum: 0
+                maximum: 2147483647
+                title: Unit Price Cents
+                type: integer
+            required:
+            - product_id
+            - quantity
+            - unit_price_cents
+            title: CartLine
+            type: object
+          maxItems: 50
+          minItems: 1
+          title: Items
+          type: array
+      required:
+      - currency
+      - items
+      title: CartRequest
+      type: object
     OrderResponse:
       properties:
+        items:
+          items:
+            additionalProperties: false
+            properties:
+              product_id:
+                exclusiveMinimum: 0
+                maximum: 2147483647
+                title: Product Id
+                type: integer
+              quantity:
+                exclusiveMinimum: 0
+                maximum: 2147483647
+                title: Quantity
+                type: integer
+              unit_price_cents:
+                exclusiveMinimum: 0
+                maximum: 2147483647
+                title: Unit Price Cents
+                type: integer
+              product_name:
+                title: Product Name
+                type: string
+              line_total_cents:
+                title: Line Total Cents
+                type: integer
+              reservation_status:
+                title: Reservation Status
+                type: string
+            required:
+            - product_id
+            - quantity
+            - unit_price_cents
+            - product_name
+            - line_total_cents
+            - reservation_status
+            title: PublicLine
+            type: object
+          title: Items
+          type: array
+        delivery:
+          anyOf:
+          - properties:
+              method:
+                title: Method
+                type: string
+              status:
+                title: Status
+                type: string
+              earliest:
+                anyOf:
+                - type: string
+                - type: 'null'
+                title: Earliest
+              latest:
+                anyOf:
+                - type: string
+                - type: 'null'
+                title: Latest
+              updated_at:
+                format: date-time
+                title: Updated At
+                type: string
+            required:
+            - method
+            - status
+            - earliest
+            - latest
+            - updated_at
+            title: Delivery
+            type: object
+          - type: 'null'
+          default: null
+        subtotal_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+          title: Subtotal Cents
+        shipping_cents:
+          default: 0
+          title: Shipping Cents
+          type: integer
+        payment_status:
+          default: pending
+          enum:
+          - pending
+          - succeeded
+          - failed
+          - refunded
+          - not_started
+          title: Payment Status
+          type: string
+        payment_method:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Payment Method
+        correlation_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Correlation Id
+        product_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Product Name
+        quantity:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+          title: Quantity
         order_id:
           title: Order Id
           type: integer
@@ -524,11 +1497,15 @@ components:
           type: string
           enum:
           - pending
+          - awaiting_payment
           - paid
           - preparing
           - shipped
+          - out_for_delivery
           - delivered
           - payment_failed
+          - cancellation_requested
+          - cancellation_in_progress
           - cancelled
         stage:
           title: Stage
@@ -544,6 +1521,10 @@ components:
           - product_not_found
           - product_archived
           - price_mismatch
+          - awaiting_payment
+          - refund_processing
+          - stock_restoration_processing
+          - cancelled
           description: Checkpoint durable de la Saga ; GET ne relance pas le parcours.
         total_cents:
           title: Total Cents
@@ -591,8 +1572,74 @@ components:
       - retryable
       title: OrderResponse
       type: object
+    Delivery:
+      properties:
+        method:
+          title: Method
+          type: string
+        status:
+          title: Status
+          type: string
+        earliest:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Earliest
+        latest:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Latest
+        updated_at:
+          format: date-time
+          title: Updated At
+          type: string
+      required:
+      - method
+      - status
+      - earliest
+      - latest
+      - updated_at
+      title: Delivery
+      type: object
     OrderListItem:
       properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PublicLine'
+          title: Items
+          type: array
+        delivery:
+          anyOf:
+          - $ref: '#/components/schemas/Delivery'
+          - type: 'null'
+          default: null
+        subtotal_cents:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+          title: Subtotal Cents
+        shipping_cents:
+          default: 0
+          title: Shipping Cents
+          type: integer
+        payment_status:
+          default: pending
+          enum:
+          - pending
+          - succeeded
+          - failed
+          - refunded
+          - not_started
+          title: Payment Status
+          type: string
+        payment_method:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Payment Method
         order_id:
           title: Order Id
           type: integer
@@ -631,6 +1678,44 @@ components:
       - total_cents
       - currency
       title: OrderListItem
+      type: object
+    PublicLine:
+      additionalProperties: false
+      properties:
+        product_id:
+          exclusiveMinimum: 0
+          maximum: 2147483647
+          title: Product Id
+          type: integer
+          format: int32
+          minimum: 1
+        quantity:
+          exclusiveMinimum: 0
+          maximum: 2147483647
+          title: Quantity
+          type: integer
+        unit_price_cents:
+          exclusiveMinimum: 0
+          maximum: 2147483647
+          title: Unit Price Cents
+          type: integer
+        product_name:
+          title: Product Name
+          type: string
+        line_total_cents:
+          title: Line Total Cents
+          type: integer
+        reservation_status:
+          title: Reservation Status
+          type: string
+      required:
+      - product_id
+      - quantity
+      - unit_price_cents
+      - product_name
+      - line_total_cents
+      - reservation_status
+      title: PublicLine
       type: object
     OrderListResponse:
       properties:
