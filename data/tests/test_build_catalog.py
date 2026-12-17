@@ -74,9 +74,34 @@ def test_empty_required_fields_raise_an_alert():
     states = {c["controle"]: c["etat"] for c in checks(entries, {"staging/events", "curated/olist/sales"}, set())}
     assert states == {
         "toute table Delta du lake est décrite": "OK",
-        "toute entrée du catalogue existe dans le lake": "OK",
+        "toute entrée attendue au démarrage existe dans le lake": "OK",
+        "entrées produites à la demande (profil olist, scripts de preuve)": "INFO",
         "origine, responsable, fréquence, exposition et conservation renseignés": "ALERTE",
     }
+
+
+def test_fresh_lake_only_alerts_on_tables_expected_at_startup():
+    entries = [entry("staging/events"), entry("curated/olist/sales", a_la_demande=True),
+               entry("consumption/preuve-paniers/*/alerts", a_la_demande=True)]
+
+    fresh = {c["controle"]: c for c in checks(entries, {"staging/events"}, set())}
+    assert fresh["toute entrée attendue au démarrage existe dans le lake"]["etat"] == "OK"
+    pending = fresh["entrées produites à la demande (profil olist, scripts de preuve)"]
+    assert pending["etat"] == "INFO"
+    assert pending["valeur"] == ("0 présentes sur 2, pas encore produites : "
+                                 "curated/olist/sales, consumption/preuve-paniers/*/alerts")
+
+    empty = {c["controle"]: c["etat"] for c in checks(entries, set(), set())}
+    assert empty["toute entrée attendue au démarrage existe dans le lake"] == "ALERTE"
+
+
+def test_catalog_marks_olist_and_proof_tables_as_on_demand():
+    on_demand = {e["chemin"] for e in load_entries() if e.get("a_la_demande")}
+
+    assert "curated/olist/sales" in on_demand
+    assert "consumption/preuve-paniers/*/alerts" in on_demand
+    assert not on_demand & {"raw/kafka_events", "curated/events/orders", "consumption/reco/aquasave_recommendations",
+                            "consumption/data_catalog"}
 
 
 def test_delta_metadata_reads_the_real_table(spark, tmp_path):

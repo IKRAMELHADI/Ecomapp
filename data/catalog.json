@@ -18,6 +18,7 @@
     },
     {
       "chemin": "raw/olist",
+      "a_la_demande": true,
       "zone": "raw",
       "format": "csv",
       "description": "Les 9 fichiers CSV du jeu Olist, déposés tels quels, avec un manifeste par dépôt.",
@@ -65,6 +66,7 @@
     },
     {
       "chemin": "staging/olist/categories",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Catégories de produits Olist et leur traduction en anglais.",
@@ -80,6 +82,7 @@
     },
     {
       "chemin": "staging/olist/customers",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Clients Olist, un identifiant par commande et une clé pseudonymisée par personne.",
@@ -95,6 +98,7 @@
     },
     {
       "chemin": "staging/olist/sellers",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Vendeurs Olist.",
@@ -110,6 +114,7 @@
     },
     {
       "chemin": "staging/olist/products",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Produits Olist avec leur catégorie et leurs dimensions.",
@@ -125,6 +130,7 @@
     },
     {
       "chemin": "staging/olist/orders",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Commandes Olist avec leur statut d'origine et leurs dates en UTC.",
@@ -140,6 +146,7 @@
     },
     {
       "chemin": "staging/olist/order_items",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Articles des commandes Olist.",
@@ -155,6 +162,7 @@
     },
     {
       "chemin": "staging/olist/payments",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Paiements des commandes Olist.",
@@ -170,6 +178,7 @@
     },
     {
       "chemin": "staging/olist/reviews",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Avis clients sur les commandes Olist.",
@@ -185,6 +194,7 @@
     },
     {
       "chemin": "staging/olist/geolocation",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Coordonnées des préfixes de codes postaux brésiliens.",
@@ -200,6 +210,7 @@
     },
     {
       "chemin": "staging/olist/_quarantine",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Lignes Olist rejetées par le staging, toutes tables confondues, avec leurs motifs.",
@@ -215,6 +226,7 @@
     },
     {
       "chemin": "staging/olist/_bilan",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Bilan de chaque lancement du staging Olist : lues, copies, chargées, quarantaine, signalées et motifs.",
@@ -275,6 +287,7 @@
     },
     {
       "chemin": "curated/olist/orders",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Une ligne par commande Olist, avec ses totaux et ses indicateurs métier.",
@@ -290,6 +303,7 @@
     },
     {
       "chemin": "curated/olist/sales",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Une ligne par article commandé, avec la commande et la catégorie du produit.",
@@ -305,6 +319,7 @@
     },
     {
       "chemin": "curated/olist/products",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Produits Olist avec leur catégorie en anglais.",
@@ -440,6 +455,7 @@
     },
     {
       "chemin": "consumption/t09/*/orders_per_minute",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve T09 (arrêt brutal et reprise), une par run.",
@@ -485,6 +501,7 @@
     },
     {
       "chemin": "consumption/preuve-alertes/*/alerts",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve des alertes (pic, arrêt brutal et reprise), une par run.",
@@ -500,6 +517,7 @@
     },
     {
       "chemin": "consumption/preuve-alertes/*/alerts_stock",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des alertes de stock créées par la preuve des alertes de pic, une par run, pour isoler la requête de stock des tables réelles.",
@@ -515,6 +533,7 @@
     },
     {
       "chemin": "consumption/preuve-stock-alertes/*/alerts_stock",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve de l'alerte « rupture proche » (exactitude, arrêt brutal et reprise, délai, débit), une par run.",
@@ -530,6 +549,7 @@
     },
     {
       "chemin": "consumption/preuve-stock-alertes/*/alerts",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des alertes de pic créées par la preuve de l'alerte « rupture proche », une par run, pour isoler la requête du pic des tables réelles. Vides : aucune commande n'est envoyée.",
@@ -606,6 +626,7 @@
     },
     {
       "chemin": "consumption/preuve-alertes/*/warehouse_fill",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables du remplissage des entrepôts créées par la preuve des alertes de pic, une par run, pour isoler la requête du remplissage des tables réelles.",
@@ -621,6 +642,7 @@
     },
     {
       "chemin": "consumption/preuve-alertes/*/cart_sessions",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des sessions de panier créées par la preuve des alertes de pic, une par run, pour isoler la requête des paniers des tables réelles.",
@@ -636,6 +658,7 @@
     },
     {
       "chemin": "consumption/preuve-stock-alertes/*/warehouse_fill",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables du remplissage des entrepôts créées par la preuve de l'alerte « rupture proche », une par run, pour isoler la requête du remplissage des tables réelles.",
@@ -651,6 +674,7 @@
     },
     {
       "chemin": "consumption/preuve-stock-alertes/*/cart_sessions",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des sessions de panier créées par la preuve de l'alerte « rupture proche », une par run, pour isoler la requête des paniers des tables réelles.",
@@ -666,6 +690,7 @@
     },
     {
       "chemin": "consumption/preuve-entrepots/*/warehouse_fill",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve de l'alerte « saturation proche » et du remplissage des entrepôts (exactitude, arrêt brutal et reprise, délai, débit), une par run.",
@@ -681,6 +706,7 @@
     },
     {
       "chemin": "consumption/preuve-entrepots/*/alerts",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des alertes de pic créées par la preuve du remplissage des entrepôts, une par run, pour isoler la requête du pic des tables réelles. Vides : aucune commande n'est envoyée.",
@@ -696,6 +722,7 @@
     },
     {
       "chemin": "consumption/preuve-entrepots/*/alerts_stock",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des alertes de stock créées par la preuve du remplissage des entrepôts, une par run, pour isoler la requête de stock des tables réelles. Vides : aucun mouvement de stock n'est envoyé.",
@@ -711,6 +738,7 @@
     },
     {
       "chemin": "consumption/preuve-entrepots/*/cart_sessions",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des sessions de panier créées par la preuve de l'alerte « saturation proche », une par run, pour isoler la requête des paniers des tables réelles.",
@@ -726,6 +754,7 @@
     },
     {
       "chemin": "consumption/preuve-streaming/*/orders_per_minute",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve du délai entre l'événement et le KPI, une par run et par intervalle de lot.",
@@ -741,6 +770,7 @@
     },
     {
       "chemin": "consumption/preuve-lag/*/orders_per_minute",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve de l'effet d'un réglage sur le lag, une par run et par configuration (partitions, intervalle de lot).",
@@ -756,6 +786,7 @@
     },
     {
       "chemin": "consumption/preuve-replication/*/orders_per_minute",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve du KPI calculé sur un cluster Kafka à trois brokers pendant la perte d'un broker, une par run.",
@@ -771,6 +802,7 @@
     },
     {
       "chemin": "raw/preuve-raw-staging/*/kafka_events",
+      "a_la_demande": true,
       "zone": "raw",
       "format": "delta",
       "description": "Tables de preuve de la zone raw (arrêt brutal et reprise), une par run.",
@@ -786,6 +818,7 @@
     },
     {
       "chemin": "staging/preuve-raw-staging/*/events",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Tables de preuve du staging des événements, une par run.",
@@ -801,6 +834,7 @@
     },
     {
       "chemin": "staging/preuve-raw-staging/*/quarantine_events",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Tables de preuve de la quarantaine des événements, une par run.",
@@ -816,6 +850,7 @@
     },
     {
       "chemin": "consumption/preuve-raw-staging/*/orders_per_minute",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve du KPI, dont les rejets sont comparés à la quarantaine, une par run.",
@@ -831,6 +866,7 @@
     },
     {
       "chemin": "consumption/olist_sales_daily",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "KPI Olist par date d'achat (UTC) et catégorie : commandes, articles, chiffre d'affaires et frais de port.",
@@ -876,6 +912,7 @@
     },
     {
       "chemin": "consumption/features/olist_products",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Feature store Olist : variables de chaque produit vendu, un instantané par mois (as_of) : catégorie, prix moyen, commandes sur 30, 90 et 365 jours et au total, première vente.",
@@ -891,6 +928,7 @@
     },
     {
       "chemin": "consumption/features/olist_copurchase",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Feature store Olist : paires de produits achetés dans une même commande, avec leur nombre de commandes, un instantané par mois (as_of).",
@@ -906,6 +944,7 @@
     },
     {
       "chemin": "consumption/reco/olist_evaluation",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Évaluation des modèles de recommandation sur une fiche produit Olist, face à la popularité : taux de réussite à 4 et 10 produits, intervalle de confiance, catégorie, couverture, décision.",
@@ -921,6 +960,7 @@
     },
     {
       "chemin": "consumption/reco/olist_recommendations",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Les 10 produits recommandés sur la fiche de chaque produit du catalogue Olist, avec leur raison (co_achat, categorie, populaire), au dernier instantané. product_id vide : la liste servie sans produit consulté.",
@@ -996,6 +1036,7 @@
     },
     {
       "chemin": "consumption/olist_quality",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Résultats de chaque contrôle du rapport de qualité Olist, avec leur seuil et leur état.",
@@ -1026,6 +1067,7 @@
     },
     {
       "chemin": "raw/preuve-curated-events/*/kafka_events",
+      "a_la_demande": true,
       "zone": "raw",
       "format": "delta",
       "description": "Tables raw de la preuve de la zone curated des événements, une par run.",
@@ -1041,6 +1083,7 @@
     },
     {
       "chemin": "staging/preuve-curated-events/*/events",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Tables de staging de la preuve de la zone curated des événements, une par run.",
@@ -1056,6 +1099,7 @@
     },
     {
       "chemin": "staging/preuve-curated-events/*/quarantine_events",
+      "a_la_demande": true,
       "zone": "staging",
       "format": "delta",
       "description": "Tables de quarantaine du staging de la preuve de la zone curated des événements, une par run.",
@@ -1071,6 +1115,7 @@
     },
     {
       "chemin": "curated/preuve-curated-events/*/orders",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Tables orders de la preuve de la zone curated des événements, une par run.",
@@ -1086,6 +1131,7 @@
     },
     {
       "chemin": "curated/preuve-curated-events/*/order_items",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Tables order_items de la preuve de la zone curated des événements, une par run.",
@@ -1101,6 +1147,7 @@
     },
     {
       "chemin": "curated/preuve-curated-events/*/products",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Tables products de la preuve de la zone curated des événements, une par run.",
@@ -1116,6 +1163,7 @@
     },
     {
       "chemin": "curated/preuve-curated-events/*/payments",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Tables payments de la preuve de la zone curated des événements, une par run.",
@@ -1131,6 +1179,7 @@
     },
     {
       "chemin": "curated/preuve-curated-events/*/stock_movements",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Tables stock_movements de la preuve de la zone curated des événements, une par run.",
@@ -1146,6 +1195,7 @@
     },
     {
       "chemin": "curated/preuve-curated-events/*/warehouse_states",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Tables warehouse_states de la preuve de la zone curated des événements, une par run.",
@@ -1161,6 +1211,7 @@
     },
     {
       "chemin": "curated/preuve-curated-events/*/quarantine",
+      "a_la_demande": true,
       "zone": "curated",
       "format": "delta",
       "description": "Tables quarantine de la preuve de la zone curated des événements, une par run.",
@@ -1176,6 +1227,7 @@
     },
     {
       "chemin": "consumption/preuve-curated-events/*/sales_daily",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des ventes par jour de la preuve de la zone curated, une par run.",
@@ -1191,6 +1243,7 @@
     },
     {
       "chemin": "consumption/preuve-curated-events/*/sales_daily_category",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des ventes par jour et catégorie de la preuve de la zone curated, une par run.",
@@ -1206,6 +1259,7 @@
     },
     {
       "chemin": "consumption/preuve-curated-events/*/orders_per_minute",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables du KPI temps réel de la preuve de la zone curated, comparées aux ventes par jour, une par run.",
@@ -1221,6 +1275,7 @@
     },
     {
       "chemin": "consumption/preuve-paiements/*/payment_failures",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve de l'alerte « échec de paiement » (exactitude, arrêt brutal et reprise, délai), une par run et par phase ; jusqu'au 14/12, aussi les tables écrites par l'ancienne requête Spark et les tables d'essai du consommateur.",
@@ -1236,6 +1291,7 @@
     },
     {
       "chemin": "consumption/preuve-paiements/*/payment_peaks",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve de l'alerte « pic d'échecs de paiement », une par run et par phase.",
@@ -1251,6 +1307,7 @@
     },
     {
       "chemin": "consumption/preuve-paiements/*/alerts",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Table vide au schéma de consumption/alerts, une par phase de la preuve des paiements : l'API Dashboard lit toujours la table des pics de commandes, et la preuve ne doit lui servir que ses propres alertes.",
@@ -1266,6 +1323,7 @@
     },
     {
       "chemin": "consumption/preuve-paniers/*/cart_sessions",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables de preuve de l'alerte « panier abandonné » et du taux d'abandon (exactitude, retards, arrêt brutal et reprise, fraîcheur avant et après), une par run et par intervalle de lot.",
@@ -1281,6 +1339,7 @@
     },
     {
       "chemin": "consumption/preuve-paniers/*/alerts",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des pics de commandes de la preuve des paniers : le job lance ses quatre requêtes, isolées des tables réelles ; l'API de la preuve lit celle-ci.",
@@ -1296,6 +1355,7 @@
     },
     {
       "chemin": "consumption/preuve-paniers/*/alerts_stock",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables des ruptures proches de la preuve des paniers, pour isoler la requête du stock des tables réelles.",
@@ -1311,6 +1371,7 @@
     },
     {
       "chemin": "consumption/preuve-paniers/*/warehouse_fill",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Tables du remplissage des entrepôts de la preuve des paniers, pour isoler la requête du remplissage des tables réelles.",
@@ -1326,6 +1387,7 @@
     },
     {
       "chemin": "consumption/preuve-paniers/*/orders_per_minute",
+      "a_la_demande": true,
       "zone": "consumption",
       "format": "delta",
       "description": "Table vide au schéma de consumption/orders_per_minute, une par phase de la preuve des paniers : /summary exige la table des KPI, et la preuve ne doit lire que ses propres données.",

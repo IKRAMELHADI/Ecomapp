@@ -113,12 +113,22 @@ def summarize(entry, metas, now):
 
 def checks(entries, found, csv_present):
     undescribed, missing = coverage(entries, found, csv_present)
+    # Le profil olist et les scripts de preuve ne tournent qu'à la demande : sur un lake neuf, leurs tables
+    # manquent sans que ce soit une panne.
+    on_demand = {e["chemin"] for e in entries if e.get("a_la_demande")}
+    pending = [p for p in missing if p in on_demand]
+    missing = [p for p in missing if p not in on_demand]
+    expected = len(entries) - len(on_demand)
     empty = incomplete(entries)
     return [
         {"controle": "toute table Delta du lake est décrite", "valeur": ", ".join(undescribed) or f"{len(found)} tables, toutes décrites",
          "etat": "ALERTE" if undescribed else "OK"},
-        {"controle": "toute entrée du catalogue existe dans le lake", "valeur": ", ".join(missing) or f"{len(entries)} entrées présentes",
+        {"controle": "toute entrée attendue au démarrage existe dans le lake", "valeur": ", ".join(missing) or f"{expected} entrées présentes",
          "etat": "ALERTE" if missing else "OK"},
+        {"controle": "entrées produites à la demande (profil olist, scripts de preuve)",
+         "valeur": f"{len(on_demand) - len(pending)} présentes sur {len(on_demand)}"
+                   + (f", pas encore produites : {', '.join(pending)}" if pending else ""),
+         "etat": "INFO"},
         {"controle": "origine, responsable, fréquence, exposition et conservation renseignés", "valeur": ", ".join(empty) or "tous renseignés",
          "etat": "ALERTE" if empty else "OK"},
     ]
