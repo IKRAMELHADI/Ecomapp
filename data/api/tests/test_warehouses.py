@@ -118,4 +118,5 @@ def test_missing_table_gives_503(table):
     response = client.get(URL, headers={"Authorization": f"Bearer {token(['logistics'])}"})
 
     assert response.status_code == 503
-    assert response.json() == {"detail": "table du remplissage des entrepôts indisponible"}
+    assert response.json() == {"type": "about:blank", "title": "Erreur de l'API Dashboard", "status": 503,
+                               "detail": "table du remplissage des entrepôts indisponible", "instance": URL}

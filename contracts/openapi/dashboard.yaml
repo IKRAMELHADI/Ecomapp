@@ -35,23 +35,27 @@ paths:
         "401":
           description: Jeton absent, invalide ou expiré.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
         "403":
           description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics."
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
         "422":
           description: Date mal formée.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "503":
           description: Table des KPI indisponible dans le lake.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
   /v1/dashboard/alerts:
     get:
       summary: >
@@ -86,23 +90,27 @@ paths:
         "401":
           description: Jeton absent, invalide ou expiré.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
         "403":
           description: "Rôle non autorisé. Rôles autorisés : admin, catalog_manager, analyst, logistics (ceux de /summary : même écran)."
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
         "422":
           description: Paramètre mal formé ou limit hors de 1 à 500.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "503":
           description: Table des alertes indisponible dans le lake.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
   /v1/dashboard/warehouses:
     get:
       summary: Remplissage de chaque entrepôt (onglet Logistique)
@@ -122,21 +130,21 @@ paths:
         "401":
           description: Jeton absent, invalide ou expiré.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
         "403":
           description: "Rôle non autorisé. Rôles autorisés : admin, analyst, logistics (ceux de GET /v1/warehouses dans la matrice de l'énoncé)."
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
         "503":
           description: Table du remplissage indisponible dans le lake.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
   /v1/recommendations:
     get:
       summary: Produits recommandés sur la fiche d'un produit du catalogue
@@ -180,19 +188,23 @@ paths:
         "401":
           description: Jeton envoyé, mais invalide ou expiré. Sans jeton, la route répond.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
         "422":
           description: product_id ou limit mal formé ou hors bornes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "503":
           description: >
             Recommandations indisponibles dans le lake : tables absentes ou en cours de réécriture, ou aucune liste
             à servir (sans commande confirmée, il n'y a pas encore de produits populaires).
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
 components:
   securitySchemes:
     bearerAuth:
@@ -510,9 +522,23 @@ components:
             $ref: "#/components/schemas/Recommendation"
         source:
           $ref: "#/components/schemas/TableSource"
-    Error:
+    Problem:
       type: object
-      required: [detail]
+      description: >
+        Format d'erreur commun de la plateforme (application/problem+json), le même que celui des services Orders,
+        Payments et Inventory.
+      required: [type, title, status, detail, instance]
       properties:
+        type:
+          type: string
+          const: about:blank
+        title:
+          type: string
+        status:
+          type: integer
         detail:
           type: string
+          description: Message lisible, à afficher tel quel.
+        instance:
+          type: string
+          description: Chemin de la route appelée.
