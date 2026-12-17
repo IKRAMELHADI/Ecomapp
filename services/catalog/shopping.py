@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from services.telemetry import propagation
+from .schema import schema
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -171,25 +171,22 @@ async def interpret(client, question):
         return None, "model_unavailable"
 
 
+async def catalog_products(request, variables):
+    # Même requête GraphQL que l'interface, exécutée dans le service : pas d'aller-retour réseau.
+    result = await schema.execute(CATALOG_QUERY, variable_values=variables, context_value={
+        "products": request.app.state.products, "telemetry": request.app.state.telemetry})
+    if result.errors:
+        raise ValueError("Invalid Catalog response")
+    return result.data["products"]
+
+
 async def search_catalog(request, category, terms):
-    url = request.app.state.upstreams["catalog"].rstrip("/") + "/graphql"
-    headers = {}
-    propagation.inject(headers)
     try:
-        response = await request.app.state.client.post(
-            url,
-            headers=headers,
-            json={"query": CATALOG_QUERY, "variables": {
-                "category": category,
-                "search": " ".join(terms) or None,
-            }},
-        )
-        response.raise_for_status()
-        payload = response.json()
-        if payload.get("errors") or not isinstance(payload["data"]["products"], list):
+        products = await catalog_products(request, {"category": category, "search": " ".join(terms) or None})
+        if not isinstance(products, list):
             raise ValueError("Invalid Catalog response")
-        return [CatalogProduct.model_validate(product) for product in payload["data"]["products"]]
-    except (httpx.HTTPError, AttributeError, ValueError, TypeError, KeyError):
+        return [CatalogProduct.model_validate(product) for product in products]
+    except (AttributeError, ValueError, TypeError, KeyError):
         raise HTTPException(503, "Catalog unavailable") from None
 
 

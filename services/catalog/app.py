@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+import httpx
 from pymongo import timeout
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
@@ -11,6 +12,7 @@ from services.security import graphql_policy
 from services.telemetry import install_telemetry
 
 from .schema import schema
+from .shopping import shop
 from .storage import connect, ensure_indexes, products_collection
 
 
@@ -21,10 +23,13 @@ async def lifespan(app):
         await run_in_threadpool(ensure_indexes, app.state.products)
         telemetry = app.state.telemetry
         telemetry.start("aquasave-catalog")
-        try:
-            yield
-        finally:
-            await telemetry.close()
+        # Client du modèle de l'assistant d'achat, s'il est configuré (SHOPPING_MODEL_*).
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10, connect=3), trust_env=False) as client:
+            app.state.client = client
+            try:
+                yield
+            finally:
+                await telemetry.close()
 
 
 async def context(request: Request):
@@ -59,4 +64,5 @@ async def health():
     return {"status": "ok"}
 
 
+app.add_api_route("/assistant/shopping", shop, methods=["POST"])
 install_telemetry(app, ready)

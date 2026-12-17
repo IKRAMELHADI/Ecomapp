@@ -200,6 +200,9 @@ services:
       CATALOG_MONGO_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
       CATALOG_MONGO_DB: aquasave
       OTEL_EXPORTER_OTLP_ENDPOINT: *otel
+      SHOPPING_MODEL_BASE_URL: ${SHOPPING_MODEL_BASE_URL:-}
+      SHOPPING_MODEL_NAME: ${SHOPPING_MODEL_NAME:-}
+      SHOPPING_MODEL_API_KEY: ${SHOPPING_MODEL_API_KEY:-}
     restart: unless-stopped
 
   inventory:
@@ -360,28 +363,38 @@ services:
       - ./data/seed:/app/data/seed:ro
     restart: "no"
 
+  # Kong sans base : routes, vérification du JWT, quotas, métriques et traces décrits dans gateway/kong.yml.
   gateway:
-    build:
-      context: .
-      dockerfile: services/gateway/Dockerfile
+    build: ./gateway
+    image: market-gateway
     container_name: market-gateway
     depends_on:
+      auth:
+        condition: service_healthy
       catalog:
         condition: service_started
     environment:
-      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
-      GATEWAY_UPSTREAM_TIMEOUT_SECONDS: ${GATEWAY_UPSTREAM_TIMEOUT_SECONDS:-25}
-      OTEL_EXPORTER_OTLP_ENDPOINT: *otel
-      PROMETHEUS_URL: http://prometheus:9090
-      CATALOG_API_URL: http://catalog:8000
-      ORDERS_API_URL: http://orders:8083
-      INVENTORY_API_URL: http://inventory:8081
-      PAYMENTS_API_URL: http://payments:8082
-      DASHBOARD_API_URL: http://dashboard-api:8000
-      AUTH_API_URL: http://auth:8084
-      SHOPPING_MODEL_BASE_URL: ${SHOPPING_MODEL_BASE_URL:-}
-      SHOPPING_MODEL_NAME: ${SHOPPING_MODEL_NAME:-}
-      SHOPPING_MODEL_API_KEY: ${SHOPPING_MODEL_API_KEY:-}
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET:?lancer scripts/init_env.py}
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /tmp/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8080
+      KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_ADMIN_LISTEN: "off"
+      KONG_NGINX_WORKER_PROCESSES: "1"
+      KONG_TRACING_INSTRUMENTATIONS: all
+      KONG_TRACING_SAMPLING_RATE: "1.0"
+      # Le quota par adresse vise le navigateur : l'adresse vient de l'en-tête posé par le nginx de l'interface,
+      # cru seulement depuis le réseau Docker et sans remonter la chaîne (un client ne peut pas la choisir).
+      KONG_TRUSTED_IPS: 172.16.0.0/12,192.168.0.0/16
+      KONG_REAL_IP_HEADER: X-Forwarded-For
+      KONG_REAL_IP_RECURSIVE: "off"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     restart: unless-stopped
 
   frontend:
@@ -389,7 +402,7 @@ services:
     container_name: market-frontend
     depends_on:
       gateway:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "127.0.0.1:${AQUASAVE_WEB_PORT:-5190}:80"
     restart: unless-stopped
@@ -750,6 +763,7 @@ services:
       INVENTORY_URL: http://inventory:8081
       LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-5}
       WAREHOUSE_FILL_THRESHOLD_PCT: ${WAREHOUSE_FILL_THRESHOLD_PCT:-90}
+      PROMETHEUS_URL: http://prometheus:9090
     ports:
       - "127.0.0.1:8010:8000"
     restart: unless-stopped
@@ -827,7 +841,7 @@ configs:
     content: |
       [
         {"targets": ["catalog:8000"], "labels": {"job": "catalog"}},
-        {"targets": ["gateway:8080"], "labels": {"job": "gateway"}},
+        {"targets": ["gateway:8100"], "labels": {"job": "gateway"}},
         {"targets": ["auth:8084"], "labels": {"job": "auth"}},
         {"targets": ["orders:8083"], "labels": {"job": "orders"}},
         {"targets": ["inventory:8081"], "labels": {"job": "inventory"}},

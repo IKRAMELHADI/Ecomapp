@@ -3,11 +3,12 @@ import os
 import unittest
 from unittest.mock import patch
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import httpx
 
-from services.gateway.app import create_app
-from services.gateway.shopping import ModelPlan, budget_from_question
+from services.catalog import shopping
+from services.catalog.shopping import ModelPlan, budget_from_question
 
 
 def catalog_product(identifier, name, category, price, *, active=True, description=None, attributes=None):
@@ -37,22 +38,25 @@ class ShoppingTests(unittest.TestCase):
             catalog_product("5", "Robinet du jardin", "Irrigation", 1200),
         ]
         self.enterContext(patch.dict(os.environ, {
-            "CATALOG_API_URL": "http://catalog.test",
             "SHOPPING_MODEL_BASE_URL": "",
             "SHOPPING_MODEL_NAME": "",
             "SHOPPING_MODEL_API_KEY": "",
-            "GATEWAY_ASSISTANT_LIMIT": "5",
-            "GATEWAY_WINDOW_SECONDS": "60",
         }))
-        self.client = self.enterContext(TestClient(create_app(httpx.MockTransport(self.upstream))))
+        self.enterContext(patch.object(shopping, "catalog_products", self.catalog))
+        app = FastAPI()
+        app.add_api_route("/assistant/shopping", shopping.shop, methods=["POST"])
+        app.state.client = httpx.AsyncClient(transport=httpx.MockTransport(self.upstream))
+        self.client = self.enterContext(TestClient(app))
+
+    async def catalog(self, request, variables):
+        self.assertIn("products(active: true", shopping.CATALOG_QUERY)
+        self.catalog_calls.append(variables)
+        if self.catalog_status != 200:
+            raise ValueError("Catalog unavailable")
+        return self.products
 
     def upstream(self, request):
         body = json.loads(request.content)
-        if request.url == "http://catalog.test/graphql":
-            self.assertNotIn("authorization", request.headers)
-            self.assertIn("products(active: true", body["query"])
-            self.catalog_calls.append(body["variables"])
-            return httpx.Response(self.catalog_status, json={"data": {"products": self.products}})
         if request.url == "https://model.test/v1/chat/completions":
             self.assertEqual(request.headers["authorization"], "Bearer key-for-test")
             self.provider_calls.append(body)
@@ -172,15 +176,11 @@ class ShoppingTests(unittest.TestCase):
         response = self.submit("un mousseur")
         self.assertEqual(response.status_code, 503)
 
-    def test_blank_question_and_quota(self):
+    def test_blank_question_and_vague_request(self):
+        # Le quota de l'assistant est appliqué par Kong (gateway/kong.yml), plus par le service.
         self.assertEqual(self.submit("   ").status_code, 422)
-        for _ in range(4):
-            self.assertEqual(self.submit("Bonjour !").json()["needs_detail"], True)
-        limited = self.submit("un mousseur")
-        self.assertEqual(limited.status_code, 429)
-        self.assertIn("Retry-After", limited.headers)
+        self.assertEqual(self.submit("Bonjour !").json()["needs_detail"], True)
         self.assertEqual(self.catalog_calls, [])
-        self.assertEqual(self.client.get("/health").status_code, 200)
 
     def test_french_budget_parsing(self):
         cases = {
