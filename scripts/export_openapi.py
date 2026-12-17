@@ -16,11 +16,13 @@ import yaml
 from openapi_spec_validator import validate
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT / "services"))
+# Copie du service Commandes : chaque service embarque la sienne, identique.
+sys.path.insert(0,str(ROOT / "services/orders-service"))
 from api_contract import describe
 
 DESTINATION = ROOT / "contracts/openapi"
 SERVICES = ("inventory", "payments", "orders")
+FOLDERS = {"inventory": "stock-service", "payments": "payment-service", "orders": "orders-service"}
 INT32_MAX = 2147483647
 
 # No lifespan/TestClient context: these generators must never open a DB pool.
@@ -51,9 +53,13 @@ with patch.object(socket.socket, "connect", forbidden), patch("socket.create_con
 '''
 
 
+def service_folder(service):
+    return ROOT / "services" / FOLDERS[service]
+
+
 def service_python(service):
     relative = "Scripts/python.exe" if os.name == "nt" else "bin/python"
-    return ROOT / "services" / service / ".venv" / relative
+    return service_folder(service) / ".venv" / relative
 
 
 def application_document(service, python=None):
@@ -64,7 +70,7 @@ def application_document(service, python=None):
                    if not k.startswith(("ORDERS_", "PAYMENTS_", "INVENTORY_", "DJANGO_"))}
     environment["PYTHONIOENCODING"] = "utf-8"
     result = subprocess.run(
-        [str(executable), "-I", "-B", "-c", CHILD, str(ROOT / "services" / service), service],
+        [str(executable), "-I", "-B", "-c", CHILD, str(service_folder(service)), service],
         cwd=ROOT, env=environment, capture_output=True, timeout=60,
     )
     if result.returncode:
@@ -205,14 +211,14 @@ def build_documents(payments_python=None, orders_python=None):
         match = re.search(r"CREATE TABLE " + re.escape(table) + r" \((.*?)\n\);", snapshot, re.S)
         if not match or any(not re.search(r"\b" + col + r" integer NOT NULL", match.group(1)) for col in columns):
             raise RuntimeError(f"SQL identifier types changed in {table}; review int32 contract")
-    documents = {"inventory": yaml.safe_load((ROOT / "services/inventory/openapi.yaml").read_text(encoding="utf-8")),
+    documents = {"inventory": yaml.safe_load((ROOT / "services/stock-service/openapi.yaml").read_text(encoding="utf-8")),
                  "payments": application_document("payments", payments_python),
                  "orders": application_document("orders", orders_python)}
     enrich_orders(documents["orders"])
     for service, document in documents.items():
         document["servers"] = [{"url": f"http://127.0.0.1:{dict(inventory=8081, payments=8082, orders=8083)[service]}"}]
         document["x-publication"] = {"generator": "scripts/export_openapi.py", "service": service,
-            "source": "services/inventory/openapi.yaml" if service == "inventory" else
+            "source": "services/stock-service/openapi.yaml" if service == "inventory" else
                       ("payments.main.create_app().openapi()" if service == "payments" else "orders.routers.order.openapi()"),
             "note": "JWT HS256 Gateway requis pour les routes /v1. Supervision sur le reseau interne."}
         if service == "inventory":

@@ -223,7 +223,7 @@ services:
     restart: unless-stopped
 
   inventory:
-    build: ./services/inventory
+    build: ./services/stock-service
     image: market-inventory
     container_name: market-inventory
     depends_on:
@@ -248,8 +248,7 @@ services:
 
   payments:
     build:
-      context: ./services
-      dockerfile: payments/Dockerfile
+      context: ./services/payment-service
     container_name: market-payments
     depends_on:
       postgres:
@@ -273,8 +272,7 @@ services:
   # Seul service qui en appelle d'autres : prix au Catalogue, réservation au Stock, encaissement au Paiement.
   orders:
     build:
-      context: ./services
-      dockerfile: orders/Dockerfile
+      context: ./services/orders-service
     container_name: market-orders
     depends_on:
       postgres:
@@ -310,7 +308,7 @@ services:
   # Relais Outbox : publient dans Kafka les événements écrits dans la même transaction que la donnée métier.
   orders-relay:
     build:
-      context: ./services/orders
+      context: ./services/orders-service
       dockerfile: Dockerfile.relay
     container_name: market-orders-relay
     depends_on:
@@ -326,7 +324,7 @@ services:
 
   payments-relay:
     build:
-      context: ./services/payments
+      context: ./services/payment-service
       dockerfile: Dockerfile.relay
     container_name: market-payments-relay
     depends_on:
@@ -341,7 +339,7 @@ services:
     restart: unless-stopped
 
   inventory-relay:
-    build: ./services/inventory
+    build: ./services/stock-service
     image: market-inventory
     container_name: market-inventory-relay
     depends_on:

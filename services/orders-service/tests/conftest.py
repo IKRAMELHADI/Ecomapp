@@ -77,9 +77,9 @@ def temporary_platform():
             "services/catalog","services/security.py","services/telemetry.py"],cwd=ROOT)
         with zipfile.ZipFile(io.BytesIO(snapshot)) as archive:
             archive.extractall(archive_dir.name)
-        jar=Path(os.environ.get("TEST_INVENTORY_JAR", ROOT/"services/inventory/target/inventory-0.1.0-SNAPSHOT-app.jar"))
+        jar=Path(os.environ.get("TEST_INVENTORY_JAR", ROOT/"services/stock-service/target/inventory-0.1.0-SNAPSHOT-app.jar"))
         assert jar.exists(),"Build the Inventory JAR before running Orders integration tests"
-        sources=list((ROOT/"services/inventory/src/main").rglob("*.java"))+list((ROOT/"services/inventory/src/main").rglob("*.properties"))
+        sources=list((ROOT/"services/stock-service/src/main").rglob("*.java"))+list((ROOT/"services/stock-service/src/main").rglob("*.properties"))
         assert jar.stat().st_mtime>=max(p.stat().st_mtime for p in sources),"Inventory JAR is stale; rebuild it"
         docker("run","-d","--pull=never","--name",name,"--label","purpose=aquasave-orders-test",
                "--mount","type=tmpfs,destination=/var/lib/postgresql/data,tmpfs-size=536870912",
@@ -141,14 +141,14 @@ def temporary_platform():
                                  INVENTORY_DB_PASSWORD=credentials["inventory_service"], INVENTORY_HOST="127.0.0.1", OUTBOX_ENABLED="false", INVENTORY_PORT=str(inventory_port))
                 java = str(Path(os.environ["JAVA_HOME"])/"bin/java.exe") if os.name=="nt" else "java"
                 args = [java, "-jar", str(jar), "--debug=false", "--logging.level.root=WARN"]
-                cwd = ROOT/"services/inventory"
+                cwd = ROOT/"services/stock-service"
                 probe = inventory_url + "/ready"
             elif service == "payments":
                 child_env.update(PAYMENTS_DB_HOST="127.0.0.1", PAYMENTS_DB_PORT=str(pg_port), PAYMENTS_DB_NAME="aquasave",
                                  PAYMENTS_DB_USER="payments_service", PAYMENTS_DB_PASSWORD=credentials["payments_service"])
                 args = [sys.executable, "-B", "-m", "uvicorn", "payments.main:create_app", "--factory", "--host", "127.0.0.1",
                       "--port", str(payments_port), "--no-access-log", "--log-level", "warning"]
-                cwd = ROOT/"services/payments"
+                cwd = ROOT/"services/payment-service"
                 probe = payments_url + "/openapi.json"
             else:  # catalog
                 child_env.update(

@@ -60,7 +60,7 @@ class ContractTests(unittest.TestCase):
             export.validate_document(document)
 
     def test_inventory_operations_match_real_controllers(self):
-        directory = ROOT / "services/inventory/src/main/java/fr/aquasave/inventory/controller"
+        directory = ROOT / "services/stock-service/src/main/java/fr/aquasave/inventory/controller"
         actual = set()
         for name in ("InventoryController.java", "ReservationController.java"):
             actual.update((path, method.lower()) for method, path in re.findall(
@@ -104,7 +104,7 @@ class ContractTests(unittest.TestCase):
                          ["x-required-scope"], "inventory:write")
 
     def test_inventory_schemas_match_dto_fields_and_integer_constraints(self):
-        directory = ROOT / "services/inventory/src/main/java/fr/aquasave/inventory/dto"
+        directory = ROOT / "services/stock-service/src/main/java/fr/aquasave/inventory/dto"
         schemas = self.documents["inventory"]["components"]["schemas"]
         for java, name in {"CreateWarehouseRequest": "CreateWarehouse", "CreateStockRequest": "CreateStock",
                            "UpdateStockRequest": "UpdateStock", "CreateReservationRequest": "CreateReservation",
@@ -245,7 +245,7 @@ with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers
 '''}
         for service, case in cases.items():
             result = subprocess.run([str(export.service_python(service)), "-I", "-B", "-c", common + case,
-                                     str(ROOT / "services" / service)], capture_output=True, timeout=60)
+                                     str(export.service_folder(service))], capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 0, service + ": " + result.stderr.decode(errors="replace"))
 
 
@@ -254,7 +254,7 @@ with patch("orders.clients.runtime.get_runtime",forbidden),patch("orders.routers
 import os,sys,time,jwt
 from pathlib import Path
 os.environ["AQUASAVE_JWT_SECRET"]="x"*48
-sys.path.insert(0,str(Path(sys.argv[1]).parent))
+sys.path.insert(0,sys.argv[1])
 from aquasave_runtime import authorize,bearer,ISSUER,AUDIENCE
 def token(subject,roles,**over):
     now=int(time.time())
@@ -296,7 +296,7 @@ claims=jwt.decode(bearer("u",["admin"]).removeprefix("Bearer "),options=dict(ver
 assert claims["roles"]==["admin"] and "role" not in claims
 '''
         result = subprocess.run([str(export.service_python("payments")), "-I", "-B", "-c", case,
-                                 str(ROOT / "services" / "payments")], capture_output=True, timeout=60)
+                                 str(export.service_folder("payments"))], capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
 
 

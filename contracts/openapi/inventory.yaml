@@ -931,7 +931,7 @@ components:
 x-publication:
   generator: scripts/export_openapi.py
   service: inventory
-  source: services/inventory/openapi.yaml
+  source: services/stock-service/openapi.yaml
   note: JWT HS256 Gateway requis pour les routes /v1. Supervision sur le reseau interne.
 security:
 - gatewayJWT: []
