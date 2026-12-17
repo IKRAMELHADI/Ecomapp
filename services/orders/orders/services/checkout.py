@@ -15,6 +15,10 @@ def response(checkout):
                          retryable=checkout.stage not in ("confirmed", "released", "stock_rejected", "product_not_found", "product_archived", "price_mismatch"))
 
 
+# Suite après le paiement : chaque statut n'est atteint que depuis le précédent.
+PREVIOUS = {"preparing": "paid", "shipped": "preparing", "delivered": "shipped"}
+
+
 class CheckoutService:
     def __init__(self, runtime):
         self.runtime = runtime
@@ -27,6 +31,22 @@ class CheckoutService:
                 if checkout is None:
                     raise OrderError(404, "Commande introuvable.")
                 return response(checkout)
+
+    def advance_status(self, order_id, status):
+        with self.runtime.pool.connection() as connection:
+            repository = OrderRepository(connection)
+            with connection.transaction():
+                checkout = repository.by_id(order_id)
+                if checkout is None:
+                    raise OrderError(404, "Commande introuvable.")
+                # Demande rejouée : la commande y est déjà, rien à publier de plus.
+                if checkout.status == status:
+                    return response(checkout)
+                if not repository.set_status(order_id, PREVIOUS[status], status):
+                    raise OrderError(409, f"Une commande au statut {checkout.status} ne peut pas passer à {status}.")
+                repository.write_outbox("order_status_changed", order_id, checkout.correlation_id, {
+                    "order_id": order_id, "status": status, "previous_status": PREVIOUS[status]})
+            return response(repository.by_id(order_id))
 
     def create(self, body, key):
         with self.runtime.pool.connection() as connection:

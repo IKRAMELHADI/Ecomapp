@@ -45,6 +45,8 @@ channels:
         $ref: "#/components/messages/order_confirmed"
       order_failed:
         $ref: "#/components/messages/order_failed"
+      order_status_changed:
+        $ref: "#/components/messages/order_status_changed"
   payments:
     address: payments.events
     description: Publié par Payments, une fois par paiement.
@@ -281,6 +283,18 @@ components:
         capacity_units:
           type: integer
           minimum: 1
+    OrderStatusChanged:
+      type: object
+      required: [order_id, status, previous_status]
+      properties:
+        order_id:
+          $ref: "#/components/schemas/Id"
+        status:
+          type: string
+          enum: [preparing, shipped, delivered]
+        previous_status:
+          type: string
+          enum: [paid, preparing, shipped]
     CatalogProduct:
       type: object
       required: [product_id, name, category, price_cents, active]
@@ -414,6 +428,29 @@ components:
               total_cents: 26970
               currency: EUR
               reason: payment_failed
+    order_status_changed:
+      summary: Commande payée avancée par un administrateur (en préparation, expédiée, livrée), via l'Outbox d'Orders.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: order_status_changed
+              payload:
+                $ref: "#/components/schemas/OrderStatusChanged"
+      examples:
+        - name: en-preparation
+          payload:
+            event_id: 5b6c7d8e-9f01-4a2b-8c3d-4e5f60718293
+            event_type: order_status_changed
+            schema_version: 1
+            event_time: "2026-12-17T11:00:00.000Z"
+            aggregate_id: "2"
+            correlation_id: 6c7d8e9f-0a1b-4c2d-9e3f-50617283a4b5
+            payload:
+              order_id: 2
+              status: preparing
+              previous_status: paid
     payment_succeeded:
       summary: Paiement accepté.
       payload:

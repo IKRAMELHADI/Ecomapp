@@ -88,6 +88,8 @@ def _authorize(headers, service, method, identity=None):
             if identity is not None:
                 identity["customer_id"] = customer_id
         scopes = set().union(*(SCOPES.get(role, set()) for role in known))
+        if identity is not None:
+            identity["roles"] = known
     permission = "read" if method in ("GET", "HEAD") else "write"
     return None if f"{service}:{permission}" in scopes else 403
 

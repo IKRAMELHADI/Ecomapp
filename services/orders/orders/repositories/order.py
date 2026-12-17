@@ -80,6 +80,10 @@ class OrderRepository:
                                         (status,checkout.order_id,checkout.order_created_at))
         return self.load(checkout.idempotency_key)
 
+    def set_status(self, order_id, current, status):
+        return self.connection.execute("UPDATE orders.orders SET status=%s WHERE id=%s AND status=%s",
+                                        (status, order_id, current)).rowcount == 1
+
     def update_request(self, key, request):
         with self.connection.transaction():
             self.connection.execute("UPDATE orders.checkout_requests SET request=%s, updated_at=NOW() WHERE idempotency_key=%s",

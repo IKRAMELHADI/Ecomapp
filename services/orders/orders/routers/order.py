@@ -12,7 +12,7 @@ from psycopg.errors import InsufficientPrivilege, UndefinedColumn, UndefinedTabl
 from psycopg_pool import PoolClosed, PoolTimeout, TooManyRequests
 
 from orders.clients.runtime import get_runtime
-from orders.schemas.order import CreateOrderRequest, OrderResponse, OrderListParams, OrderListResponse, OrderListItem, CustomerRegistration, CustomerCreated
+from orders.schemas.order import CreateOrderRequest, OrderResponse, OrderListParams, OrderListResponse, OrderListItem, CustomerRegistration, CustomerCreated, OrderStatusUpdate
 from orders.repositories.order import OrderRepository
 from orders.services.checkout import CheckoutService
 from orders.services.errors import OrderError
@@ -92,6 +92,22 @@ def get_order(request,order_id):
     return JsonResponse(CheckoutService(get_runtime()).get(int(order_id), customer_id=getattr(request, "auth_customer_id", None)).model_dump(mode="json"))
 
 
+@csrf_exempt
+@errors
+def change_status(request,order_id):
+    if request.method!="POST":
+        return method_error(request,"POST")
+    if "admin" not in getattr(request,"auth_roles",()):
+        logging.getLogger("aquasave.auth").warning("access_denied service=orders method=POST path=%s status=403",request.path)
+        return problem(request,403,"Seul un administrateur fait avancer une commande.")
+    if request.content_type!="application/json":
+        return problem(request,415,"Un corps application/json est requis.")
+    if len(order_id)>10 or not order_id.isascii() or not order_id.isdecimal() or not 0<int(order_id)<=2147483647:
+        return problem(request,422,"Identifiant invalide.")
+    status=OrderStatusUpdate.model_validate_json(request.body).status
+    return JsonResponse(CheckoutService(get_runtime()).advance_status(int(order_id),status).model_dump(mode="json"))
+
+
 @errors
 def list_orders(request):
     if request.method!="GET":
@@ -154,5 +170,12 @@ def openapi(request):
                 "responses":{"201":{"description":"Client et compte créés","content":{"application/json":{"schema":CustomerCreated.model_json_schema()}}},
                              "409":{"description":"Identifiant ou e-mail déjà utilisé"},"422":{"description":"Données invalides"},
                              "503":{"description":"Auth ou PostgreSQL indisponible, rien n'est enregistré"}}}},
+            "/v1/orders/{order_id}/status":{"post":{"summary":"Avancer une commande payée : en préparation, expédiée, livrée (admin)",
+                "parameters":[{"in":"path","name":"order_id","required":True,"schema":{"type":"integer","minimum":1}}],
+                "requestBody":{"required":True,"content":{"application/json":{"schema":OrderStatusUpdate.model_json_schema()}}},
+                "responses":{"200":{"description":"Commande au nouveau statut, ou déjà à ce statut","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},
+                             "403":{"description":"Rôle autre qu'admin"},"404":{"description":"Commande introuvable"},
+                             "409":{"description":"Statut actuel incompatible (paid → preparing → shipped → delivered)"},
+                             "422":{"description":"Données invalides"},"503":{"description":"Interruption rejouable"}}}},
             "/v1/orders/{order_id}":{"get":{"parameters":[{"in":"path","name":"order_id","required":True,"schema":{"type":"integer","minimum":1}}],
                 "responses":{"200":{"description":"Avancement de la commande","content":{"application/json":{"schema":OrderResponse.model_json_schema()}}},"404":{"description":"Commande introuvable"},**errors}}}}}, "orders"))

@@ -69,7 +69,7 @@ services:
             config: {minute: 10, policy: local, limit_by: ip}
       - name: orders
         methods: [GET, POST]
-        paths: ["~/v1/orders(/[0-9]+)?$"]
+        paths: ["~/v1/orders(/[0-9]+(/status)?)?$"]
         strip_path: false
         plugins: *jwt
 

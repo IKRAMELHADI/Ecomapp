@@ -393,6 +393,32 @@ def test_customer_ownership_and_idempotence(client):
     assert client.get("/v1/orders", **missing).status_code == 403
 
 
+def test_admin_advances_a_paid_order_through_the_outbox(client, inspect):
+    from aquasave_runtime import bearer
+
+    def advance(order_id, status, role="admin"):
+        return client.post(f"/v1/orders/{order_id}/status", data=json.dumps({"status": status}),
+                           content_type="application/json", HTTP_AUTHORIZATION=bearer("tests", [role]))
+
+    paid = order(client).json()
+    failed = order(client, key="declined", quantity=27)
+    assert advance(paid["order_id"], "shipped").status_code == 409
+    for status in ("preparing", "shipped", "delivered"):
+        response = advance(paid["order_id"], status)
+        assert response.status_code == 200 and response.json()["status"] == status
+    # Rejouée, la dernière demande ne publie rien de plus.
+    assert advance(paid["order_id"], "delivered").status_code == 200
+    assert inspect("""SELECT payload->>'previous_status', payload->>'status' FROM orders.outbox
+                      WHERE event_type='order_status_changed' ORDER BY event_time""") == [
+        ("paid", "preparing"), ("preparing", "shipped"), ("shipped", "delivered")]
+    assert advance(paid["order_id"], "preparing", role="logistics").status_code == 403
+    assert advance(paid["order_id"], "preparing", role="analyst").status_code == 403
+    if failed.status_code == 201:
+        assert advance(failed.json()["order_id"], "preparing").status_code == 409
+    assert advance(999999, "preparing").status_code == 404
+    assert advance(paid["order_id"], "cancelled").status_code == 422
+
+
 def test_persistent_registration_login_and_checkout(client, inspect):
     from aquasave_runtime import bearer
 

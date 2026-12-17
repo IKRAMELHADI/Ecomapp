@@ -36,6 +36,11 @@ class OrderResponse(BaseModel):
     allocation_strategy: Literal["SMARTSTOCK","FIRST_FIT","MAX_AVAILABLE"] | None = None
 
 
+class OrderStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["preparing", "shipped", "delivered"]
+
+
 class OrderListParams(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     cursor: Optional[PositiveInt] = Field(default=None, description="Order ID cursor for pagination (exclusive)")

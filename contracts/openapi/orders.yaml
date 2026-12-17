@@ -252,6 +252,112 @@ paths:
           description: JWT absent ou invalide
         '403':
           description: Permission insuffisante
+  /v1/orders/{order_id}/status:
+    post:
+      summary: 'Avancer une commande payée : en préparation, expédiée, livrée (admin)'
+      parameters:
+      - in: path
+        name: order_id
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          format: int32
+          maximum: 2147483647
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                status:
+                  enum:
+                  - preparing
+                  - shipped
+                  - delivered
+                  title: Status
+                  type: string
+              required:
+              - status
+              title: OrderStatusUpdate
+              type: object
+      responses:
+        '200':
+          description: Commande au nouveau statut, ou déjà à ce statut
+          content:
+            application/json:
+              schema:
+                properties:
+                  order_id:
+                    title: Order Id
+                    type: integer
+                  created_at:
+                    format: date-time
+                    title: Created At
+                    type: string
+                  status:
+                    title: Status
+                    type: string
+                  stage:
+                    title: Stage
+                    type: string
+                  total_cents:
+                    title: Total Cents
+                    type: integer
+                  currency:
+                    const: EUR
+                    title: Currency
+                    type: string
+                  reservation_id:
+                    anyOf:
+                    - format: uuid
+                      type: string
+                    - type: 'null'
+                    title: Reservation Id
+                  payment_id:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Payment Id
+                  retryable:
+                    title: Retryable
+                    type: boolean
+                  allocation_strategy:
+                    anyOf:
+                    - enum:
+                      - SMARTSTOCK
+                      - FIRST_FIT
+                      - MAX_AVAILABLE
+                      type: string
+                    - type: 'null'
+                    default: null
+                    title: Allocation Strategy
+                required:
+                - order_id
+                - created_at
+                - status
+                - stage
+                - total_cents
+                - currency
+                - reservation_id
+                - payment_id
+                - retryable
+                title: OrderResponse
+                type: object
+        '403':
+          description: Permission insuffisante
+        '404':
+          description: Commande introuvable
+        '409':
+          description: Statut actuel incompatible (paid → preparing → shipped → delivered)
+        '422':
+          description: Données invalides
+        '503':
+          description: Interruption rejouable
+        '401':
+          description: JWT absent ou invalide
+      x-required-scope: orders:write
   /v1/orders/{order_id}:
     get:
       parameters:

@@ -8,6 +8,10 @@ const ORDER_STATUS = {
   pending: 'En attente', paid: 'Payée', preparing: 'En préparation', shipped: 'Expédiée',
   delivered: 'Livrée', payment_failed: 'Paiement en échec', cancelled: 'Annulée',
 }
+// Suite d'une commande payée, avancée par admin : statut suivant et libellé du bouton.
+const NEXT_STATUS = {
+  paid: ['preparing', 'Préparer'], preparing: ['shipped', 'Expédier'], shipped: ['delivered', 'Livrer'],
+}
 const formatMoney = (cents, currency) => new Intl.NumberFormat('fr-FR', {
   style: 'currency', currency,
 }).format(cents / 100)
@@ -194,7 +198,7 @@ export function LogisticsPage({ session }) {
   </Page>
 }
 
-function OrdersData({ token, customerId, canCreate }) {
+function OrdersData({ token, customerId, canCreate, canAdvance }) {
   const [cursors, setCursors] = useState([])
   const cursor = cursors.at(-1)
   const [revision, refresh] = useState(0)
@@ -208,6 +212,20 @@ function OrdersData({ token, customerId, canCreate }) {
     `/v1/orders?limit=25${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`, token, signal,
   ), [token, cursor, revision])
   const product = products.value?.find(item => item.product_id === productId)
+
+  async function advance(order) {
+    const [status] = NEXT_STATUS[order.status]
+    setError('')
+    try {
+      const updated = await api(`/v1/orders/${order.order_id}/status`, token, undefined, {
+        method: 'POST', body: JSON.stringify({ status }), headers: { 'Content-Type': 'application/json' },
+      })
+      setResult(updated)
+    } catch (failure) {
+      setError(errorText(failure))
+    }
+    refresh(value => value + 1)
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -267,12 +285,14 @@ function OrdersData({ token, customerId, canCreate }) {
       <div className="list-heading"><h2>Commandes</h2></div>
       <Result state={orders}>{page => page.items.length ? <>
         <div className="table-scroll"><table>
-          <thead><tr><th>Commande</th>{customerId == null && <th>Client</th>}<th>Statut</th><th>Date</th><th>Total</th></tr></thead>
+          <thead><tr><th>Commande</th>{customerId == null && <th>Client</th>}<th>Statut</th><th>Date</th><th>Total</th>{canAdvance && <th>Suivi</th>}</tr></thead>
           <tbody>{page.items.map(order => <tr key={order.order_id}>
             <td>{order.order_id}</td>{customerId == null && <td>{order.customer_id}</td>}
             <td>{ORDER_STATUS[order.status] ?? order.status}</td>
             <td>{new Date(order.created_at).toLocaleString('fr-FR')}</td>
             <td>{formatMoney(order.total_cents, order.currency)}</td>
+            {canAdvance && <td>{NEXT_STATUS[order.status] && <button className="plain" onClick={() => advance(order)}>
+              {NEXT_STATUS[order.status][1]}</button>}</td>}
           </tr>)}</tbody>
         </table></div>
         <div className="integration-note">
@@ -292,6 +312,6 @@ export function OrdersPage({ session }) {
   </>
   // analyst et logistics lisent les commandes ; seul admin en crée depuis l'espace interne.
   return <Page title="Orders">
-    <OrdersData token={session.token} canCreate={session.role === 'admin'} />
+    <OrdersData token={session.token} canCreate={session.role === 'admin'} canAdvance={session.role === 'admin'} />
   </Page>
 }

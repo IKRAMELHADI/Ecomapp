@@ -32,6 +32,7 @@ def guard(get_response):
         error = authorize([request.headers.get("Authorization","")], "orders", request.method, identity=identity,
                           path=request.path)
         request.auth_customer_id = identity.get("customer_id")
+        request.auth_roles = identity.get("roles", [])
         if error:
             response = JsonResponse({"status": error}, status=error)
             if error == 401:
