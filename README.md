@@ -1,5 +1,26 @@
 # AquaSave — Smart Water Conservation Marketplace
 
+
+## Démarrer depuis un clone vierge
+
+Installer Python 3 et Docker avec Compose v2, puis exécuter depuis la
+racine du clone :
+
+```bash
+bash scripts/start-aquasave.sh --web
+```
+
+Ouvrir http://127.0.0.1:5190. Ce mode prépare les secrets locaux et
+démarre MongoDB, Catalog, la Gateway et React. Il charge les 24 produits
+canoniques et laisse Kafka et Spark arrêtés si le projet est neuf.
+
+Le mode `--commerce` ajoute PostgreSQL, Inventory, Payments, Orders,
+Kafka KRaft et les relais. Le mode `--full` ajoute le Lakehouse, les flux
+Data, le Dashboard et la supervision. Ces deux modes sont des étapes
+supplémentaires à lancer lorsque le Mac a de la marge. Pour reprendre
+le volume de la soutenance existante, utiliser le lanceur du jury et
+ses secrets privés. [Guide de lancement et état des vérifications](docs/integration/publication.md)
+
 ## Lancer Catalog depuis le terminal VS Code
 
 Ouvrir le dossier Ecomapp. Le service utilise Python, FastAPI, Strawberry et PyMongo.

@@ -121,7 +121,9 @@ for (const p of products) {
   if (existing && (existing.source !== p.source || existing.sku !== p.sku))
     throw new Error('Identifiant produit deja utilise par une autre source : ' + p.product_id);
 }
-collection.createIndex({product_id:1},{unique:true,name:'uq_product_id'});
+const uniqueId = collection.getIndexes().some(i => i.unique && !i.sparse && !i.partialFilterExpression
+  && Object.keys(i.key).length === 1 && i.key.product_id === 1);
+if (!uniqueId) collection.createIndex({product_id:1},{unique:true,name:'uq_product_id'});
 let created=0;
 for (const p of products) {
   const r=collection.updateOne({product_id:p.product_id,source:p.source,sku:p.sku},{$setOnInsert:p},{upsert:true});
@@ -146,22 +148,25 @@ def main(argv=None):
     parser.add_argument("--apply", action="store_true", help="Insérer dans MongoDB et initialiser les stocks via Inventory")
     parser.add_argument("--inventory-url", default="http://127.0.0.1:8081")
     parser.add_argument("--mongo-container", default="aquasave-mongo")
+    parser.add_argument("--catalog-only", action="store_true", help="Charger uniquement les produits dans MongoDB")
     args = parser.parse_args(argv)
     try:
         data = validate(json.loads(DATA.read_text(encoding="utf-8")))
         print(f"Catalogue valide : {len(data['products'])} produits, "
-              f"{sum(s['quantity'] for s in data['inventory'])} unités initiales, photos à ajouter.")
+              f"{sum(s['quantity'] for s in data['inventory'])} unités initiales.")
         if not args.apply:
             print("Aucune écriture. Utiliser --apply pour charger les données de démonstration.")
             return 0
-        api(args.inventory_url, "/v1/warehouses")
+        if not args.catalog_only:
+            api(args.inventory_url, "/v1/warehouses")
         # Reuse the repository's tested literal .env reader without executing its validator.
         spec = importlib.util.spec_from_file_location("settings_reader", ROOT / "artifacts/validation/PG-T06/verify_development.py")
         reader = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(reader)
         settings = reader.load_settings(ROOT / ".env")
         print("MongoDB :", insert_mongo(data, settings, args.mongo_container))
-        print("Inventory :", initialize_inventory(data, args.inventory_url))
+        if not args.catalog_only:
+            print("Inventory :", initialize_inventory(data, args.inventory_url))
         return 0
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, StopIteration, subprocess.TimeoutExpired) as error:
         # Never echo .env contents, passwords or raw database diagnostics.

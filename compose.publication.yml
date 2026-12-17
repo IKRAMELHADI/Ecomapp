@@ -1,4 +1,22 @@
 services:
+  mongodb:
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --nodb
+        - --eval
+        - 'quit(new Mongo("mongodb://mongodb:27017/?directConnection=true").getDB("admin").runCommand({ping: 1}).ok === 1 ? 0 : 1)'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  catalog:
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      CATALOG_MONGO_DB: aquasave
   inventory:
     container_name: ${COMPOSE_PROJECT_NAME:?}-inventory
   payments:

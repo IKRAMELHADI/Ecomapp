@@ -5,7 +5,7 @@
 Démarrer Docker Desktop puis lancer depuis le worktree technique.
 
 ```bash
-bash scripts/start-aquasave-jury.sh "$HOME/.config/aquasave/recette-20261217.V7snrp/aquasave.env"
+bash scripts/start-aquasave-jury.sh "/chemin/prive/aquasave.env"
 ```
 
 1. Ouvrir [AquaSave](http://127.0.0.1:5188). Parcourir l’accueil et la
@@ -80,8 +80,8 @@ le compte d’ingestion existant. Le chargeur ignore les empreintes connues
 et ajoute un préfixe horodaté sous `raw/olist`.
 
 ```bash
-export AQUASAVE_OLIST_DIR="$HOME/.local/share/aquasave/olist-v2.kDisJu/csv"
-recipe_env="$HOME/.config/aquasave/recette-20261217.V7snrp/aquasave.env"
+export AQUASAVE_OLIST_DIR="/chemin/prive/olist/csv"
+recipe_env="/chemin/prive/aquasave.env"
 docker compose --env-file "$recipe_env" -p aquasave-verify-final \
   -f compose.recette-kafka.yml -f compose.olist-source.yml --profile batch \
   run --rm --no-deps load-olist
