@@ -173,7 +173,7 @@ def write_batch(path, rows):
 def main(output=None):
     name = "aquasave-etl-" + secrets.token_hex(6)
     destination = (
-        Path(output) if output else ROOT / "artifacts/validation/etl_benchmark.json"
+        Path(output) if output else ROOT / "docs/preuves/validation/etl_benchmark.json"
     )
     result = {
         "started_utc": dt.datetime.now(dt.timezone.utc).isoformat(),

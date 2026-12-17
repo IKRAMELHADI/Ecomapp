@@ -51,7 +51,7 @@ Dans une application multi-articles, afficher le résultat par ligne. La démo t
 
 ## Rejouer les tests
 
-Après préparation et compilation ci-dessus, depuis la racine, dans la même session PowerShell. Le test Chrome lance sa propre plateforme sur un port libre et régénère les neuf captures ainsi que le [résultat SQL et navigateur](../artifacts/validation/smartstock_ui.json).
+Après préparation et compilation ci-dessus, depuis la racine, dans la même session PowerShell. Le test Chrome lance sa propre plateforme sur un port libre et régénère les neuf captures ainsi que le [résultat SQL et navigateur](../docs/preuves/validation/smartstock_ui.json).
 
 ```powershell
 python -m unittest discover -s tests
@@ -109,7 +109,7 @@ Pour le catalogue commun, reprendre les étapes de la vue boutique dans la fiche
 
 ## Recette Data
 
-[Preuve par événement](../artifacts/validation/smartstock_pipeline.json) · [Résultats des suites](../artifacts/validation/smartstock_tests.txt) · [Lanceur](../scripts/smartstock/pipeline.py)
+[Preuve par événement](../docs/preuves/validation/smartstock_pipeline.json) · [Résultats des suites](../docs/preuves/validation/smartstock_tests.txt) · [Lanceur](../scripts/smartstock/pipeline.py)
 
 Le 16 décembre 2026, sur Data `729c8e90018f2dafe37d1c70c2df74666fa867b7` et Ikram `b738d33`, deux commandes de test à 7,50 € par unité ont traversé Orders, Inventory, Payments et les trois relays. La première réserve automatiquement 12 unités et son rejeu renvoie 200 après le 201 initial. La seconde impose le site 1 pour quatre unités. Cette recette utilise un seul entrepôt et deux lignes de stock, distincts des cinq sites de la démonstration Chrome. Le client de test appelle Orders directement avec un JWT BC1. Gateway est démarrée dans le projet isolé, son routage client reste à intégrer.
 
@@ -134,7 +134,7 @@ $env:PYTHONUTF8='1'
 $env:SS_DATA_BASE='bc5323a954a907f3ab-data'
 python scripts/smartstock/pipeline.py
 if ($LASTEXITCODE -ne 0) { throw 'Recette incomplète' }
-Get-Content artifacts/validation/smartstock_pipeline.json
+Get-Content docs/preuves/validation/smartstock_pipeline.json
 ```
 
 Comparer les références aux révisions indiquées avant de reproduire. Le test utilise l'image locale Spark/Delta BC1 comme base, recouverte par les sources Data récupérées. Cette variante évite le téléchargement du modèle d'embeddings sans usage ici. Sans cette image, omettre SS_DATA_BASE dans un terminal neuf pour construire le Dockerfile Data complet. Cette construction alternative n'a pas été validée. La construction Maven dans Docker s'étant bloquée, le lanceur embarque le JAR vérifié localement dans l'étage d'exécution Inventory. Le projet Compose privé sans ports publiés est arrêté dans finally avec ses seuls volumes. Les images de construction restent locales.

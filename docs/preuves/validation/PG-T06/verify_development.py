@@ -1,6 +1,6 @@
 """Read-only Inventory connection check using literal credentials from .env.
 
-Run: python artifacts/validation/PG-T06/verify_development.py
+Run: python docs/preuves/validation/PG-T06/verify_development.py
 Exit code: 0 on success, 1 on failure or missing prerequisites.
 """
 import datetime as dt
@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 SQL = """BEGIN READ ONLY;
 SELECT current_user, current_database(), inet_server_addr(), inet_server_port(), current_setting('server_version'), current_setting('transaction_read_only');
 SELECT count(*) AS stock_rows FROM inventory.stock;
@@ -68,7 +68,7 @@ def main(root=ROOT, output_dir=None):
               "cible": "PostgreSQL de développement, docker-compose.yml, 127.0.0.1:5433",
               "attendu": "Connexion TCP inventory_service et lecture inventory.stock en READ ONLY",
               "sql": SQL,
-              "commande": "python artifacts/validation/PG-T06/verify_development.py"}
+              "commande": "python docs/preuves/validation/PG-T06/verify_development.py"}
 
     def redact(text):
         for password in sorted(passwords, key=len, reverse=True):

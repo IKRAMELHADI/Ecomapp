@@ -115,7 +115,7 @@ secrets/orders_db_password.txt               # Généré (non versionné)
 
 ### Fichiers modifiés
 ```
-.gitignore                                   # + secrets/, docker-compose.integration.yml, artifacts/integration/
+.gitignore                                   # + secrets/, docker-compose.integration.yml, docs/preuves/integration/
 ```
 
 ### Fichiers Lot 1 préservés (inchangés)
@@ -202,9 +202,9 @@ Toutes les suites exécutées avec succès, zéro échec, zéro ignoré.
 ```text
  M README.md
  M .gitignore
-?? artifacts/integration/backups/
-?? artifacts/validation/PG-T06/development-20261212T181605342693Z/
-?? artifacts/validation/PG-T06/run-20261212T181557632467Z/
+?? docs/preuves/integration/backups/
+?? docs/preuves/validation/PG-T06/development-20261212T181605342693Z/
+?? docs/preuves/validation/PG-T06/run-20261212T181557632467Z/
 ?? contracts/
 ?? docs/audit-integration-pre-merge.md
 ?? docs/integration-contracts-ameni.md

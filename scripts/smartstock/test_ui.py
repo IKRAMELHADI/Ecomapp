@@ -183,5 +183,5 @@ if __name__=="__main__":
         finally:
             server.should_exit=True
             thread.join(10)
-    (ROOT/"artifacts/validation/smartstock_ui.json").write_text(json.dumps(results,indent=2)+"\n")
+    (ROOT/"docs/preuves/validation/smartstock_ui.json").write_text(json.dumps(results,indent=2)+"\n")
     print("SmartStock browser checks passed")

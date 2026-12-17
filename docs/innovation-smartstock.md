@@ -4,7 +4,7 @@ Sur le socle BC1 `1dd0de0`, SmartStock choisit un entrepôt capable de fournir l
 
 ![Pilotage SmartStock](assets/smartstock/pilotage.png)
 
-[Mesures comparatives](benchmark-smartstock.md) · [Validation Chrome et Outbox](../artifacts/validation/smartstock_ui.json) · [Fichiers à publier](publication-smartstock.txt)
+[Mesures comparatives](benchmark-smartstock.md) · [Validation Chrome et Outbox](../docs/preuves/validation/smartstock_ui.json) · [Fichiers à publier](publication-smartstock.txt)
 
 ## Décision reproductible
 

@@ -7,7 +7,7 @@ import statistics as stats
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-ART=ROOT/'artifacts/validation'
+ART=ROOT/'docs/preuves/validation'
 OUT=ROOT/'docs/assets/smartstock'
 OUT.mkdir(exist_ok=True,parents=True)
 src=Path(sys.argv[1]) if len(sys.argv)>1 else ART/'smartstock_benchmark.csv'

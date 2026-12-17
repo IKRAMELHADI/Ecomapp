@@ -138,5 +138,5 @@ if __name__=="__main__":
         finally:
             server.should_exit=True
             thread.join(10)
-    (ROOT/"artifacts/validation/digital_twin_chrome.json").write_text(json.dumps(proof,indent=2)+"\n")
+    (ROOT/"docs/preuves/validation/digital_twin_chrome.json").write_text(json.dumps(proof,indent=2)+"\n")
     print("Chrome passed",proof)

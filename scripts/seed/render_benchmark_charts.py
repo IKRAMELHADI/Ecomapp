@@ -6,8 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/assets"
-LOAD_JSON = ROOT / "artifacts/validation/postgres_load.json"
-ETL_JSON = ROOT / "artifacts/validation/etl_benchmark.json"
+LOAD_JSON = ROOT / "docs/preuves/validation/postgres_load.json"
+ETL_JSON = ROOT / "docs/preuves/validation/etl_benchmark.json"
 
 
 def svg_header(width, height, title):

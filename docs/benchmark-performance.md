@@ -10,8 +10,8 @@ volumes, données ou secrets préexistants :
 2. comparaison de trois méthodes de chargement des mêmes lignes Olist dans
    PostgreSQL.
 
-Les résultats bruts sont dans `artifacts/validation/postgres_load.json` et
-`artifacts/validation/etl_benchmark.json`. Les graphiques sont générés
+Les résultats bruts sont dans `docs/preuves/validation/postgres_load.json` et
+`docs/preuves/validation/etl_benchmark.json`. Les graphiques sont générés
 exclusivement à partir de ces deux fichiers par
 `scripts/seed/render_benchmark_charts.py`.
 

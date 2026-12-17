@@ -111,7 +111,7 @@ payments.events 2/0 1 {"event_id":"a8b61360-f00a-4df0-ac1e-e0eab37dcfab","event_
 
 Les intervalles ci-dessous proviennent de git diff -U0 contre HEAD, y compris les travaux locaux anterieurs. Une ligne unique indique aussi le point de suppression. Les chemins marques * avaient deja des modifications avant intervention. Parmi eux 07_orders_checkout.sql, clients/business.py, config.py et services/errors.py sont restes tels que trouves. Les autres changements locaux ont ete conserves et completes.
 
-- `artifacts/validation/PG-T06/validate.py` lignes 4, 25, 71-72, 75, 87-88
+- `docs/preuves/validation/PG-T06/validate.py` lignes 4, 25, 71-72, 75, 87-88
 - `contracts/openapi/inventory.yaml` lignes 97, 104-117, 135
 - `contracts/openapi/orders.yaml` * lignes 9, 80, 123-130, 183, 301-302, 337-339, 417-419
 - `contracts/test_openapi.py` lignes 179-181
@@ -153,17 +153,17 @@ Fichiers nouveaux de la mission (contenu integral)
 - `database/postgres/12_inventory_delivery.sql`
 - `docker-compose.relays.yml`
 - `docs/validation-integration-finale-ameni.md`
-- `artifacts/validation/PG-T06/run-20261216T101022993220Z/rapport.md`
-- `artifacts/validation/PG-T06/run-20261216T101022993220Z/results.json`
-- `artifacts/validation/PG-T06/run-20261216T101203454331Z/rapport.md`
-- `artifacts/validation/PG-T06/run-20261216T101203454331Z/results.json`
+- `docs/preuves/validation/PG-T06/run-20261216T101022993220Z/rapport.md`
+- `docs/preuves/validation/PG-T06/run-20261216T101022993220Z/results.json`
+- `docs/preuves/validation/PG-T06/run-20261216T101203454331Z/rapport.md`
+- `docs/preuves/validation/PG-T06/run-20261216T101203454331Z/results.json`
 
 Les autres chemins non suivis figuraient deja dans le statut initial. Les sorties de compilation ignorees sont hors inventaire.
 
 ## git status --short
 
 ```text
- M artifacts/validation/PG-T06/validate.py
+ M docs/preuves/validation/PG-T06/validate.py
  M contracts/openapi/inventory.yaml
  M contracts/openapi/orders.yaml
  M contracts/test_openapi.py
@@ -198,25 +198,25 @@ Les autres chemins non suivis figuraient deja dans le statut initial. Les sortie
  M services/orders/tests/test_orders.py
  M services/payments/Dockerfile.relay
  M services/payments/payments/outbox_relay.py
-?? artifacts/validation/PG-T06/development-20261212T181605342693Z/
-?? artifacts/validation/PG-T06/run-20261212T181557632467Z/
-?? artifacts/validation/PG-T06/run-20261212T191629875040Z/
-?? artifacts/validation/PG-T06/run-20261212T194609314638Z/
-?? artifacts/validation/PG-T06/run-20261212T195911333030Z/
-?? artifacts/validation/PG-T06/run-20261212T200257245827Z/
-?? artifacts/validation/PG-T06/run-20261212T201824886556Z/
-?? artifacts/validation/PG-T06/run-20261212T202652181442Z/
-?? artifacts/validation/PG-T06/run-20261212T203512240618Z/
-?? artifacts/validation/PG-T06/run-20261212T203755345290Z/
-?? artifacts/validation/PG-T06/run-20261212T204058907898Z/
-?? artifacts/validation/PG-T06/run-20261212T213234009428Z/
-?? artifacts/validation/PG-T06/run-20261212T220626199211Z/
-?? artifacts/validation/PG-T06/run-20261212T221601489482Z/
-?? artifacts/validation/PG-T06/run-20261212T222153041653Z/
-?? artifacts/validation/PG-T06/run-20261212T222639109166Z/
-?? artifacts/validation/PG-T06/run-20261213T010544042561Z/
-?? artifacts/validation/PG-T06/run-20261216T101022993220Z/
-?? artifacts/validation/PG-T06/run-20261216T101203454331Z/
+?? docs/preuves/validation/PG-T06/development-20261212T181605342693Z/
+?? docs/preuves/validation/PG-T06/run-20261212T181557632467Z/
+?? docs/preuves/validation/PG-T06/run-20261212T191629875040Z/
+?? docs/preuves/validation/PG-T06/run-20261212T194609314638Z/
+?? docs/preuves/validation/PG-T06/run-20261212T195911333030Z/
+?? docs/preuves/validation/PG-T06/run-20261212T200257245827Z/
+?? docs/preuves/validation/PG-T06/run-20261212T201824886556Z/
+?? docs/preuves/validation/PG-T06/run-20261212T202652181442Z/
+?? docs/preuves/validation/PG-T06/run-20261212T203512240618Z/
+?? docs/preuves/validation/PG-T06/run-20261212T203755345290Z/
+?? docs/preuves/validation/PG-T06/run-20261212T204058907898Z/
+?? docs/preuves/validation/PG-T06/run-20261212T213234009428Z/
+?? docs/preuves/validation/PG-T06/run-20261212T220626199211Z/
+?? docs/preuves/validation/PG-T06/run-20261212T221601489482Z/
+?? docs/preuves/validation/PG-T06/run-20261212T222153041653Z/
+?? docs/preuves/validation/PG-T06/run-20261212T222639109166Z/
+?? docs/preuves/validation/PG-T06/run-20261213T010544042561Z/
+?? docs/preuves/validation/PG-T06/run-20261216T101022993220Z/
+?? docs/preuves/validation/PG-T06/run-20261216T101203454331Z/
 ?? database/postgres/11_saga_correlation.sql
 ?? database/postgres/12_inventory_delivery.sql
 ?? docker-compose.relays.yml

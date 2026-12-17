@@ -180,7 +180,7 @@ def run_inventory_tests():
 def main(output=None, skip_inventory_tests=False):
     name = "aquasave-load-" + secrets.token_hex(6)
     destination = (
-        Path(output) if output else ROOT / "artifacts/validation/postgres_load.json"
+        Path(output) if output else ROOT / "docs/preuves/validation/postgres_load.json"
     )
     result = {
         "started_utc": dt.datetime.now(dt.timezone.utc).isoformat(),

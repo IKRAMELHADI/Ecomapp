@@ -19,7 +19,7 @@ Date: 12 décembre 2026
 ### 1.3 Fichiers d'intégration
 - `docker-compose.integration.yml` : **Versionné** (retiré du `.gitignore`) ✅
 - Dockerfiles : Non ignorés ✅
-- Preuves backup/restore : `artifacts/integration/backups/*.dump` présents ✅
+- Preuves backup/restore : `docs/preuves/integration/backups/*.dump` présents ✅
 
 ### 1.4 Conteneurs de développement
 - `aquasave-postgres` (port 5433) : **Recréé** après nettoyage des conteneurs de test temporaires
@@ -247,10 +247,10 @@ Total:     243/243 ✅
  M services/orders/orders/routers/urls.py
  M services/orders/orders/schemas/order.py
 ?? Dockerfile.postgres
-?? artifacts/validation/PG-T06/development-20261212T181605342693Z/
-?? artifacts/validation/PG-T06/run-20261212T181557632467Z/
-?? artifacts/validation/PG-T06/run-20261212T191629875040Z/
-?? artifacts/validation/PG-T06/run-20261212T194609314638Z/
+?? docs/preuves/validation/PG-T06/development-20261212T181605342693Z/
+?? docs/preuves/validation/PG-T06/run-20261212T181557632467Z/
+?? docs/preuves/validation/PG-T06/run-20261212T191629875040Z/
+?? docs/preuves/validation/PG-T06/run-20261212T194609314638Z/
 ?? contracts/
 ?? database/postgres/99-init-service-passwords.sh
 ?? docs/audit-integration-pre-merge.md

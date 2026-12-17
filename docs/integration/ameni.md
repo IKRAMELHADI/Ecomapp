@@ -14,7 +14,7 @@ Projet de plateforme e-commerce et de préparation des données Olist. Le dépô
 | `data/raw/olist/` | Données source locales, exclues de Git |
 | `data/generated/` | Données générées locales, exclues de Git |
 | `docs/` | Architecture, rapport de préparation ETL et revue de code |
-| `artifacts/validation/PG-T06/` | Guide, validateurs et preuves C1.1 / EC1 |
+| `docs/preuves/validation/PG-T06/` | Guide, validateurs et preuves C1.1 / EC1 |
 | `tests/` | Tests de régression des validateurs, sans base requise |
 
 ## Démarrage local
@@ -27,12 +27,12 @@ docker compose up -d
 
 PostgreSQL est publié sur `localhost:5433` et MongoDB sur `localhost:27018`. Compose ne monte pas les scripts SQL d'initialisation : démarrer les conteneurs ne reconstruit pas automatiquement les schémas.
 
-Pour reconstruire et vérifier PostgreSQL, suivre le [guide PG-T06](artifacts/validation/PG-T06/GUIDE_VALIDATION_MANUELLE.md). Le script de partitionnement `05` supprime et recrée deux tables ; la procédure de validation l'exécute uniquement sur une instance temporaire vide.
+Pour reconstruire et vérifier PostgreSQL, suivre le [guide PG-T06](docs/preuves/validation/PG-T06/GUIDE_VALIDATION_MANUELLE.md). Le script de partitionnement `05` supprime et recrée deux tables ; la procédure de validation l'exécute uniquement sur une instance temporaire vide.
 
 Le contrôle en lecture seule sur la base de développement utilise aussi `INVENTORY_DB_USER=inventory_service` et `INVENTORY_DB_PASSWORD` dans `.env` :
 
 ```powershell
-python artifacts/validation/PG-T06/verify_development.py
+python docs/preuves/validation/PG-T06/verify_development.py
 ```
 
 ## Inventory — stock et réservations REST
@@ -292,7 +292,7 @@ python -B -m unittest discover -s tests -v
 
 Prérequis du benchmark : Docker actif et image `postgres:16` disponible localement. Le script reconstruit le schéma `00` puis le partitionnement `05` dans un conteneur jetable sans réseau, sans port publié et sans volume du projet. Il ne se connecte pas à la base de développement. Les données synthétiques sont générées directement en SQL : 10 000 clients et 240 000 commandes réparties sur les 24 mois de 2026–2027.
 
-La requête retrouve une commande du client 42 en juin 2026. Le script retire l'index `idx_orders_customer_date` uniquement dans cette base temporaire, mesure la requête, puis recrée l'index existant dans le schéma et recommence. Chaque cas comporte un échauffement puis cinq `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. Les plans, temps, résultats et contrôles sont conservés dans un seul [fichier de preuve](artifacts/validation/postgres_performance.json), remplacé à chaque exécution.
+La requête retrouve une commande du client 42 en juin 2026. Le script retire l'index `idx_orders_customer_date` uniquement dans cette base temporaire, mesure la requête, puis recrée l'index existant dans le schéma et recommence. Chaque cas comporte un échauffement puis cinq `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. Les plans, temps, résultats et contrôles sont conservés dans un seul [fichier de preuve](docs/preuves/validation/postgres_performance.json), remplacé à chaque exécution.
 
 Résultat du 4 décembre 2026, PostgreSQL 16.14 :
 
@@ -327,8 +327,8 @@ Le format entier de `product_id` est confirmé. Inventory (y compris les ajustem
 - [Architecture existante et cible](docs/architecture/architecture.mmd)
 - [Rapport de préparation ETL Olist](docs/reports/AquaSave_Rapport_Preparation_ETL_Olist.pdf)
 - [Revue de code et nettoyage](docs/REVUE_CODE.md)
-- [Reconstruction isolée PG-T06](artifacts/validation/PG-T06/run-20261113T203403Z/rapport.md)
-- [Connexion Inventory à la base de développement](artifacts/validation/PG-T06/development-20261113T203907Z/rapport.md)
+- [Reconstruction isolée PG-T06](docs/preuves/validation/PG-T06/run-20261113T203403Z/rapport.md)
+- [Connexion Inventory à la base de développement](docs/preuves/validation/PG-T06/development-20261113T203907Z/rapport.md)
 
 Ne pas versionner `.env`, les CSV source, les données générées ni les sauvegardes locales.
 

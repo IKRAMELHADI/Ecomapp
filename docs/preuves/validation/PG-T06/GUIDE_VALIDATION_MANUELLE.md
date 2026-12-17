@@ -455,7 +455,7 @@ Pour chaque preuve supplémentaire, conserver la commande, le résultat attendu,
 - Pour terminer la procédure manuelle, exécuter l'étape de nettoyage et conserver sa sortie ; le nettoyage de l'exécution automatisée précédente est déjà attesté dans ses journaux.
 - Les tests de charge, l'évaluation des index et les tests de restauration relèvent de cartes séparées. Aucun service Spring Boot n'est créé par cette procédure.
 
-Texte de clôture à utiliser après confirmation du nettoyage : « PG-T06 validée : reconstruction PostgreSQL 16, quatre schémas et dix tables métier, contraintes de stock, isolation inventory_service, routage des partitions et FK composite contrôlés. Connexion et lecture Inventory confirmées sur la base de développement. Instance temporaire supprimée. Preuves C1.1 conservées dans artifacts/validation/PG-T06/. INV-01 peut démarrer. »
+Texte de clôture à utiliser après confirmation du nettoyage : « PG-T06 validée : reconstruction PostgreSQL 16, quatre schémas et dix tables métier, contraintes de stock, isolation inventory_service, routage des partitions et FK composite contrôlés. Connexion et lecture Inventory confirmées sur la base de développement. Instance temporaire supprimée. Preuves C1.1 conservées dans docs/preuves/validation/PG-T06/. INV-01 peut démarrer. »
 
 ## Dépannage des invites
 

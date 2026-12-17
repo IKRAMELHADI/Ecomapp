@@ -20,7 +20,7 @@ Saisir des mots de passe temporaires distincts pour admin, analyst et logistics,
 2. **0:40–1:15.** Choisir Activité normale, laisser dix jours, les quatre produits et la graine 42, puis lancer. Aller à J10 et noter le taux de service.
 3. **1:15–2:10.** Choisir Crise combinée, variation 120, Lyon Est fermé de J3 à J5, sans livraison programmée. Lancer. Montrer les 152 unités bloquées à Lyon à J3, les autres flux, Lecture puis Pause et le rétablissement à J6. [Crise](assets/digital-twin/crise.png).
 4. **2:10–3:10.** À J10, afficher les refus et les stratégies. Comparer les 12 ruptures SmartStock aux 10 de Max Available. Régler le budget à 90 unités puis cliquer sur Analyser et proposer des solutions. Les propositions sont déjà rejouées à leur affichage. [Advisor](assets/digital-twin/advisor.png).
-5. **3:10–4:00.** Ouvrir Voir ce scénario pour la première correction. Montrer les 90 unités mobilisées et les 20 demandes supplémentaires servies. Comparer les graphiques et la [preuve SQL](../artifacts/validation/digital_twin_chrome.json). Laisser le jury modifier la demande, le budget ou les livraisons. Réinitialiser avant une nouvelle hypothèse. [Mobile](assets/digital-twin/mobile.png).
+5. **3:10–4:00.** Ouvrir Voir ce scénario pour la première correction. Montrer les 90 unités mobilisées et les 20 demandes supplémentaires servies. Comparer les graphiques et la [preuve SQL](../docs/preuves/validation/digital_twin_chrome.json). Laisser le jury modifier la demande, le budget ou les livraisons. Réinitialiser avant une nouvelle hypothèse. [Mobile](assets/digital-twin/mobile.png).
 
 ## Fournisseur facultatif
 

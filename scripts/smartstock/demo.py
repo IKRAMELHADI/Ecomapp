@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, PositiveInt
 import httpx2 as http
 import uvicorn
 
-WEB = ROOT/"smartstock-ui"
+WEB = ROOT/"scripts/smartstock/ui"
 ROLES = ("admin","analyst","logistics","shop")
 
 
@@ -131,7 +131,7 @@ def app_for(port, orders, passwords):
 
     @app.get("/api/benchmark")
     def benchmark():
-        file=ROOT/"artifacts/validation/smartstock_benchmark.json"
+        file=ROOT/"docs/preuves/validation/smartstock_benchmark.json"
         if not file.exists():
             raise HTTPException(404)
         data=json.loads(file.read_bytes())

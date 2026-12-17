@@ -9,8 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-VALIDATION = ROOT / "artifacts/validation/PG-T06"
+ROOT = Path(__file__).resolve().parents[2]
+VALIDATION = ROOT / "docs/preuves/validation/PG-T06"
 
 
 def load_script(path):

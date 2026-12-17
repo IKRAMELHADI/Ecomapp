@@ -1,6 +1,6 @@
 """PG-T06: disposable PostgreSQL 16 validation. No existing database is contacted.
 
-Run from the repository: python artifacts/validation/PG-T06/validate.py
+Run from the repository: python docs/preuves/validation/PG-T06/validate.py
 Requires Docker Desktop and postgres:16. Temporary passwords are excluded from evidence.
 """
 import datetime as dt
@@ -16,7 +16,7 @@ import time
 
 
 def main(output_dir=None):
-    ROOT = Path(__file__).resolve().parents[3]
+    ROOT = Path(__file__).resolve().parents[4]
     OUT = Path(output_dir) if output_dir is not None else Path(__file__).resolve().parent
     RUN = OUT / ("run-" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
     RUN.mkdir(parents=True, exist_ok=False)

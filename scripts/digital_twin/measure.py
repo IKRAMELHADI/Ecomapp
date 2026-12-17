@@ -8,7 +8,7 @@ import api
 import advisor
 import simulation as sim
 
-OUT=sim.ROOT/"artifacts/validation"
+OUT=sim.ROOT/"docs/preuves/validation"
 if __name__=="__main__":
     sim.java_args()
     state=api.capture("synthetic","",False)

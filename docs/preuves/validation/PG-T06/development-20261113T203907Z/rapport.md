@@ -7,7 +7,7 @@ Statut : **OK**
 
 Commande :
 ```text
-python artifacts/validation/PG-T06/verify_development.py
+python docs/preuves/validation/PG-T06/verify_development.py
 ```
 SQL :
 ```sql

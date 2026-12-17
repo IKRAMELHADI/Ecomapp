@@ -1,6 +1,6 @@
 # Validation du Digital Twin
 
-Base testée le 16 décembre 2026 sur feature/olist-etl, commit 9b93c66. [Reproduction](demo-digital-twin.md) · [Hypothèses](innovation-digital-twin.md) · [Mesures CSV](../artifacts/validation/digital_twin_results.csv) · [JSON](../artifacts/validation/digital_twin_results.json) · [Preuve navigateur](../artifacts/validation/digital_twin_chrome.json).
+Base testée le 16 décembre 2026 sur feature/olist-etl, commit 9b93c66. [Reproduction](demo-digital-twin.md) · [Hypothèses](innovation-digital-twin.md) · [Mesures CSV](../docs/preuves/validation/digital_twin_results.csv) · [JSON](../docs/preuves/validation/digital_twin_results.json) · [Preuve navigateur](../docs/preuves/validation/digital_twin_chrome.json).
 
 ## Parcours Chrome réel
 

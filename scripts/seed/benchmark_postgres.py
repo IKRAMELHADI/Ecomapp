@@ -128,7 +128,7 @@ ANALYZE orders.orders;""")
                 result["cleanup_error"] = str(exc)
         passed = "error" not in result and bool(result["checks"]) and all(result["checks"].values())
         result["status"] = "OK" if passed else "FAILED"
-        destination = Path(output) if output else ROOT / "artifacts/validation/postgres_performance.json"
+        destination = Path(output) if output else ROOT / "docs/preuves/validation/postgres_performance.json"
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"{result['status']}: {destination}")

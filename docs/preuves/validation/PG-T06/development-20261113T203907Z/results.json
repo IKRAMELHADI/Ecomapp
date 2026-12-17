@@ -3,7 +3,7 @@
   "cible": "PostgreSQL de développement, docker-compose.yml, 127.0.0.1:5433",
   "attendu": "Connexion TCP avec inventory_service, transaction read-only et SELECT count(*) FROM inventory.stock accepté",
   "sql": "BEGIN READ ONLY;\nSELECT current_user, current_database(), inet_server_addr(), inet_server_port(), current_setting('server_version'), current_setting('transaction_read_only');\nSELECT count(*) AS stock_rows FROM inventory.stock;\nCOMMIT;\n",
-  "commande": "python artifacts/validation/PG-T06/verify_development.py",
+  "commande": "python docs/preuves/validation/PG-T06/verify_development.py",
   "arguments_psql": [
     "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.EXE",
     "-X",

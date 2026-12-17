@@ -1,9 +1,9 @@
 Dockerfile.postgres
-artifacts/validation/smartstock_benchmark.csv
-artifacts/validation/smartstock_benchmark.json
-artifacts/validation/smartstock_pipeline.json
-artifacts/validation/smartstock_tests.txt
-artifacts/validation/smartstock_ui.json
+docs/preuves/validation/smartstock_benchmark.csv
+docs/preuves/validation/smartstock_benchmark.json
+docs/preuves/validation/smartstock_pipeline.json
+docs/preuves/validation/smartstock_tests.txt
+docs/preuves/validation/smartstock_ui.json
 contracts/openapi/inventory.yaml
 contracts/openapi/orders.yaml
 contracts/test_openapi.py

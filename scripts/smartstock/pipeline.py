@@ -175,7 +175,7 @@ print(json.dumps(out))
                quarantined=0,staged_allocated_sites=lake["smart"],orders=traces,
                dashboard={k:summary[k] for k in ("orders","revenue_cents","stockout_rate_pct")},
                records=[dict(topic=t,partition=p,offset=o,key=k,event=e["event_type"],id=e["event_id"],correlation=e["correlation_id"]) for t,p,o,k,e in messages])
-    Path("artifacts/validation/smartstock_pipeline.json").write_text(json.dumps(proof,indent=2)+"\n")
+    Path("docs/preuves/validation/smartstock_pipeline.json").write_text(json.dumps(proof,indent=2)+"\n")
     print("Pipeline passed",flush=True)
 finally:
     if (work/"compose.json").exists():

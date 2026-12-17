@@ -1,7 +1,7 @@
-artifacts/validation/digital_twin_chrome.json
-artifacts/validation/digital_twin_results.csv
-artifacts/validation/digital_twin_results.json
-artifacts/validation/digital_twin_tests.txt
+docs/preuves/validation/digital_twin_chrome.json
+docs/preuves/validation/digital_twin_results.csv
+docs/preuves/validation/digital_twin_results.json
+docs/preuves/validation/digital_twin_tests.txt
 docs/assets/digital-twin/advisor.png
 docs/assets/digital-twin/crise.png
 docs/assets/digital-twin/initial.png

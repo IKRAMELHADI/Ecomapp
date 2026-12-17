@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 
-script = Path(__file__).resolve().parents[1] / "scripts" / "init_env.py"
+script = Path(__file__).resolve().parents[2] / "scripts" / "init_env.py"
 spec = importlib.util.spec_from_file_location("init_env", script)
 bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)

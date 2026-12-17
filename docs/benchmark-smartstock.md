@@ -2,7 +2,7 @@
 
 **À 100 000 demandes, SmartStock et Max Available rendent un service presque identique.** Sur les 60 paires scénario × graine, SmartStock satisfait davantage de commandes dans 4 cas, autant dans 49 et moins dans 7. Le choix dépend aussi de la dispersion restante, du risque et de la capacité à expliquer la décision.
 
-[CSV des 540 exécutions](../artifacts/validation/smartstock_benchmark.csv) · [JSON avec moyennes et mesures individuelles](../artifacts/validation/smartstock_benchmark.json) · [Programme Java](../scripts/smartstock/SmartStockBenchmark.java)
+[CSV des 540 exécutions](../docs/preuves/validation/smartstock_benchmark.csv) · [JSON avec moyennes et mesures individuelles](../docs/preuves/validation/smartstock_benchmark.json) · [Programme Java](../scripts/smartstock/SmartStockBenchmark.java)
 
 ## Résultats à 100 000 demandes
 

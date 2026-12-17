@@ -33,7 +33,7 @@ antérieurs. Aucun résultat n'est extrapolé. Deux benchmarks ont été exécut
   `13_bc1_roles.sql`, `14_olist.sql`.
 - `docs/validation-rncp-bc1-ameni.md` (section « Index des preuves » et
   comptes rendus antérieurs).
-- `artifacts/validation/postgres_load.json` : initialisation d'un PostgreSQL
+- `docs/preuves/validation/postgres_load.json` : initialisation d'un PostgreSQL
   16.14 jetable avec `00_schema_snapshot.sql` puis `05_partitioning.sql`,
   25 partitions, 240 000 commandes, 10 000 clients.
 
@@ -71,7 +71,7 @@ antérieurs. Aucun résultat n'est extrapolé. Deux benchmarks ont été exécut
 
 **Preuves.**
 
-- `artifacts/validation/postgres_load.json` (scénarios, percentiles,
+- `docs/preuves/validation/postgres_load.json` (scénarios, percentiles,
   transactions, erreurs, intégrité).
 - `docs/assets/postgres_load_tps.svg`,
   `docs/assets/postgres_load_latency.svg`.
@@ -199,7 +199,7 @@ antérieurs. Aucun résultat n'est extrapolé. Deux benchmarks ont été exécut
 
 **Preuves.**
 
-- `artifacts/validation/etl_benchmark.json`.
+- `docs/preuves/validation/etl_benchmark.json`.
 - `docs/benchmark-performance.md` (méthode et résultats).
 - `docs/assets/etl_load_time.svg`, `docs/assets/etl_load_throughput.svg`.
 - `scripts/seed/benchmark_etl.py`,
@@ -249,8 +249,8 @@ antérieurs. Aucun résultat n'est extrapolé. Deux benchmarks ont été exécut
 
 **Preuves.**
 
-- `artifacts/validation/postgres_load.json`,
-  `artifacts/validation/etl_benchmark.json`,
+- `docs/preuves/validation/postgres_load.json`,
+  `docs/preuves/validation/etl_benchmark.json`,
   `docs/benchmark-performance.md`,
   `docs/rncp-bc1-evaluation-matrix.md`.
 - `scripts/seed/benchmark_postgres_load.py`,
@@ -298,8 +298,8 @@ antérieurs. Aucun résultat n'est extrapolé. Deux benchmarks ont été exécut
 | `scripts/seed/benchmark_postgres_load.py` | Benchmark pgbench dans conteneur PostgreSQL isolé, sauvegarde progressive, tests Inventory réels |
 | `scripts/seed/benchmark_etl.py` | Benchmark des trois méthodes de chargement Olist |
 | `scripts/seed/render_benchmark_charts.py` | Génération des SVG depuis les seuls JSON mesurés |
-| `artifacts/validation/postgres_load.json` | 9 scénarios pgbench, intégrité, 7 tests Inventory |
-| `artifacts/validation/etl_benchmark.json` | 9 exécutions ETL, médianes, débits, intégrité |
+| `docs/preuves/validation/postgres_load.json` | 9 scénarios pgbench, intégrité, 7 tests Inventory |
+| `docs/preuves/validation/etl_benchmark.json` | 9 exécutions ETL, médianes, débits, intégrité |
 | `docs/benchmark-performance.md` | Méthode, résultats, graphiques et limites |
 | `docs/rncp-bc1-evaluation-matrix.md` | Présent document |
 | `docs/assets/postgres_load_tps.svg` | TPS lecture/écriture par nombre de clients |

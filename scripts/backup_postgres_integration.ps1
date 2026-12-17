@@ -7,7 +7,7 @@ Crée une sauvegarde cohérente de la base de données d'intégration en utilisa
 Le fichier de sortie est horodaté et stocké dans le répertoire spécifié.
 
 .PARAMETER OutputDir
-Répertoire de destination pour le fichier de sauvegarde (défaut: ./artifacts/integration/backups)
+Répertoire de destination pour le fichier de sauvegarde (défaut: ./docs/preuves/integration/backups)
 
 .PARAMETER ContainerName
 Nom du conteneur PostgreSQL (défaut: aquasave-integration-postgres)

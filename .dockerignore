@@ -6,5 +6,5 @@ secrets/
 **/.venv/
 **/__pycache__/
 **/.pytest_cache/
-frontend/.preview/
+ui/.preview/
 data/raw/olist/

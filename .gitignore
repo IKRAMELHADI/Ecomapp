@@ -49,6 +49,6 @@ database/postgres/backups/
 secrets/
 
 # Artefacts d'intégration
-artifacts/integration/
+docs/preuves/integration/
 /.venv-business/
-/artifacts/integration-local/
+/docs/preuves/integration-local/

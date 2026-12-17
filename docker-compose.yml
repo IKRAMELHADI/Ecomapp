@@ -411,9 +411,9 @@ services:
       retries: 6
     restart: unless-stopped
 
-  frontend:
-    build: ./frontend
-    container_name: market-frontend
+  ui:
+    build: ./ui
+    container_name: market-ui
     depends_on:
       gateway:
         condition: service_healthy
