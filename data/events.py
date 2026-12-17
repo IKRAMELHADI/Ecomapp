@@ -26,6 +26,8 @@ TOPICS = {
     "delivery_updated": "logistics.events",
     "product_created": "catalog.events",
     "product_updated": "catalog.events",
+    "product_archived": "catalog.events",
+    "product_deleted": "catalog.events",
     # session_id partout, clé session_id ; customer_id (null pour un visiteur), items_count et cart_total_cents du
     # panier après l'opération pour cart_updated et checkout_started.
     "product_clicked": "web.events",

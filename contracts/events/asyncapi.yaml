@@ -80,13 +80,20 @@ channels:
         $ref: "#/components/messages/delivery_updated"
   catalog:
     address: catalog.events
-    description: Réservé à Catalog ; contenu à définir par son propriétaire.
+    description: >
+      Publié par Catalog juste après chaque écriture dans MongoDB, sans Outbox (pas de transaction sans réplica) :
+      le producteur réessaie 5 minutes si Kafka ne répond pas. Inventory crée la ligne de stock à zéro sur
+      product_created et retire les lignes vides sur product_deleted.
     x-key: "{product_id}"
     messages:
       product_created:
         $ref: "#/components/messages/product_created"
       product_updated:
         $ref: "#/components/messages/product_updated"
+      product_archived:
+        $ref: "#/components/messages/product_archived"
+      product_deleted:
+        $ref: "#/components/messages/product_deleted"
   web:
     address: web.events
     description: Publié par l'interface, pour les clics et le panier.
@@ -274,6 +281,26 @@ components:
         capacity_units:
           type: integer
           minimum: 1
+    CatalogProduct:
+      type: object
+      required: [product_id, name, category, price_cents, active]
+      properties:
+        product_id:
+          $ref: "#/components/schemas/ProductId"
+        name:
+          type: string
+        category:
+          type: string
+        price_cents:
+          $ref: "#/components/schemas/Cents"
+        active:
+          type: boolean
+    ProductRef:
+      type: object
+      required: [product_id]
+      properties:
+        product_id:
+          $ref: "#/components/schemas/ProductId"
     ProductClicked:
       type: object
       required: [session_id, product_id]
@@ -592,7 +619,7 @@ components:
               payload:
                 $ref: "#/components/schemas/Reserved"
     product_created:
-      summary: Réservé à Catalog ; contenu à définir.
+      summary: Produit ajouté au catalogue.
       payload:
         allOf:
           - $ref: "#/components/schemas/Envelope"
@@ -600,9 +627,24 @@ components:
               event_type:
                 const: product_created
               payload:
-                $ref: "#/components/schemas/Reserved"
+                $ref: "#/components/schemas/CatalogProduct"
+      examples:
+        - name: created
+          payload:
+            event_id: 7c1f2e3d-4b5a-4c69-8d7e-0f1a2b3c4d5e
+            event_type: product_created
+            schema_version: 1
+            event_time: "2026-12-17T10:02:00.000Z"
+            aggregate_id: "2001"
+            correlation_id: 1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9
+            payload:
+              product_id: 2001
+              name: Mousseur économiseur 5 L/min
+              category: Robinetterie
+              price_cents: 890
+              active: true
     product_updated:
-      summary: Réservé à Catalog ; contenu à définir.
+      summary: Fiche produit modifiée (nom, catégorie, prix ou statut).
       payload:
         allOf:
           - $ref: "#/components/schemas/Envelope"
@@ -610,7 +652,64 @@ components:
               event_type:
                 const: product_updated
               payload:
-                $ref: "#/components/schemas/Reserved"
+                $ref: "#/components/schemas/CatalogProduct"
+      examples:
+        - name: updated
+          payload:
+            event_id: 8d2a3f4e-5c6b-4d7a-9e8f-1a2b3c4d5e6f
+            event_type: product_updated
+            schema_version: 1
+            event_time: "2026-12-17T10:05:00.000Z"
+            aggregate_id: "2001"
+            correlation_id: 2c3d4e5f-6071-4829-93a4-b5c6d7e8f90a
+            payload:
+              product_id: 2001
+              name: Mousseur économiseur 5 L/min
+              category: Robinetterie
+              price_cents: 790
+              active: true
+    product_archived:
+      summary: Produit passé inactif ; c'est aussi l'issue d'une suppression d'un produit déjà commandé.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: product_archived
+              payload:
+                $ref: "#/components/schemas/ProductRef"
+      examples:
+        - name: archived
+          payload:
+            event_id: 9e3b4a5f-6d7c-4e8b-8f9a-2b3c4d5e6f70
+            event_type: product_archived
+            schema_version: 1
+            event_time: "2026-12-17T10:09:00.000Z"
+            aggregate_id: "2001"
+            correlation_id: 3d4e5f60-7182-493a-a4b5-c6d7e8f90a1b
+            payload:
+              product_id: 2001
+    product_deleted:
+      summary: Produit jamais commandé, supprimé du catalogue.
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/Envelope"
+          - properties:
+              event_type:
+                const: product_deleted
+              payload:
+                $ref: "#/components/schemas/ProductRef"
+      examples:
+        - name: deleted
+          payload:
+            event_id: a04c5b6a-7e8d-4f9c-9a0b-3c4d5e6f7081
+            event_type: product_deleted
+            schema_version: 1
+            event_time: "2026-12-17T10:11:00.000Z"
+            aggregate_id: "2002"
+            correlation_id: 4e5f6071-8293-4a4b-b5c6-d7e8f90a1b2c
+            payload:
+              product_id: 2002
     product_clicked:
       summary: Fiche produit consultée.
       payload:

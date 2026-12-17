@@ -1,3 +1,8 @@
+type Deletion {
+  product_id: ID!
+  outcome: String!
+}
+
 """
 The `JSON` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf).
 """
@@ -7,6 +12,7 @@ type Mutation {
   createProduct(input: ProductInput!): Product!
   updateProduct(product_id: ID!, input: ProductInput!): Product!
   archiveProduct(product_id: ID!): Product!
+  deleteProduct(product_id: ID!): Deletion!
 }
 
 type Product {
@@ -17,6 +23,7 @@ type Product {
   active: Boolean!
   attributes: JSON
   description: String
+  ordered: Boolean!
   status: String!
 }
 

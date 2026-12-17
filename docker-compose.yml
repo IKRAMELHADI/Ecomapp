@@ -199,10 +199,27 @@ services:
       AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET:?lancer scripts/init_env.py}
       CATALOG_MONGO_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
       CATALOG_MONGO_DB: aquasave
+      KAFKA_BOOTSTRAP: kafka:9092
       OTEL_EXPORTER_OTLP_ENDPOINT: *otel
       SHOPPING_MODEL_BASE_URL: ${SHOPPING_MODEL_BASE_URL:-}
       SHOPPING_MODEL_NAME: ${SHOPPING_MODEL_NAME:-}
       SHOPPING_MODEL_API_KEY: ${SHOPPING_MODEL_API_KEY:-}
+    restart: unless-stopped
+
+  # Marque les produits commandés (orders.events) : un produit commandé ne peut plus qu'être archivé.
+  catalog-orders-listener:
+    image: market-catalog
+    container_name: market-catalog-orders-listener
+    command: ["python", "-m", "services.catalog.orders_listener"]
+    depends_on:
+      catalog:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      CATALOG_MONGO_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
+      CATALOG_MONGO_DB: aquasave
+      KAFKA_BOOTSTRAP: kafka:9092
     restart: unless-stopped
 
   inventory:
@@ -214,6 +231,9 @@ services:
         condition: service_healthy
     environment:
       OUTBOX_ENABLED: "false"
+      # Crée la ligne de stock à zéro d'un produit ajouté au catalogue (catalog.events).
+      CATALOG_EVENTS_ENABLED: "true"
+      KAFKA_BOOTSTRAP: kafka:9092
       AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
       INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/aquasave
       INVENTORY_DB_USER: inventory_service

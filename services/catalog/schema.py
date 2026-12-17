@@ -12,6 +12,8 @@ from strawberry.types import Info
 
 from services.telemetry import ObserveGraphQL
 
+from .events import product_payload
+
 
 def error(message, code="BAD_USER_INPUT"):
     return GraphQLError(message, extensions={"code": code})
@@ -39,6 +41,8 @@ class Product:
     active: bool
     attributes: JSON | None
     description: str | None
+    # Vrai dès qu'une commande le cite (orders.events) : il ne peut plus qu'être archivé.
+    ordered: bool = False
 
     @strawberry.field
     def status(self) -> str:
@@ -54,6 +58,7 @@ class Product:
             active=document.get("active", document.get("status") == "active"),
             attributes=document.get("attributes"),
             description=document.get("description"),
+            ordered=document.get("ordered", False),
         )
 
 
@@ -102,7 +107,25 @@ def find_and_update(products, product_id, fields):
     )
     if document is None:
         raise error("Product not found", "NOT_FOUND")
-    return Product.from_document(document)
+    return document
+
+
+def publish(info, event_type, product_id, payload):
+    events = info.context.get("events")
+    if events is not None:
+        events.publish(event_type, product_id, payload)
+
+
+def archive(info, identifier):
+    document = find_and_update(info.context["products"], identifier, {"active": False, "status": "inactive"})
+    publish(info, "product_archived", identifier, {"product_id": identifier})
+    return document
+
+
+@strawberry.type
+class Deletion:
+    product_id: strawberry.ID
+    outcome: str
 
 
 @strawberry.type
@@ -149,6 +172,7 @@ class Mutation:
             raise error("product_id already exists", "CONFLICT") from None
         except PyMongoError:
             raise error("Catalog storage unavailable", "STORAGE_ERROR") from None
+        publish(info, "product_created", document["product_id"], product_payload(document))
         return Product.from_document(document)
 
     @strawberry.mutation(name="updateProduct")
@@ -158,17 +182,33 @@ class Mutation:
         if fields.pop("product_id") != identifier:
             raise error("product_id cannot be changed")
         try:
-            return find_and_update(info.context["products"], identifier, fields)
+            document = find_and_update(info.context["products"], identifier, fields)
         except PyMongoError:
             raise error("Catalog storage unavailable", "STORAGE_ERROR") from None
+        publish(info, "product_updated", identifier, product_payload(document))
+        return Product.from_document(document)
 
     @strawberry.mutation(name="archiveProduct")
     def archive_product(self, info: Info, product_id: strawberry.ID) -> Product:
         identifier = parse_id(product_id)
         try:
-            return find_and_update(info.context["products"], identifier, {"active": False, "status": "inactive"})
+            return Product.from_document(archive(info, identifier))
         except PyMongoError:
             raise error("Catalog storage unavailable", "STORAGE_ERROR") from None
+
+    @strawberry.mutation(name="deleteProduct")
+    def delete_product(self, info: Info, product_id: strawberry.ID) -> Deletion:
+        identifier = parse_id(product_id)
+        products = info.context["products"]
+        try:
+            # Condition dans la suppression même : une commande lue entre-temps empêche de supprimer.
+            if products.delete_one({"product_id": identifier, "ordered": {"$ne": True}}).deleted_count:
+                publish(info, "product_deleted", identifier, {"product_id": identifier})
+                return Deletion(product_id=strawberry.ID(str(identifier)), outcome="deleted")
+            archive(info, identifier)
+        except PyMongoError:
+            raise error("Catalog storage unavailable", "STORAGE_ERROR") from None
+        return Deletion(product_id=strawberry.ID(str(identifier)), outcome="archived")
 
 
 schema = strawberry.Schema(

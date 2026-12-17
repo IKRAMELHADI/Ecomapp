@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { archiveProduct, listCategories, listProducts, saveProduct } from './catalog-api.js'
+import { archiveProduct, deleteProduct, listCategories, listProducts, saveProduct } from './catalog-api.js'
 import { productInput } from './product-input.js'
 import { Recommendations } from './recommendations.jsx'
 import { ShoppingAssistant } from './shopping-assistant.jsx'
@@ -175,6 +175,8 @@ export function Catalog({ session, onUnauthorized }) {
                           onClick={() => setDialog({ mode: 'edit', product })}>Modifier</button>
                         {product.active && <button className="plain archive" aria-label={`Archiver ${product.name}`}
                           onClick={() => setDialog({ mode: 'archive', product })}>Archiver</button>}
+                        <button className="plain archive" aria-label={`Supprimer ${product.name}`}
+                          onClick={() => setDialog({ mode: 'delete', product })}>Supprimer</button>
                       </div>
                     </td>}
                   </tr>
@@ -212,6 +214,7 @@ function ProductDialog({
     create: 'Ajouter un produit',
     edit: 'Modifier le produit',
     archive: 'Archiver le produit',
+    delete: 'Supprimer le produit',
     details: product?.name,
   }[mode]
 
@@ -232,6 +235,9 @@ function ProductDialog({
       if (mode === 'archive') {
         await archiveProduct(product.product_id, token)
         onComplete('Produit archivé.')
+      } else if (mode === 'delete') {
+        const { outcome } = await deleteProduct(product.product_id, token)
+        onComplete(outcome === 'deleted' ? 'Produit supprimé.' : 'Produit déjà commandé : archivé au lieu d’être supprimé.')
       } else {
         const input = productInput(form, product?.product_id)
         await saveProduct(input, mode === 'edit', token)
@@ -280,6 +286,10 @@ function ProductDialog({
         <form className="dialog-body" onSubmit={submit}>
           {mode === 'archive' ? (
             <p><strong>{product.name}</strong> passera au statut inactif. Sa fiche restera consultable.</p>
+          ) : mode === 'delete' ? (
+            <p>{product.ordered
+              ? <><strong>{product.name}</strong> figure dans des commandes : il sera archivé, pas supprimé.</>
+              : <><strong>{product.name}</strong> n’a jamais été commandé : sa fiche sera supprimée.</>}</p>
           ) : (
             <div className="form-grid">
               <label>Identifiant produit
@@ -310,8 +320,9 @@ function ProductDialog({
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="dialog-actions">
             <button type="button" className="secondary" disabled={busy} onClick={onClose}>Annuler</button>
-            <button type="submit" className={mode === 'archive' ? 'danger' : 'primary'} disabled={busy}>
-              {busy ? 'En cours…' : mode === 'archive' ? 'Confirmer l’archivage' : 'Enregistrer'}
+            <button type="submit" className={mode === 'archive' || mode === 'delete' ? 'danger' : 'primary'} disabled={busy}>
+              {busy ? 'En cours…' : mode === 'archive' ? 'Confirmer l’archivage'
+                : mode === 'delete' ? 'Confirmer la suppression' : 'Enregistrer'}
             </button>
           </div>
         </form>

@@ -97,6 +97,7 @@ class InventoryIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired AllocationService allocationService;
+    @Autowired fr.aquasave.inventory.catalog.CatalogEventsListener catalogEvents;
     final HttpClient http = HttpClient.newHttpClient();
 
     @BeforeEach
@@ -116,6 +117,33 @@ class InventoryIntegrationTest {
 
     HttpRequest.Builder authorized(URI uri) {
         return HttpRequest.newBuilder(uri).header("Authorization", auth("logistics"));
+    }
+
+    String catalogEvent(String type, Object productId) {
+        return "{\"event_type\":\"" + type + "\",\"payload\":{\"product_id\":" + productId + "}}";
+    }
+
+    List<String> stockOf(int productId) {
+        return jdbc.queryForList("SELECT warehouse_id || ':' || quantity FROM inventory.stock WHERE product_id = ?",
+                String.class, productId);
+    }
+
+    @Test
+    void catalogEventsCreateAndRemoveEmptyStock() {
+        catalogEvents.handle(catalogEvent("product_created", 2001));
+        catalogEvents.handle(catalogEvent("product_created", 2001));
+        assertThat(stockOf(2001)).containsExactly("1:0");
+
+        // Un produit déjà stocké garde ses lignes ; un événement illisible est ignoré.
+        catalogEvents.handle(catalogEvent("product_created", 101));
+        catalogEvents.handle("pas du json");
+        catalogEvents.handle(catalogEvent("product_created", "\"abc\""));
+        assertThat(stockOf(101)).containsExactlyInAnyOrder("1:10", "2:5");
+
+        catalogEvents.handle(catalogEvent("product_deleted", 2001));
+        catalogEvents.handle(catalogEvent("product_deleted", 101));
+        assertThat(stockOf(2001)).isEmpty();
+        assertThat(stockOf(101)).hasSize(2);
     }
 
     @Test

@@ -1,4 +1,4 @@
-const fields = 'product_id name description category price_cents active attributes'
+const fields = 'product_id name description category price_cents active attributes ordered'
 
 const messages = {
   BAD_USER_INPUT: 'Certaines valeurs sont invalides. Vérifiez le formulaire ou les filtres.',
@@ -79,6 +79,15 @@ export async function archiveProduct(id, token) {
     { id }, undefined, token,
   )
   return data.archiveProduct
+}
+
+// Un produit déjà commandé est archivé au lieu d'être supprimé : outcome vaut alors 'archived'.
+export async function deleteProduct(id, token) {
+  const data = await graphql(
+    `mutation Delete($id: ID!) { deleteProduct(product_id: $id) { product_id outcome } }`,
+    { id }, undefined, token,
+  )
+  return data.deleteProduct
 }
 
 export async function productsByIds(ids, signal) {

@@ -11,6 +11,7 @@ from strawberry.fastapi import GraphQLRouter
 from services.security import graphql_policy
 from services.telemetry import install_telemetry
 
+from .events import Publisher
 from .schema import schema
 from .shopping import shop
 from .storage import connect, ensure_indexes, products_collection
@@ -21,6 +22,7 @@ async def lifespan(app):
     with connect() as client:
         app.state.products = products_collection(client)
         await run_in_threadpool(ensure_indexes, app.state.products)
+        app.state.events = Publisher()
         telemetry = app.state.telemetry
         telemetry.start("aquasave-catalog")
         # Client du modèle de l'assistant d'achat, s'il est configuré (SHOPPING_MODEL_*).
@@ -29,11 +31,13 @@ async def lifespan(app):
             try:
                 yield
             finally:
+                await run_in_threadpool(app.state.events.close)
                 await telemetry.close()
 
 
 async def context(request: Request):
-    return {"products": request.app.state.products, "telemetry": request.app.state.telemetry}
+    state = request.app.state
+    return {"products": state.products, "telemetry": state.telemetry, "events": state.events}
 
 
 app = FastAPI(title="AquaSave Catalog Service", lifespan=lifespan)

@@ -63,6 +63,25 @@ public class InventoryRepository {
                 rs.getInt("quantity"), rs.getInt("reserved_quantity")), productId, warehouseId, quantity);
     }
 
+    // Ligne à zéro dans le premier entrepôt ; rien si le produit a déjà une ligne (événement relu).
+    public boolean createEmptyStock(int productId) {
+        return jdbc.update("""
+                INSERT INTO inventory.stock(product_id, warehouse_id, quantity, reserved_quantity)
+                SELECT ?, min(id), 0, 0 FROM inventory.warehouses HAVING min(id) IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM inventory.stock WHERE product_id = ?)
+                ON CONFLICT (product_id, warehouse_id) DO NOTHING
+                """, productId, productId) == 1;
+    }
+
+    // Seules les lignes vides et sans réservation partent : un stock réel reste à traiter par la logistique.
+    public int deleteEmptyStock(int productId) {
+        return jdbc.update("""
+                DELETE FROM inventory.stock s WHERE s.product_id = ? AND s.quantity = 0 AND s.reserved_quantity = 0
+                  AND NOT EXISTS (SELECT 1 FROM inventory.stock_reservations r
+                                  WHERE r.product_id = s.product_id AND r.warehouse_id = s.warehouse_id)
+                """, productId);
+    }
+
     public List<Warehouse> warehouses() {
         return jdbc.query("SELECT id, name, capacity_units FROM inventory.warehouses ORDER BY id",
                 (rs, row) -> new Warehouse(rs.getInt("id"), rs.getString("name"), rs.getInt("capacity_units")));
