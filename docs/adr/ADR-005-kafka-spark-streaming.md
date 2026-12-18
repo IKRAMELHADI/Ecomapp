@@ -1,7 +1,7 @@
 # ADR-005 : Kafka et Spark Structured Streaming pour les chiffres et les alertes
 
 - Statut : proposée, à valider en équipe
-- Date : 4 décembre 2026, mise à jour le 17 décembre 2026 · Volet : 4, Temps réel (compétences C2.2 et C2.4)
+- Date : 4 décembre 2026, mise à jour le 18 décembre 2026 · Volet : 4, Temps réel (compétences C2.2 et C2.4)
 - Jobs, sémantique et toutes les mesures : [details/ADR-005-kafka-spark-streaming.md](details/ADR-005-kafka-spark-streaming.md)
 
 ## Contexte
@@ -29,4 +29,5 @@ Exactly-once sur le lake : Kafka garde les messages, le checkpoint enregistre of
 
 - Apports, mesurés : événement → API p95 3,4 s ; refus de paiement p99 0,43 s ; panne → alerte 5,7 s ; reprise après `docker kill` en 16,8 s sans perte ni doublon ; lag maximal 559 à 150 messages/s. Avant/après : KPI en ajout plutôt qu'en `MERGE` et lots de 2 s, p95 de 10,9 s à 3,4 s.
 - Coûts et risques : un seul broker en démo (s'il tombe, le flux s'arrête sans perdre ce qui est écrit) ; sur trois brokers, le KPI reste exact mais se fige jusqu'à 65 s à la perte d'un chef ; une JVM par job ; image de 3,8 Go ; paniers en lots de 15 s pour tenir 60 s.
+- Chiffre brut assumé : le KPI par minute compte les confirmations à leur arrivée et ne retire pas une annulation reçue plus tard, car sa fenêtre est déjà fermée par le watermark. `/v1/dashboard/summary` garde donc une commande annulée ; le chiffre net, hors annulations et remboursements, est calculé par le curated et la zone consumption. Déduire chaque annulation dans la minute où elle arrive reste possible avec une seconde requête, sans toucher au checkpoint actuel, si l'équipe change la définition du KPI.
 - Plan B : Flink si une cible passe sous la seconde.
