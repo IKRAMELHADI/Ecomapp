@@ -70,6 +70,14 @@ docker compose up -d --build
 - Émetteur du jeton renommé `aquasave-auth` partout.
 - Chaque refus 401 ou 403 est journalisé avec l'utilisateur (`sub`), la méthode et le chemin (`access_denied sub=… method=… path=… status=…`), dans Stock (commit `a4859fe`) comme dans Commandes.
 
+### Circuit breaker visible
+
+- L'énoncé demande de montrer le circuit qui s'ouvre (T12 : « métrique visible »). Le disjoncteur de [http.py](../../services/orders-service/orders/clients/http.py) fonctionnait, mais rien ne le montrait : même 503 qu'il soit ouvert ou non.
+- Chaque client porte maintenant le nom de sa dépendance (`inventory`, `payments`, `catalog`, `auth`). Le disjoncteur journalise « circuit ouvert vers inventory pour 5 s apres 3 echecs », puis « circuit referme vers inventory » au premier appel réussi.
+- Jauge `aquasave_circuit_breaker_open{dependency}` dans le `/metrics` de Commandes, lue au scrape dans [supervision.py](../../services/orders-service/orders/supervision.py) : elle reste à 1 tant qu'aucun appel n'a réussi depuis l'ouverture. `aquasave_runtime.py` n'est pas touché (copie partagée avec Paiement).
+- Panneau « Circuit breaker de Commandes » ajouté au tableau Grafana de la plateforme.
+- Test `test_inventory_stopped_circuit_opens_and_recovers` étendu (log et métrique à l'ouverture puis à la fermeture) ; Orders : 71 tests passés.
+
 ### PostgreSQL
 
 - [17_auth_service.sql](../../database/postgres/17_auth_service.sql) : schéma `auth` (utilisateurs, `refresh_tokens`, six rôles) et rôle SQL `auth_service`.

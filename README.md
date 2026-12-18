@@ -38,16 +38,16 @@ Le mot de passe des comptes de démonstration est la valeur `AQUASAVE_DEMO_PASSW
 
 ## Preuves en direct
 
-Commandes à lancer depuis la racine pendant que la plateforme tourne ; l'effet se voit dans l'onglet indiqué.
+Commandes à lancer depuis la racine pendant que la plateforme tourne ; l'effet se voit dans l'onglet indiqué. Sous Git Bash, préfixer les commandes qui contiennent un chemin de conteneur (`/validation/...`) par `MSYS_NO_PATHCONV=1`.
 
 | Onglet | Commande | Effet attendu |
 |---|---|---|
-| Commandes | `python ci/parcours.py` | commande payée, refus au-dessus de 200 € avec stock rendu, rejeu idempotent, 401 et 403 |
-| Commandes | `docker compose stop inventory`, commander, puis `docker compose start inventory` | circuit breaker ouvert côté Commandes, puis reprise |
-| Vue d'ensemble | `docker run --rm --network ecomapp_default -e KAFKA_BOOTSTRAP=kafka:9092 market-data python produce_stock.py --count 300 --rate 20` | alertes de rupture proche en quelques secondes |
-| Vue d'ensemble | `docker kill market-spark-orders`, puis `docker compose up -d spark-orders` | le KPI reprend sans perte ni doublon (checkpoint) |
+| Commandes | `python ci/parcours.py` | résultat de chaque contrôle dans le terminal : commande payée, refus au-dessus de 200 € avec stock rendu, rejeu idempotent, 401 et 403 ; les deux commandes du client `recette-…` apparaissent dans l'onglet (compte `admin`) |
+| Commandes | `docker compose stop inventory`, commander trois fois, puis `docker compose start inventory` | les trois premières commandes attendent quelques secondes avant le 503, les suivantes échouent tout de suite : circuit ouvert (`docker compose logs orders` : « circuit ouvert vers inventory », panneau « Circuit breaker de Commandes » dans Grafana, métrique `aquasave_circuit_breaker_open`) ; une commande repasse quelques secondes après le redémarrage |
+| Vue d'ensemble | `docker run --rm --network ecomapp_default -e KAFKA_BOOTSTRAP=kafka:9092 market-data python produce_stock.py --count 300 --rate 20` | alertes de rupture proche en quelques secondes, en haut de la liste |
+| Vue d'ensemble | `docker kill market-spark-orders`, passer une ou deux commandes, puis `docker compose up -d spark-orders` | « Spark KPI » passe en panne dans l'onglet Observabilité ; après la relance, le KPI augmente exactement du montant des commandes passées pendant l'arrêt (checkpoint, sans perte ni doublon) |
 | Catalogue | créer un produit dans le formulaire | sa ligne de stock à zéro apparaît (événement `product_created`) ; un produit déjà commandé est archivé au lieu d'être supprimé |
-| Logistique | `docker compose run --rm -e PYTHONPATH=/app -v ./data/validation/time-travel:/validation --entrypoint python curate-olist /validation/validate.py` (profil `olist`, après le chargement Olist) | incident sur un KPI retrouvé en relisant la version précédente, puis annulé par `RESTORE` ; autres preuves du lake (zones, droits, compaction) dans `data/validation/` |
+| Logistique | `docker compose run --rm -e PYTHONPATH=/app -v ./data/validation/time-travel:/validation --entrypoint python curate-olist /validation/validate.py` (profil `olist`, après le chargement Olist) | dans le terminal : incident sur un KPI retrouvé en relisant la version précédente, puis annulé par `RESTORE` ; rapport dans `data/validation/time-travel/run-*/`. Dans l'onglet : taux de remplissage et saturation proche des entrepôts. Zones du lake dans la console MinIO, catalogue de données par `docker compose --profile batch run --rm build-catalog` ; autres preuves du lake dans `data/validation/` |
 | Observabilité | `docker compose stop payments`, puis `docker compose start payments` | Paiement « Indisponible » avec son alerte dans l'onglet et dans Grafana en moins de 10 s, puis retour à la normale |
 | Auth | se connecter avec `admin` puis avec `analyst` | la santé des services (`/v1/dashboard/services`) répond à `admin` et refuse `analyst` (403) ; l'onglet n'est proposé qu'à `admin` |
 
