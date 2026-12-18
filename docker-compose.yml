@@ -20,6 +20,7 @@ services:
       PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?lancer scripts/init_env.py}
       ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:?lancer scripts/init_env.py}
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?lancer scripts/init_env.py}
+      OLIST_LOADER_DB_PASSWORD: ${OLIST_LOADER_DB_PASSWORD:?lancer scripts/init_env.py}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -664,6 +665,29 @@ services:
       QUALITY_OUT: /out
     volumes:
       - ./data/validation/olist-qualite:/out
+
+  # Historique Olist dans PostgreSQL (schéma olist), après quality-olist : docker compose run --rm load-olist-pg
+  load-olist-pg:
+    build: ./data
+    image: market-data
+    profiles: ["olist"]
+    command: ["python", "load_olist_pg.py"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      # lake-curated lit staging, sans pouvoir l'écrire.
+      MINIO_ACCESS_KEY: lake-curated
+      MINIO_SECRET_KEY: ${LAKE_CURATED_SECRET}
+      PGHOST: postgres
+      PGDATABASE: aquasave
+      PGUSER: olist_loader
+      PGPASSWORD: ${OLIST_LOADER_DB_PASSWORD}
+    volumes:
+      - ./data/validation/olist-qualite:/quality:ro
 
   # Zone curated et KPI par date et catégorie, après stage-olist : docker compose run --rm curate-olist
   curate-olist:

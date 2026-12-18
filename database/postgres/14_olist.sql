@@ -1,4 +1,10 @@
 BEGIN;
+-- Rôle du chargeur historique (data/load_olist_pg.py) : lecture et ajout sur olist, rien d'autre.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='olist_loader') THEN
+        CREATE ROLE olist_loader LOGIN;
+    END IF;
+END $$;
 CREATE SCHEMA IF NOT EXISTS olist;
 CREATE TABLE IF NOT EXISTS olist.customers (
     customer_id text PRIMARY KEY CHECK (customer_id ~ '^[0-9a-f]{32}$'),

@@ -21,4 +21,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-c
     && python -c "import os; from fastembed import TextEmbedding; TextEmbedding(os.environ['EMBEDDING_MODEL'], cache_dir=os.environ['EMBEDDING_MODEL_DIR'])"
 ENV HF_HUB_OFFLINE=1
 
+# Pilote PostgreSQL du chargeur Olist (load_olist_pg.py), ajouté après le modèle pour garder les couches précédentes.
+RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-check "psycopg[binary]==3.3.9"
+
 COPY . .
