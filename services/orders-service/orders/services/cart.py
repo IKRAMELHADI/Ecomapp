@@ -20,7 +20,7 @@ def lines_of(data, stage):
         return data["items"]
     state = {"confirmed":"confirmed","cancelled":"restored","released":"released","created":"pending",
              "stock_rejected":"unavailable","refund_processing":"confirmed",
-             "stock_restoration_processing":"confirmed"}.get(stage,"reserved")
+             "stock_restoration_processing":"confirmed","expired":"released"}.get(stage,"reserved")
     return [dict(data,product_name=data.get("catalog_product_name","Article"),reservation_status=state)]
 
 
@@ -38,7 +38,7 @@ def summary(data, stage, status, created, updated):
         payment = "failed"
     elif stage in ("stock_restoration_processing","cancelled"):
         payment = "refunded"
-    elif stage in ("stock_rejected","created"):
+    elif stage in ("stock_rejected","created","expired"):
         payment = "not_started"
     delivery = {"paid":"À préparer","preparing":"Préparation","shipped":"Expédiée",
                 "out_for_delivery":"En livraison","delivered":"Livrée",

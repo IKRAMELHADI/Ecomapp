@@ -15,7 +15,7 @@ def response(checkout):
                          stage=checkout.stage, total_cents=checkout.total_cents, currency=checkout.request["currency"],
                          allocation_strategy=checkout.request.get("allocation_strategy"),
                          reservation_id=checkout.reservation_id, payment_id=checkout.payment_id,
-                         retryable=checkout.stage not in ("confirmed", "cancelled", "released", "stock_rejected", "product_not_found", "product_archived", "price_mismatch"))
+                         retryable=checkout.stage not in ("confirmed", "cancelled", "expired", "released", "stock_rejected", "product_not_found", "product_archived", "price_mismatch"))
 
 
 # Suite après le paiement : chaque statut n'est atteint que depuis le précédent.
@@ -240,6 +240,8 @@ class CheckoutService:
                         choice = row.request.get("demo_token")
                         if not choice:
                             raise OrderError(409, "Choisissez une carte fictive.")
+                    if row.stage == "expired" or row.request.get("expiring"):
+                        raise OrderError(409, "Délai de paiement dépassé. Réservation libérée.")
                     if row.request.get("demo_token", choice) != choice:
                         raise OrderError(409, "Un autre choix de paiement est déjà enregistré.")
                     if row.stage in ("confirmed", "released") and row.request.get("demo_token"):
@@ -284,5 +286,38 @@ class CheckoutService:
                 return response(row)
             except DependencyUnavailable:
                 raise OrderError(503, "Opération interrompue. Reprenez cette étape.", stage=row.stage, retryable=True) from None
+            finally:
+                connection.execute("SELECT pg_advisory_unlock(hashtextextended(%s,731))", lock)
+
+    def expire(self, order_id):
+        with self.runtime.pool.connection() as connection:
+            repo = OrderRepository(connection)
+            row = repo.by_id(order_id)
+            if row is None or row.stage != "awaiting_payment":
+                return False
+            lock = (row.idempotency_key,)
+            # Un paiement en cours garde le verrou : la commande sera revue au passage suivant.
+            if not connection.execute("SELECT pg_try_advisory_lock(hashtextextended(%s,731)) AS acquired", lock).fetchone()["acquired"]:
+                return False
+            try:
+                row = repo.by_id(order_id)
+                if row.stage != "awaiting_payment":
+                    return False
+                if not row.request.get("expiring"):
+                    # Posé avant toute libération : une reprise après coupure ne peut plus mener au paiement.
+                    repo.update_request(row.idempotency_key, {**row.request, "expiring": True})
+                    row = repo.by_id(order_id)
+                if "items" in row.request:
+                    finish_lines(self.runtime.inventory, repo, row, "released")
+                else:
+                    self.runtime.inventory.finish(row, False, row.correlation_id)
+                with connection.transaction():
+                    row = repo.advance(row, "expired", status="cancelled")
+                    payload = dict(order_id=order_id, currency="EUR", total_cents=row.total_cents,
+                                   status="cancelled", reason="payment_timeout")
+                    if "items" in row.request:
+                        payload["items"] = event_lines(row)
+                    repo.write_outbox("order_failed", order_id, row.correlation_id, payload)
+                return True
             finally:
                 connection.execute("SELECT pg_advisory_unlock(hashtextextended(%s,731))", lock)

@@ -75,6 +75,13 @@ class OrderRepository:
                                         (status,checkout.order_id,checkout.order_created_at))
         return self.load(checkout.idempotency_key)
 
+    def overdue(self, minutes, limit=50):
+        rows = self.connection.execute("""SELECT order_id FROM orders.checkout_requests
+            WHERE stage='awaiting_payment'
+              AND (updated_at < now() - make_interval(mins => %s) OR request->>'expiring' = 'true')
+            ORDER BY updated_at LIMIT %s""", (minutes, limit)).fetchall()
+        return [row["order_id"] for row in rows]
+
     def set_status(self, order_id, current, status):
         return self.connection.execute("UPDATE orders.orders SET status=%s WHERE id=%s AND status=%s",
                                         (status, order_id, current)).rowcount == 1

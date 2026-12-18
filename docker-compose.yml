@@ -304,6 +304,31 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # Rend au stock les réservations des commandes restées sans paiement.
+  orders-expiry:
+    build:
+      context: ./services/orders-service
+    container_name: market-orders-expiry
+    command: ["python", "-m", "orders.expiry"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+    environment:
+      ORDERS_PAYMENT_TIMEOUT_MINUTES: ${ORDERS_PAYMENT_TIMEOUT_MINUTES:-15}
+      AQUASAVE_JWT_SECRET: ${AQUASAVE_JWT_SECRET}
+      ORDERS_DB_HOST: postgres
+      ORDERS_DB_PORT: "5432"
+      ORDERS_DB_NAME: aquasave
+      ORDERS_DB_USER: orders_service
+      ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD}
+      INVENTORY_URL: http://inventory:8081
+      CATALOG_URL: http://catalog:8000
+      PAYMENTS_URL: http://payments:8082
+      AUTH_URL: http://auth:8084
+    restart: unless-stopped
+
   # Relais Outbox : publient dans Kafka les événements écrits dans la même transaction que la donnée métier.
   orders-relay:
     build:

@@ -1525,6 +1525,7 @@ components:
           - refund_processing
           - stock_restoration_processing
           - cancelled
+          - expired
           description: Checkpoint durable de la Saga ; GET ne relance pas le parcours.
         total_cents:
           title: Total Cents

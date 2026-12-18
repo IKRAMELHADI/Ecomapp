@@ -249,7 +249,7 @@ components:
           $ref: "#/components/schemas/Currency"
         reason:
           type: [string, "null"]
-          description: payment_failed ou stock_rejected pour order_failed.
+          description: payment_failed, stock_rejected ou payment_timeout (commande non payée dans le délai) pour order_failed.
     Payment:
       type: object
       required: [payment_id, order_id, amount_cents]

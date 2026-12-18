@@ -123,15 +123,16 @@ function Timeline({order, busy, error}) {
   const {stage, status} = order
   const cancelling = ['cancellation_requested','cancellation_in_progress'].includes(status)||stage==='cancelled'||busy==='cancel'
   const refunded = stage==='stock_restoration_processing'
-  const refused = stage==='released'||stage==='payment_failed'
+  const expired = stage==='expired'
+  const refused = stage==='released'||stage==='payment_failed'||expired
   const paid = stage==='confirmed'
   const accepted = paid || stage==='payment_succeeded'
   const rows = cancelling ? compensation : stage==='stock_rejected' ? ['Commande créée','Stock indisponible'] :
-    ['Commande créée','Stock réservé', ...(refused ? ['Paiement refusé','Stock libéré','Commande non confirmée'] :
+    ['Commande créée','Stock réservé', ...(refused ? [expired?'Délai de paiement dépassé':'Paiement refusé','Stock libéré','Commande non confirmée'] :
     [accepted?'Paiement accepté':busy==='pay'?'Paiement en cours':'Paiement en attente',
       paid?'Stock confirmé':'Confirmation en attente', ...(paid?['Commande payée']:[])])]
   const done = cancelling ? stage==='cancelled'?6:refunded?3:stage==='refund_processing'?1:0 :
-    stage==='created'||stage==='stock_rejected'?1:paid||stage==='released'?5:accepted?3:2
+    stage==='created'||stage==='stock_rejected'?1:paid||stage==='released'||expired?5:accepted?3:2
   return <ol className="timeline">{rows.map((label,i)=>{
     const state = (refused && i===2)||stage==='stock_rejected'&&i===1 ? 'failed' : i<done?'done':
       i===done && error?'failed':i===done && busy?'active':'waiting'
@@ -251,7 +252,8 @@ export function OrderDetail({session, id, refresh, statusLabel, version}) {
         order.status==='paid'?<button className="secondary" onClick={()=>modal.current.showModal()}>Annuler la commande</button> :
         ['cancellation_requested','cancellation_in_progress'].includes(order.status)?<button className="primary" onClick={()=>act('cancel')}>Reprendre l’annulation</button>:
         order.stage==='cancelled'?<p role="status">Commande annulée · Paiement remboursé · Stock restauré</p>:
-        order.stage==='released'?<p role="status">Paiement refusé · Réservation libérée</p>:null}
+        order.stage==='released'?<p role="status">Paiement refusé · Réservation libérée</p>:
+        order.stage==='expired'?<p role="status">Délai de paiement dépassé · Réservation libérée</p>:null}
     </div>
     </div>
     <dialog ref={modal} aria-label="Confirmation d’annulation"><h2>Annuler cette commande ?</h2>
