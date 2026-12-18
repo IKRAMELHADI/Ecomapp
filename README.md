@@ -37,6 +37,28 @@ Le mot de passe des comptes de démonstration est la valeur `AQUASAVE_DEMO_PASSW
 | `logistics` | Vue d'ensemble, Commandes et Catalogue (lecture), Logistique |
 | `admin` | Les cinq onglets, gestion des comptes |
 
+## Déroulement de la démo
+
+Environ 10 minutes. Ouvrir à l'avance l'application (une fenêtre `admin`, une fenêtre privée pour le client), Grafana, Kafka UI et la console MinIO. Les commandes complètes sont dans le tableau « Preuves en direct ».
+
+| # | Compte et écran | Action | Ce qu'on montre |
+|---|---|---|---|
+| 0 | terminal | `docker compose ps`, puis `python ci/parcours.py` | toute la plateforme démarrée par un seul compose ; 12 contrôles OK |
+| 1 | client (inscription depuis la boutique), puis `admin` sur la Vue d'ensemble | commander un Mousseur pour robinet (7,90 €), « Payer maintenant » avec la carte d'acceptation | commande payée ; l'événement `order_created` dans Kafka UI (topic `orders.events`, onglet Messages) ; le KPI augmente du montant en 5 s environ |
+| 2 | client, puis `admin` sur Commandes et Logistique | panier de plus de 200 € (9 Douchettes économiques), ou carte de refus | paiement refusé, réservation rendue au stock : la Saga |
+| 3 | `admin` sur la Vue d'ensemble, terminal | `produce_stock.py` | alertes de rupture proche en haut de la liste en quelques secondes ; lag des consommateurs dans Kafka UI |
+| 4 | `admin` sur Observabilité, terminal | `docker kill market-spark-orders`, une commande, `docker compose up -d spark-orders` | « Spark KPI » en panne, puis KPI rattrapé exactement après la relance (checkpoint) |
+| 5 | `admin` sur Observabilité et Grafana | `docker compose stop inventory`, trois commandes, `docker compose start inventory` | service en panne détecté, circuit breaker ouvert (panneau « Circuit breaker de Commandes »), reprise |
+| 6 | `analyst` | se connecter, parcourir les onglets | onglets en lecture, pas d'Observabilité ; la route `/v1/dashboard/services` lui répond 403 |
+| 7 | console MinIO, `data/validation/` | parcourir les zones du lake et les rapports | raw, staging, curated et consumption ; preuves chronométrées (alertes, compaction, time travel, réplication Kafka) |
+
+À savoir avant de commencer :
+
+- la gateway limite les connexions à 10 par minute depuis un même poste : attendre une minute après `parcours.py` avant de changer plusieurs fois de compte ;
+- relancer chaque service arrêté pendant la démo (`docker compose start …`) : une commande passée pendant l'arrêt de Paiement garde son stock réservé jusqu'à son expiration, 15 minutes plus tard ;
+- ne pas lancer les preuves chronométrées de `data/validation/` pendant la démo : elles écrivent dans les mêmes topics et gonflent les KPI ;
+- si la console MinIO ne répond plus, `docker restart market-minio`.
+
 ## Preuves en direct
 
 Commandes à lancer depuis la racine pendant que la plateforme tourne ; l'effet se voit dans l'onglet indiqué. Sous Git Bash, préfixer les commandes qui contiennent un chemin de conteneur (`/validation/...`) par `MSYS_NO_PATHCONV=1`.
