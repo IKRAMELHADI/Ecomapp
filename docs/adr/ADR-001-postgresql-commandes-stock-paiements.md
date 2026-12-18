@@ -1,6 +1,6 @@
 # ADR-001 : PostgreSQL pour les commandes, le stock, les paiements et les comptes
 
-- Statut : proposée, à valider en équipe (périmètre d'Ameni ; comptes ajoutés avec le service Auth)
+- Statut : acceptée par l'équipe le 18 décembre 2026
 - Date : 17 décembre 2026 · Volet : 1, Stockage (compétence C1.1)
 
 ## Contexte
@@ -24,6 +24,7 @@ Une commande touche le stock, le paiement et la commande elle-même. Une erreur 
 - La réservation verrouille la ligne de stock (`FOR UPDATE`) : pas de survente (test de concurrence d'Orders).
 - `orders.orders` partitionnée par mois ; index `(customer_id, created_at)` : de 0,57 ms en parcours séquentiel à 0,03 ms par index sur 240 000 commandes (`docs/preuves/validation/postgres_performance.json`).
 - Sauvegarde `pg_dump`, restauration vérifiée sur une instance vide (`docs/postgresql-backup-restore.md`).
+- Historique Olist dans un schéma `olist` à part, chargé depuis staging par le rôle `olist_loader` (lecture et ajout seulement) : 451 464 lignes, identifiants source, dates et BRL gardés.
 
 **CAP et BASE** : cohérence d'abord ; avec des réplicas, les écritures resteraient sur le primaire. Entre services, cohérence à terme : la Saga d'Orders rend le stock si le paiement échoue.
 

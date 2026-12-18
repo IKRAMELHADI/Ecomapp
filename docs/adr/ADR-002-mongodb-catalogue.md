@@ -1,6 +1,6 @@
 # ADR-002 : MongoDB pour le catalogue produits
 
-- Statut : proposée, à valider en équipe (périmètre d'Ikram)
+- Statut : acceptée par l'équipe le 18 décembre 2026
 - Date : 17 décembre 2026 · Volet : 1, Stockage (compétence C1.2)
 
 ## Contexte

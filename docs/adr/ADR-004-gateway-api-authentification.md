@@ -1,6 +1,6 @@
 # ADR-004 : Gateway Kong, API REST et GraphQL, jetons JWT émis par Auth
 
-- Statut : proposée, à valider en équipe (périmètre d'Ikram, routes data comprises)
+- Statut : acceptée par l'équipe le 18 décembre 2026
 - Date : 17 décembre 2026 · Volet : 3, Plateforme et API (compétence C2.1)
 
 ## Contexte

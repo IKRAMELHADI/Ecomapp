@@ -1,6 +1,6 @@
 # ADR-006 : Feature store en instantanés Delta et recommandation par co-achat, catégorie et popularité
 
-- Statut : proposé par Idriss, à valider en équipe
+- Statut : accepté par l'équipe le 18 décembre 2026
 - Date : 8 décembre 2026, complété le 16 décembre 2026 (similarité des fiches sur AquaSave), mis à jour le 17 décembre 2026 (calcul automatique, catalogue lu dans le service)
 - Volet : extension proposée par l'équipe, hors énoncé (données et indicateurs : compétences C2.3 et C2.4)
 

@@ -1,6 +1,6 @@
 # ADR-005 : Kafka et Spark Structured Streaming pour les chiffres et les alertes
 
-- Statut : proposée, à valider en équipe
+- Statut : acceptée par l'équipe le 18 décembre 2026
 - Date : 4 décembre 2026, mise à jour le 18 décembre 2026 · Volet : 4, Temps réel (compétences C2.2 et C2.4)
 - Jobs, sémantique et toutes les mesures : [details/ADR-005-kafka-spark-streaming.md](details/ADR-005-kafka-spark-streaming.md)
 

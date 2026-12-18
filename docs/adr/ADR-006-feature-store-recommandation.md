@@ -1,6 +1,6 @@
 # ADR-006 : Feature store en instantanés Delta et recommandation en cascade
 
-- Statut : proposée, à valider en équipe
+- Statut : acceptée par l'équipe le 18 décembre 2026
 - Date : 8 décembre 2026, mise à jour le 17 décembre 2026 · Volet : extension hors énoncé (C2.3 et C2.4)
 - Protocole d'évaluation, limites et mesures : [details/ADR-006-feature-store-recommandation.md](details/ADR-006-feature-store-recommandation.md)
 

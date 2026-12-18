@@ -1,6 +1,6 @@
 # ADR-005 : Kafka et Spark Structured Streaming pour les chiffres et les alertes en temps réel
 
-- Statut : proposé par Idriss, à valider en équipe
+- Statut : accepté par l'équipe le 18 décembre 2026
 - Date : 4 décembre 2026, mis à jour le 17 décembre 2026 (clics réels par le collecteur)
 - Volet : 4, streaming (compétences C2.2 et C2.4)
 

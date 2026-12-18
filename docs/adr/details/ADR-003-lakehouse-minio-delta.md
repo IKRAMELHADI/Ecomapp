@@ -1,6 +1,6 @@
 # ADR-003 : Lakehouse sur MinIO et Delta Lake, quatre zones et gouvernance
 
-- Statut : proposé par Idriss, à valider en équipe (droits par zone à valider avec Ikram)
+- Statut : accepté par l'équipe le 18 décembre 2026
 - Date : 4 décembre 2026, mis à jour le 17 décembre 2026 (batch automatique, catalogue lu dans le service)
 - Volet : 2, Data Lake et Lakehouse (compétences C1.3 et C2.3)
 
