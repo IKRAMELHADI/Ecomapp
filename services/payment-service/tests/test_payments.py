@@ -33,6 +33,18 @@ def test_threshold_and_persisted_result(client, count, amount, status, reason):
     assert count() == 1
 
 
+@pytest.mark.parametrize("token,amount,status,reason", [
+    ("demo_card_accepted", 20000, "succeeded", None), ("demo_card_accepted", 20001, "failed", "amount_exceeds_limit"),
+    ("demo_card_declined", 1500, "failed", "demo_declined"), ("demo_card_declined", 20001, "failed", "amount_exceeds_limit")])
+def test_demo_card_keeps_the_200_euro_limit(client, postgres, token, amount, status, reason):
+    payment = pay(client, amount=amount, demo_token=token).json()
+    assert payment["status"] == status
+    with postgres["connect"]() as connection:
+        # L'Outbox n'est pas vidée entre les tests : seule la dernière ligne concerne ce paiement.
+        assert connection.execute("SELECT payload->>'reason' FROM payments.outbox ORDER BY event_time DESC LIMIT 1"
+                                  ).fetchone() == (reason,)
+
+
 @pytest.mark.parametrize("amount", [1500, 20001])
 def test_replay_of_accepted_and_declined_payment(client, count, amount):
     first = pay(client, amount=amount)

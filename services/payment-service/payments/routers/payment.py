@@ -21,7 +21,7 @@ def error_response(description):
                          422: error_response("Corps ou clé absent ou invalide"),
                          503: error_response("Accès PostgreSQL indisponible"),
                          500: error_response("Erreur interne")},
-              description="Avec demo_token, la carte de test détermine le résultat. Sinon le paiement EUR est accepté jusqu'à 20000 centimes inclus, refusé au-dessus. "
+              description="Paiement EUR accepté jusqu'à 20000 centimes inclus, refusé au-dessus, y compris avec demo_token=demo_card_accepted. demo_token=demo_card_declined est toujours refusé. "
                           "Un refus métier est enregistré et renvoyé en 201 avec status=failed. "
                           "La même clé et les mêmes champs renvoient le paiement existant en 200.")
 def create_payment(body: CreatePaymentRequest, response: Response, request: Request, idempotency_key: Key,

@@ -2,8 +2,8 @@
 openapi: 3.1.0
 info:
   title: AquaSave Payments
-  description: Hors jeton démo, simulateur EUR accepté jusqu'à 20000 centimes inclus, refusé au-dessus. Acces via
-    JWT Gateway. Les GET peuvent lire l'historique BRL.
+  description: Simulateur EUR accepté jusqu'à 20000 centimes inclus, refusé au-dessus, carte de test comprise ;
+    la carte de test refusée est toujours refusée. Acces via JWT Gateway. Les GET peuvent lire l'historique BRL.
   version: 0.1.0
 paths:
   /v1/payments:
@@ -11,9 +11,9 @@ paths:
       tags:
       - Payments
       summary: Create Payment
-      description: Avec demo_token, la carte de test détermine le résultat. Sinon le paiement EUR est accepté jusqu'à
-        20000 centimes inclus, refusé au-dessus. Un refus métier est enregistré et renvoyé en 201 avec status=failed.
-        La même clé et les mêmes champs renvoient le paiement existant en 200.
+      description: Paiement EUR accepté jusqu'à 20000 centimes inclus, refusé au-dessus, y compris avec demo_token=demo_card_accepted.
+        demo_token=demo_card_declined est toujours refusé. Un refus métier est enregistré et renvoyé en 201 avec
+        status=failed. La même clé et les mêmes champs renvoient le paiement existant en 200.
       operationId: create_payment_v1_payments_post
       parameters:
       - name: Idempotency-Key

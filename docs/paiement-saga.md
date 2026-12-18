@@ -52,7 +52,7 @@ Le client ne reçoit ni la liste des sites ni les réservations internes ni les 
 
 L’estimation utilise la date de création UTC plus un jour ouvré de préparation et deux à quatre jours ouvrés de transport, du lundi au vendredi. Les jours fériés ne sont pas exclus. Le projet ne fournit ni destination, ni nombre fiable de colis, ni transporteur. Ces informations ne sont pas fabriquées. Les dates disparaissent en cas de refus, d’annulation ou de livraison terminée.
 
-La carte est fictive et la saisie reste dans le navigateur. Les requêtes transportent un choix de test, la méthode et la clé. La référence de suivi est celle de la Saga. Le masque affiché est déduit du scénario. Les contrôles de marqueurs portent sur les corps de requêtes, les tables métier, les journaux sélectionnés et les messages des quatre topics métier.
+La carte est fictive et la saisie reste dans le navigateur. La carte de test acceptée ne contourne pas la règle du simulateur : au-dessus de 200 € (20 000 centimes), le paiement est refusé avec `amount_exceeds_limit` et les réservations sont libérées. La carte de refus échoue quel que soit le montant (`demo_declined`). Les requêtes transportent un choix de test, la méthode et la clé. La référence de suivi est celle de la Saga. Le masque affiché est déduit du scénario. Les contrôles de marqueurs portent sur les corps de requêtes, les tables métier, les journaux sélectionnés et les messages des quatre topics métier.
 
 ## Transactions et reprise
 

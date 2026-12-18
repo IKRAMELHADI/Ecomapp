@@ -39,8 +39,9 @@ class PaymentService:
                 existing = repository.by_key(key)
                 if existing:
                     return self.replay(existing, request)
-                status = "succeeded" if (request.demo_token == "demo_card_accepted" or
-                                         request.demo_token is None and request.amount_cents <= 20000) else "failed"
+                # Le refus au-dessus de 200 € (précision de l'enseignant) vaut aussi pour la carte de test acceptée.
+                over_limit = request.amount_cents > 20000
+                status = "failed" if over_limit or request.demo_token == "demo_card_declined" else "succeeded"
                 row = repository.insert(request.order_id, request.amount_cents, request.currency, status, key)
                 if row is None:
                     # A concurrent request committed with this key during INSERT.
@@ -57,7 +58,7 @@ class PaymentService:
                     "amount_cents": row.amount_cents,
                     "currency": row.currency,
                     "status": row.status,
-                    "reason": ("demo_declined" if request.demo_token else "amount_exceeds_limit") if status == "failed" else None
+                    "reason": ("amount_exceeds_limit" if over_limit else "demo_declined") if status == "failed" else None
                 })
 
                 return self.response(row), True

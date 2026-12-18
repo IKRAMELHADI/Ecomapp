@@ -250,7 +250,7 @@ def build_documents(payments_python=None, orders_python=None):
                         for code, response in entry["responses"].items():
                             if int(code) >= 400:
                                 response["content"] = {"application/problem+json": {"schema": {"$ref": "#/components/schemas/ProblemResponse"}}}
-            document["info"]["description"] = "Hors jeton démo, simulateur EUR accepté jusqu'à 20000 centimes inclus, refusé au-dessus. Acces via JWT Gateway. Les GET peuvent lire l'historique BRL."
+            document["info"]["description"] = "Simulateur EUR accepté jusqu'à 20000 centimes inclus, refusé au-dessus, carte de test comprise ; la carte de test refusée est toujours refusée. Acces via JWT Gateway. Les GET peuvent lire l'historique BRL."
         describe(document, service)
         for schema in document.get("components", {}).get("schemas", {}).values():
             bound_identifiers(schema)
