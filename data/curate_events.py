@@ -19,8 +19,8 @@ CATALOG_SCHEMA = ("product_id long, sku string, name string, category string, pr
 # Produit absent du catalogue : rangé à part, jamais écarté.
 UNKNOWN = "unknown"
 
-ORDER_TYPES = ["order_created", "order_confirmed", "order_failed"]
-PAYMENT_TYPES = ["payment_succeeded", "payment_failed"]
+ORDER_TYPES = ["order_created", "order_confirmed", "order_failed", "order_cancelled"]
+PAYMENT_TYPES = ["payment_succeeded", "payment_failed", "payment_refunded"]
 MOVEMENTS = ["stock_reserved", "stock_released", "stock_confirmed", "stock_adjusted"]
 WAREHOUSE_TYPES = ["warehouse_stock_updated"]
 FAMILIES = {"commandes": ORDER_TYPES, "paiements": PAYMENT_TYPES, "stock": MOVEMENTS, "entrepots": WAREHOUSE_TYPES}
@@ -76,7 +76,7 @@ def split_orders(events):
         F.col("p.total_cents").alias("total_cents"), F.col("p.items").alias("items"),
         lines.alias("lines_cents"), F.col("event_time").alias("created_at"),
     )
-    outcome_ev = ok.where(F.col("event_type") != "order_created")
+    outcome_ev = ok.where(F.col("event_type").isin("order_confirmed", "order_failed"))
     # Une confirmation republiée (nouvel event_id) ne compte qu'une fois : la première issue fait foi.
     outcome = first_by(outcome_ev, "order_id", "event_time", "event_id").select(
         "order_id", F.col("event_type").alias("outcome_type"), F.col("event_time").alias("outcome_at"),
@@ -84,13 +84,19 @@ def split_orders(events):
         F.col("p.total_cents").alias("outcome_total_cents"),
     )
     kinds = outcome_ev.groupBy("order_id").agg(F.countDistinct("event_type").alias("outcome_types"))
+    # L'annulation d'une commande payée vient après sa confirmation : elle change son statut, pas son issue.
+    cancels = first_by(ok.where(F.col("event_type") == "order_cancelled"), "order_id", "event_time", "event_id").select(
+        "order_id", F.col("event_time").alias("cancelled_at"))
     sources = ok.groupBy("order_id").agg(F.count(F.lit(1)).alias("source_events"))
 
     orders = (
-        created.join(outcome, "order_id", "full").join(kinds, "order_id", "left").join(sources, "order_id")
+        created.join(outcome, "order_id", "full").join(cancels, "order_id", "full").join(kinds, "order_id", "left")
+        .join(sources, "order_id")
         .withColumn(
             "motif",
             F.when(F.col("created_at").isNull(), "issue sans création")
+            .when(F.col("cancelled_at").isNotNull() & ~F.coalesce(F.col("outcome_type") == "order_confirmed", F.lit(False)),
+                  "annulation d'une commande non payée")
             .when(F.col("lines_cents") != F.col("total_cents"), "somme des lignes différente du total")
             .when(F.col("outcome_types") > 1, "issues contradictoires")
             .when(F.col("outcome_total_cents") != F.col("total_cents"), "montant de l'issue différent de la création"),
@@ -105,7 +111,8 @@ def split_orders(events):
     )
     good = orders.where(F.col("motif").isNull()).withColumn(
         "status",
-        F.when(F.col("outcome_type") == "order_confirmed", "confirmee")
+        F.when(F.col("cancelled_at").isNotNull(), "annulee")
+        .when(F.col("outcome_type") == "order_confirmed", "confirmee")
         .when(F.col("outcome_status") == "payment_failed", "paiement_refuse")
         .when(F.col("outcome_type") == "order_failed", "echouee")
         .otherwise("en_attente"),
@@ -121,17 +128,24 @@ def split_payments(events, orders, known):
     ok = ev.where(F.col("missing").isNull())
     sources = ok.groupBy("payment_id").agg(F.count(F.lit(1)).alias("source_events"))
     order_totals = orders.select("order_id", F.col("total_cents").alias("order_total_cents"))
+    # Le remboursement suit le paiement accepté : il change son statut sans remplacer l'encaissement d'origine.
+    refunds = first_by(ok.where(F.col("event_type") == "payment_refunded"), "payment_id", "event_time", "event_id").select(
+        "payment_id", F.col("event_time").alias("refunded_at"))
     payments = (
-        first_by(ok, "payment_id", "event_time", "event_id")
+        first_by(ok.where(F.col("event_type") != "payment_refunded"), "payment_id", "event_time", "event_id")
         .select("payment_id", F.col("p.order_id").alias("order_id"), F.col("p.amount_cents").alias("amount_cents"),
                 F.col("p.currency").alias("currency"), F.col("p.status").alias("status"),
                 F.col("p.reason").alias("reason"), "event_type", F.col("event_time").alias("paid_at"))
+        .join(refunds, "payment_id", "full")
         .join(sources, "payment_id")
         .join(known.withColumn("known", F.lit(True)), "order_id", "left")
         .join(order_totals, "order_id", "left")
         .withColumn(
             "motif",
-            F.when(F.col("known").isNull(), "paiement sans commande")
+            F.when(F.col("paid_at").isNull(), "remboursement sans paiement")
+            .when(F.col("refunded_at").isNotNull() & (F.col("status") != "succeeded"),
+                  "remboursement d'un paiement non accepté")
+            .when(F.col("known").isNull(), "paiement sans commande")
             .when(F.col("order_total_cents").isNull(), "commande en quarantaine")
             .when(F.col("amount_cents") != F.col("order_total_cents"), "montant du paiement différent de la commande"),
         )
@@ -143,7 +157,8 @@ def split_payments(events, orders, known):
         .where(F.col("motif").isNotNull())
         .select(*QUARANTINE_COLS)
     )
-    good = payments.where(F.col("motif").isNull()).drop("known", "order_total_cents", "motif")
+    good = (payments.where(F.col("motif").isNull()).drop("known", "order_total_cents", "motif")
+            .withColumn("status", F.when(F.col("refunded_at").isNotNull(), "refunded").otherwise(F.col("status"))))
     return good, quarantine
 
 
@@ -179,7 +194,8 @@ def with_payment(orders, payments):
         "order_id", "payment_id", F.col("status").alias("payment_status"))
     return orders.join(last, "order_id", "left").select(
         "order_id", "customer_id", "currency", "total_cents", F.size("items").alias("items_count"), "created_at",
-        "status", "outcome_at", "outcome_status", "reason", "payment_id", "payment_status", "source_events",
+        "status", "outcome_at", "outcome_status", "reason", "cancelled_at", "payment_id", "payment_status",
+        "source_events",
     )
 
 

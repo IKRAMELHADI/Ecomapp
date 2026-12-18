@@ -87,6 +87,46 @@ def test_status_follows_the_outcome(spark):
     assert statuses == {"1": "paiement_refuse", "2": "echouee", "3": "en_attente"}
 
 
+def refund(payment):
+    return make_event("payment_refunded", payment["aggregate_id"], {**payment["payload"], "status": "refunded"},
+                      correlation_id=payment["correlation_id"], event_time=NOW + timedelta(minutes=5))
+
+
+def test_cancelled_order_leaves_revenue_and_its_payment_is_refunded(spark):
+    kept, cancelled = order(1), order(2, items=((1008, 1, 990),))
+    payment = payment_event(2, 990, True, cancelled["correlation_id"], NOW)
+    events = [kept, outcome(kept), cancelled, payment, outcome(cancelled),
+              outcome(cancelled, "order_cancelled", "cancelled", at=NOW + timedelta(minutes=5)), refund(payment)]
+
+    result = run(spark, events)
+
+    orders = by(result["orders"], "order_id")
+    assert (orders["2"].status, orders["2"].payment_status, orders["2"].source_events) == ("annulee", "refunded", 3)
+    assert orders["2"].cancelled_at == (NOW + timedelta(minutes=5)).replace(tzinfo=None)
+    assert orders["1"].status == "confirmee" and orders["1"].cancelled_at is None
+    assert [(p.status, p.amount_cents, p.source_events) for p in result["payments"]] == [("refunded", 990, 2)]
+    assert result["quarantine"] == []
+    daily = sales_daily(curate(staged(spark, events))["orders"]).collect()
+    assert [(d.orders, d.revenue_cents, d.failed_orders) for d in daily] == [(1, 9980, 0)]
+
+
+def test_cancellation_or_refund_without_a_sale_goes_to_quarantine(spark):
+    pending, refused = order(1), order(2)
+    declined = payment_event(2, 9980, False, refused["correlation_id"], NOW)
+    lost = payment_event(9, 500, True, None, NOW)
+    events = [pending, outcome(pending, "order_cancelled", "cancelled"),
+              refused, declined, outcome(refused, "order_failed", "payment_failed"), refund(declined), refund(lost)]
+
+    result = run(spark, events)
+
+    assert [r.order_id for r in result["orders"]] == ["2"]
+    assert motifs(result["quarantine"]) == [("order_cancelled", "annulation d'une commande non payée"),
+                                            ("order_created", "annulation d'une commande non payée"),
+                                            ("payment_failed", "remboursement d'un paiement non accepté"),
+                                            ("payment_refunded", "remboursement d'un paiement non accepté"),
+                                            ("payment_refunded", "remboursement sans paiement")]
+
+
 def test_republished_confirmation_counts_once(spark):
     created = order(1)
     first = outcome(created)

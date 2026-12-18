@@ -9,9 +9,10 @@ TOPICS = {
     "order_created": "orders.events",
     "order_confirmed": "orders.events",
     "order_failed": "orders.events",
-    # Publié par Orders quand admin fait avancer une commande payée ; pas repris en curated (suivi, pas de vente).
+    # Annulation d'une commande payée : seul order_cancelled change le statut en curated.
     "order_cancellation_requested": "orders.events",
     "order_cancelled": "orders.events",
+    # Publié par Orders quand admin fait avancer une commande payée ; pas repris en curated (suivi, pas de vente).
     "order_status_changed": "orders.events",
     # Format du service Payments : payment_id, order_id, amount_cents, currency, status, reason ; clé payment_id.
     "payment_succeeded": "payments.events",
