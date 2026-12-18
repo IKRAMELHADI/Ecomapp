@@ -1,68 +1,55 @@
-%%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 24}}}%%
-%% AquaSave / Ecomapp
-%% Existant : docker-compose.yml, scripts/seed et database/postgres.
-%% Les scripts SQL sont séparés de Compose. Leur application a été validée
-%% sur une instance isolée PostgreSQL 16 (PG-T06, preuves dans docs/preuves/validation).
-%% 00_schema_snapshot.sql : clés étrangères internes à orders, inventory et auth.
-%% 03_create_roles.sql : quatre rôles LOGIN, accès aux tables et séquences par schéma.
-%% 05_partitioning.sql : tables vides requises, partitions mensuelles UTC 2026–2027
-%% et DEFAULT, PK (id, created_at), FK composite des articles avec cascade.
-%% Index : commandes par client/date et statut/date, articles par commande ;
-%% stock par entrepôt, réservations actives et par commande, paiements par commande.
-%% Cible ETL : rapport Olist. Cible applicative, Kafka, Spark, MinIO et
-%% observabilité : diagramme initial. Ces briques ne sont pas livrées dans le dépôt.
+%% Plateforme AquaSave telle que démarrée par docker-compose.yml.
+%% Détail du lake : lakehouse.mmd.
 flowchart TB
-    subgraph CURRENT["EXISTANT"]
-        direction TB
-        subgraph DATA["1 · Parcours des données Olist"]
-            direction LR
-            CSV["CSV Olist<br/>9 fichiers locaux"]
-            QA["Contrôles Python<br/>5 fichiers analysés"]
-            REPORT["Résultats en console<br/>Chargement à développer"]
-            CSV --> QA --> REPORT
-        end
+    UI["Interface React · market-ui<br/>boutique et 5 onglets"]
+    GW["Kong · market-gateway<br/>JWT 401, quotas 429, routes déclarées"]
 
-        subgraph STORAGE["2 · Bases déclarées dans Docker Compose"]
-            direction LR
-            PG[("PostgreSQL 16<br/>orders · inventory · payments · auth")]
-            MONGO[("MongoDB 8.0<br/>Catalogue à créer")]
-            PG ~~~ MONGO
-        end
+    UI --> GW
 
-        DATA ~~~ STORAGE
+    subgraph SVC["Microservices · chacun ses données, 403 par rôle"]
+        AUTH["Auth · FastAPI"]
+        CAT["Catalogue · FastAPI + Strawberry GraphQL<br/>assistant d'achat"]
+        ORD["Commandes · Django<br/>Saga, circuit breaker, bulkhead"]
+        INV["Stock · Spring Boot"]
+        PAY["Paiement · FastAPI<br/>refus au-dessus de 200 €"]
     end
 
-    subgraph TARGET["CIBLE · NON IMPLÉMENTÉE"]
-        direction TB
-        subgraph IMPORT["3 · Chargement Olist"]
-            direction LR
-            STAGING["Staging<br/>Conserver les identifiants source"]
-            TRANSFORM["Transformation<br/>Identifiants, statuts, dates, montants"]
-            LOAD["Chargement<br/>PostgreSQL et MongoDB"]
-            STAGING -.-> TRANSFORM -.-> LOAD
-        end
+    PG[("PostgreSQL · market-postgres<br/>schémas auth, orders, inventory, payments")]
+    MDB[("MongoDB · catalog.products")]
 
-        subgraph APP["4 · Application et exploitation envisagées"]
-            direction LR
-            UI["Interface et API"]
-            SERVICES["Services métier<br/>Commandes, stock, paiements, catalogue"]
-            EVENTS["Événements et analyse<br/>Kafka, Spark, MinIO"]
-            OBS["Supervision"]
-            UI -.-> SERVICES -.-> EVENTS
-            SERVICES -.-> OBS
-        end
-        IMPORT ~~~ APP
+    GW --> AUTH & CAT & ORD & INV & PAY
+    ORD -->|prix| CAT
+    ORD -->|réserve, confirme, rend| INV
+    ORD -->|encaisse, rembourse| PAY
+    ORD -->|compte client| AUTH
+    AUTH & ORD & INV & PAY --> PG
+    CAT --> MDB
+
+    subgraph DATA["Plateforme data"]
+        K["Kafka KRaft · 6 topics<br/>orders, payments, inventory,<br/>logistics, catalog, web"]
+        COL["Collecteur de clics"]
+        SPARK["Spark Structured Streaming<br/>spark-orders, spark-alerts,<br/>spark-payments, payment-failures"]
+        LAKE[("MinIO + Delta Lake<br/>raw, staging, curated, consumption")]
+        BATCH["batch · toutes les 15 min<br/>catalogue, curated, recommandations"]
+        API["API Dashboard · lecture seule<br/>summary, alerts, warehouses, services,<br/>recommendations"]
     end
 
-    CURRENT ~~~ TARGET
+    ORD & INV & PAY -.->|outbox puis relais| K
+    CAT -.->|catalog.events| K
+    GW --> COL --> K
+    K --> SPARK --> LAKE
+    K -->|ingest-raw, stage-events| LAKE
+    BATCH --> LAKE
+    LAKE --> API
+    GW --> API
 
-    classDef current fill:#eff6ff,stroke:#4272a8,color:#172d46
-    classDef target fill:#fff8e8,stroke:#ab7934,color:#473012
-    class CSV,QA,REPORT,PG,MONGO current
-    class STAGING,TRANSFORM,LOAD,UI,SERVICES,EVENTS,OBS target
-    style CURRENT fill:#f7fbff,stroke:#82a5c9
-    style TARGET fill:#fffcf5,stroke:#c5a268
-    style DATA fill:#ffffff,stroke:#c7d8e9
-    style STORAGE fill:#ffffff,stroke:#c7d8e9
-    style IMPORT fill:#ffffff,stroke:#e3d1b3
-    style APP fill:#ffffff,stroke:#e3d1b3
+    subgraph OBS["Supervision"]
+        PROM["Prometheus · alertes"]
+        GRAF["Grafana"]
+        JAE["OpenTelemetry Collector + Jaeger"]
+    end
+
+    PROM -.->|scrape| GW & SVC & DATA
+    GRAF --> PROM
+    API -->|état des services| PROM
+    GW & CAT & ORD & PAY -.->|traces| JAE

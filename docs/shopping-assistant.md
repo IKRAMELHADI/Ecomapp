@@ -20,7 +20,7 @@ livraison et les économies d’eau calculées sont hors du périmètre.
 
 ## Configurer le modèle
 
-Le modèle est facultatif. La Gateway envoie un format Chat Completions
+Le modèle est facultatif. Le Catalogue envoie un format Chat Completions
 `response_format` de type `json_schema` avec `strict: true`. La recette utilise
 **Qwen2.5 1,5B Instruct Q4_K_M** et **llama.cpp b13171** en local.
 [Modèle GGUF officiel](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)
@@ -30,67 +30,66 @@ Lancer le serveur local dans un terminal en adaptant le chemin du fichier GGUF.
 
 ```bash
 llama-server -m /chemin/qwen2.5-1.5b-instruct-q4_k_m.gguf \
-  --host 127.0.0.1 --port 11435 --alias qwen2.5-local \
+  --host 0.0.0.0 --port 11435 --alias qwen2.5-local \
   --ctx-size 2048 --parallel 1 --temp 0 -ngl 0 -t 4
 ```
 
-Dans le terminal de la Gateway, charger la configuration AquaSave puis définir
-les paramètres du modèle avant de lancer Uvicorn. llama.cpp local n’exige
-aucune clé. Pour un fournisseur qui l’exige, injecter `SHOPPING_MODEL_API_KEY`
-uniquement dans l’environnement serveur.
+L'assistant tourne dans le service Catalogue (`POST /assistant/shopping`,
+`services/catalog-service/catalog/services/shopping.py`). Le conteneur
+`market-catalog` lit le modèle dans `.env`, puis se relance pour le prendre en compte.
+llama.cpp local n'exige aucune clé ; pour un fournisseur qui l'exige, renseigner
+`SHOPPING_MODEL_API_KEY` dans `.env`, jamais dans le navigateur.
 
 ```bash
-export SHOPPING_MODEL_BASE_URL=http://127.0.0.1:11435/v1
-export SHOPPING_MODEL_NAME=qwen2.5-local
-python -m uvicorn services.gateway.app:app --host 127.0.0.1 --port 8080
+# dans .env
+SHOPPING_MODEL_BASE_URL=http://host.docker.internal:11435/v1
+SHOPPING_MODEL_NAME=qwen2.5-local
+
+docker compose up -d catalog
 ```
 
-La Gateway utilise un endpoint défini par l’opérateur. Le navigateur envoie la
-question à AquaSave uniquement. Si un modèle est configuré, la Gateway transmet
-la question et une consigne d’interprétation au fournisseur. Choisir un fournisseur
-autorisé à traiter ces questions et utiliser HTTPS pour un modèle distant.
-Les fiches du catalogue, le JWT AquaSave et les identifiants MongoDB restent dans
-AquaSave. La clé fournisseur ne doit pas figurer dans une variable `VITE_*`,
-dans les journaux ni dans Git.
+Le navigateur envoie la question à AquaSave uniquement. Si un modèle est configuré,
+le Catalogue transmet la question et une consigne d'interprétation au fournisseur.
+Choisir un fournisseur autorisé à traiter ces questions et utiliser HTTPS pour un
+modèle distant. Les fiches du catalogue, le JWT AquaSave et les identifiants MongoDB
+restent dans AquaSave. La clé fournisseur ne doit pas figurer dans une variable
+`VITE_*`, dans les journaux ni dans Git.
 
-En cas d’absence de configuration, d’échec HTTP, de délai dépassé, de refus du
+En cas d'absence de configuration, d'échec HTTP, de délai dépassé, de refus du
 modèle, de réponse tronquée ou de validation échouée, le même endpoint extrait les
-mots-clés localement. L’interface affiche alors **Recherche classique**. Un
+mots-clés localement. L'interface affiche alors **Recherche classique**. Un
 fournisseur qui ne prend en charge que `json_object` bascule également dans ce
-mode s’il refuse le schéma strict. Une indisponibilité du catalogue est
-signalée comme une erreur, sans produits de remplacement.
+mode s'il refuse le schéma strict. Une indisponibilité de MongoDB est signalée
+comme une erreur, sans produits de remplacement.
 
 ## Architecture et contrat
 
 ```mermaid
 flowchart LR
-    UI[React Catalog] -->|POST /assistant/shopping| GW[API Gateway]
-    GW -.->|Question vers Chat Completions| LM[Modèle configurable]
-    GW -->|Lecture GraphQL des produits actifs| CAT[Catalog Service]
+    UI[Interface React] -->|POST /assistant/shopping| GW[Kong]
+    GW --> CAT[Service Catalogue]
+    CAT -.->|Question vers Chat Completions| LM[Modèle configurable]
     CAT --> MDB[(MongoDB)]
 ```
 
 Le modèle renvoie seulement une intention de recherche ou de comparaison et au
-plus six termes de 1 à 40 caractères. La Gateway génère le schéma envoyé au
-modèle depuis la même définition Pydantic qu’elle utilise pour valider la réponse.
-Elle rejette les champs supplémentaires, les types inattendus, les termes vides
-et les réponses incomplètes. Elle construit ensuite la requête GraphQL avec les
-mots-clés et la catégorie comme variables. Catalog lit MongoDB.
-La Gateway applique les bornes de prix et vérifie le statut actif avant de classer
-les résultats par correspondance avec les fiches, puis par prix. Les justifications
-sont construites à partir des mots trouvés dans le titre ou la description et des
-filtres satisfaits. Le texte brut du modèle n’est jamais renvoyé au navigateur.
+plus six termes de 1 à 40 caractères. Le Catalogue génère le schéma envoyé au
+modèle depuis la même définition Pydantic qu'il utilise pour valider la réponse.
+Il rejette les champs supplémentaires, les types inattendus, les termes vides
+et les réponses incomplètes, puis cherche les produits dans MongoDB avec les
+mots-clés et la catégorie. Il applique les bornes de prix et vérifie le statut
+actif avant de classer les résultats par correspondance avec les fiches, puis par
+prix. Les justifications sont construites à partir des mots trouvés dans le titre
+ou la description et des filtres satisfaits. Le texte brut du modèle n'est jamais
+renvoyé au navigateur.
 
-`POST /assistant/shopping` est une lecture publique qui utilise un quota séparé
-par IP. Le défaut est de 12 requêtes par fenêtre de 60 secondes, réglable avec
-`GATEWAY_ASSISTANT_LIMIT` et la fenêtre Gateway existante
-`GATEWAY_WINDOW_SECONDS`. Le proxy Vite transmet `/assistant` à la Gateway.
-Le serveur de déploiement doit faire de même. Le fournisseur est limité à 8
-secondes par demande. Les services Orders, Inventory et Payments n’interviennent
-pas dans ce trajet.
+`POST /assistant/shopping` est une lecture publique, sans jeton. Kong lui applique
+un quota séparé de 12 requêtes par minute et par adresse IP (`gateway/kong.yml`).
+Le fournisseur est limité à 8 secondes par demande. Les services Commandes, Stock
+et Paiement n'interviennent pas dans ce trajet.
 
 ```bash
-curl -fsS http://127.0.0.1:8080/assistant/shopping \
+curl -fsS http://127.0.0.1:5190/assistant/shopping \
   -H 'Content-Type: application/json' \
   --data '{"question":"Compare le détecteur de fuite et le mousseur","max_price_cents":3500}'
 ```
@@ -102,9 +101,10 @@ catalogue inaccessible 503.
 ## Vérification
 
 ```bash
-python -m unittest discover -s tests -p test_shopping.py -v
-CATALOG_TEST_MONGO=1 python -m unittest discover -s tests -v
-cd frontend
+cd services/catalog-service
+python -m pytest -q tests/test_shopping.py
+CATALOG_TEST_MONGO=1 python -m pytest -q
+cd ../../ui
 npm test
 npm run build
 ```
@@ -117,20 +117,20 @@ compris le prix, les attributs et le statut, puis contrôle chaque résultat et
 compare l’instantané MongoDB en fin de recette. Il n’écrit aucun produit.
 
 Sur le jeu de démonstration AquaSave, sept scénarios couvrent fuites,
-économies d’eau, fourchettes de prix, comparaisons, budget trop bas et recherche
-d’une fiche archivée. Pour trois passages puis un passage en repli, lancer la
-Gateway avec `GATEWAY_ASSISTANT_LIMIT=40` le temps de la recette locale afin
-de rester sous son quota. L’URL peut aussi viser le proxy Vite.
+économies d'eau, fourchettes de prix, comparaisons, budget trop bas et recherche
+d'une fiche archivée. Depuis `services/catalog-service`, avec les variables de `.env`
+chargées (MongoDB publié sur `127.0.0.1:27022`). Le quota de Kong (12 par minute)
+limite un passage à une minute d'écart avec le suivant.
 
 ```bash
-python -m scripts.shopping_rehearsal --gateway-url http://127.0.0.1:8080 \
-  --expect-mode model --repeat 3 --provider-label 'Qwen2.5 1.5B Q4_K_M / llama.cpp' \
-  --evidence docs/shopping-model-evidence.json
+python -m scripts.shopping_rehearsal --gateway-url http://127.0.0.1:5190 \
+  --expect-mode model --provider-label 'Qwen2.5 1.5B Q4_K_M / llama.cpp' \
+  --evidence ../../docs/shopping-model-evidence.json
 
-# Arrêter uniquement le processus llama.cpp de la recette. Garder la Gateway et Catalog.
-python -m scripts.shopping_rehearsal --gateway-url http://127.0.0.1:8080 \
+# Arrêter uniquement llama.cpp, attendre une minute, garder la plateforme.
+python -m scripts.shopping_rehearsal --gateway-url http://127.0.0.1:5190 \
   --expect-mode classic --expect-fallback model_unavailable \
-  --evidence docs/shopping-classic-evidence.json
+  --evidence ../../docs/shopping-classic-evidence.json
 ```
 
 Les relevés mesurent l’aller-retour HTTP de l’assistant pour chaque question et
@@ -153,7 +153,7 @@ mode classique et la conservation du budget ont aussi été vérifiés dans Chro
 Le schéma contraint la structure. La qualité des mots-clés et le choix de
 l’intention dépendent toujours du modèle et du vocabulaire des fiches. Le classement
 reste une recherche textuelle et peut renvoyer une fiche partiellement pertinente
-ou aucun résultat. La Gateway vérifie les prix, le statut actif et les champs
+ou aucun résultat. Le Catalogue vérifie les prix, le statut actif et les champs
 du catalogue indépendamment des mots proposés. La latence dépend du matériel,
 du temps de chargement du modèle et de la taille de la question. Le délai
 fournisseur de huit secondes déclenche le repli classique.

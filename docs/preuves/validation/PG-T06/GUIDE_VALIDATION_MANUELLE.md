@@ -4,7 +4,7 @@ Ce guide décrit la validation préalable à Inventory et les preuves à conserv
 
 ## 1. Repères et prérequis
 
-- Exécuter les commandes depuis `C:\Users\User\Desktop\MS_Efrei\Data_Use_Case\Ecomapp`.
+- Exécuter les commandes depuis la racine du dépôt.
 - Docker Desktop doit être démarré et le client `psql` installé.
 - **PowerShell** affiche une invite comme `PS C:\...>` et reçoit les commandes `docker` et les lancements de programmes.
 - **psql** affiche une invite comme `aquasave=#` ou `aquasave=>` et reçoit les requêtes SQL et les commandes commençant par `\`.
@@ -19,10 +19,9 @@ La base de développement existante reste sur le port **5433**. L'instance tempo
 
 ## 2. Créer l'instance temporaire — PowerShell
 
-Ce bloc se place dans le projet et prépare un nom unique pour le conteneur de validation.
+Depuis la racine du dépôt, ce bloc prépare un nom unique pour le conteneur de validation.
 
 ```powershell
-cd C:\Users\User\Desktop\MS_Efrei\Data_Use_Case\Ecomapp
 $testContainer = "pg-t06-manual-" + (Get-Date -Format "yyyyMMddHHmmss")
 ```
 
@@ -405,7 +404,7 @@ Ce bloc affiche le nom et le port du conteneur ciblé pour vérifier qu'il s'agi
 docker ps -a --filter "name=$testContainer" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
 ```
 
-Attendu : le conteneur `pg-t06-manual-...`, distinct de `aquasave-postgres` sur le port 5433.
+Attendu : le conteneur `pg-t06-manual-...`, distinct de `market-postgres` sur le port 5433.
 
 Ce bloc supprime uniquement ce conteneur temporaire et libère son stockage en mémoire ainsi que ses identifiants de test.
 

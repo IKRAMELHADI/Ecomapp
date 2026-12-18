@@ -85,7 +85,7 @@ Commandes à lancer depuis la racine pendant que la plateforme tourne ; l'effet 
 | `observability/` | Prometheus, Grafana, OpenTelemetry |
 | `ui/` | application React |
 | `database/` | scripts PostgreSQL (un schéma et un rôle par service) |
-| `docs/` | ADR (`docs/adr/`), architecture, preuves (`docs/preuves/`), documentation data (`docs/data/`) |
+| `docs/` | ADR (`docs/adr/`), schémas d'architecture (`docs/architecture/`), procédures (sauvegardes, gateway, observabilité) et preuves (`docs/preuves/`) |
 | `ci/` | scripts lancés par l'intégration continue |
 
 ## Tests

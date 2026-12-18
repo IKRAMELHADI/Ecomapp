@@ -82,7 +82,7 @@ d'intégration Spring/PostgreSQL d'Inventory, exécutés via le wrapper Maven du
 projet :
 
 ```text
-services/inventory/mvnw.cmd -B -ntp \
+services/stock-service/mvnw.cmd -B -ntp \
   -Dtest=InventoryIntegrationTest#concurrentUniqueReservationsCannotOversell+concurrentSameKeyCreatesOneReservation+concurrentSameTerminalActionChangesStockOnce+concurrentConfirmAndReleaseHaveOneTerminalWinner+concurrentAdjustmentsOfOneStockHaveOnlyOneWinner+concurrentReservationAndStockReductionCannotViolateReservedQuantity \
   test
 ```

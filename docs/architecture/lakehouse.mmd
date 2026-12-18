@@ -3,7 +3,7 @@ flowchart LR
     subgraph SRC["Sources"]
         K["Kafka - 6 topics<br/>orders, payments, inventory,<br/>logistics, catalog, web"]
         OL["Olist - 9 CSV<br/>data/raw/olist"]
-        CJ["Catalogue AquaSave<br/>data/seed/aquasave_catalog.json"]
+        CJ["Catalogue AquaSave<br/>service Catalogue (GraphQL)"]
     end
 
     subgraph RAW["raw - compte lake-ingest"]

@@ -1,43 +1,24 @@
-# Intégrer le service de recommandations à AquaSave
+# Recommandations dans l'interface
 
-Le bloc se trouve dans l’onglet Catalog. Le contrat proposé attend une requête
-`GET` et une réponse JSON `200` de cette forme.
+Le bloc apparaît à trois endroits : la page d'accueil de la boutique et l'onglet Catalog (produits populaires, sans produit consulté), et la fiche d'un produit de la boutique (« Produits associés », avec `product_id`). Le calcul, le feature store et l'évaluation face à la popularité sont décrits dans l'[ADR-006](adr/ADR-006-feature-store-recommandation.md).
 
-```json
-{"product_ids":["2","1"]}
-```
+## Route
 
-Ce sont des exemples de format. Les chaînes décimales représentent des identifiants
-positifs 64 bits, classés par ordre de pertinence. Le client conserve cet ordre,
-déduplique et traite au plus six identifiants. Il charge leurs fiches via GraphQL
-et affiche uniquement les produits présents et actifs dans Catalog. Les prix et
-les libellés viennent aussi du catalogue. Le bloc recharge après une mutation
-du catalogue faite dans l’interface.
-
-Le service de recommandations attend le travail d’Idriss sur le classement et
-l’accord d’Ameni sur l’API. Il reste à valider la route, la politique d’accès et le
-contexte de recommandation avant le branchement. Le client actuel attend une liste
-générale et envoie uniquement un en-tête `Accept: application/json`.
-
-## Configurer le frontend
-
-En développement ou en prévisualisation Vite, configurer un proxy dédié pour tester
-l’intégration sans modifier les routes de la Gateway.
+`GET /v1/recommendations?product_id=…&limit=…`, servie par l'API Dashboard derrière Kong ([contrat](../contracts/openapi/dashboard.yaml)). Elle est ouverte sans jeton, comme la lecture du catalogue ; un jeton envoyé doit être valide. Les listes sont calculées par le conteneur `batch` (au démarrage, puis toutes les 15 min) et lues dans le lake. Sans `product_id`, ou pour un produit sans liste calculée, la réponse donne les produits populaires avec `fallback: true`.
 
 ```bash
-cd frontend
-VITE_RECOMMENDATIONS_PATH=/recommendations-api/v1/recommendations \
-RECOMMENDATIONS_API_TARGET=http://127.0.0.1:8090 npm run dev
+curl -s "http://127.0.0.1:5190/v1/recommendations?product_id=1001&limit=4"
 ```
 
-`8090` est un exemple de port à adapter au service réellement disponible.
-Le proxy enlève le préfixe `/recommendations-api`. Les fiches produits passent toujours
-par la Gateway GraphQL habituelle. En déploiement, construire le frontend avec
-`VITE_RECOMMENDATIONS_PATH` et faire router ce chemin de même origine par le serveur
-frontend ou par la Gateway une fois la route convenue.
+## Côté interface
 
-Pendant le chargement, l’interface affiche un état d’attente. En cas d’erreur ou
-de délai dépassé, elle propose de réessayer et de parcourir les produits actifs.
-Sans configuration ou résultat actif, le bouton de repli applique le filtre
-**Actif** à la liste normale du catalogue. Aucun de ces résultats de navigation
-n’est présenté comme un classement de recommandations.
+`ui/src/recommendations-api.js` garde l'ordre de la réponse, dédoublonne et retient au plus six identifiants. Il charge ensuite les fiches par GraphQL et n'affiche que les produits présents et actifs dans le catalogue : les prix et les libellés viennent du Catalogue, pas de la réponse de recommandation. Le bloc se recharge après une modification du catalogue faite dans l'interface.
+
+| Réponse | Affichage |
+|---|---|
+| 200 avec des produits actifs | la liste, dans l'ordre reçu |
+| 200 sans produit actif | « Aucune recommandation active pour le moment » et un bouton vers les produits actifs |
+| 503 (premier passage du batch pas encore terminé) | « Les recommandations sont en cours de calcul », avec Réessayer |
+| autre erreur, ou délai de 5 s dépassé | message d'erreur, Réessayer et Parcourir les produits actifs |
+
+`VITE_RECOMMENDATIONS_PATH` permet de viser un autre chemin de même origine pendant le développement ; par défaut, c'est `/v1/recommendations`.

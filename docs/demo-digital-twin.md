@@ -46,15 +46,3 @@ try { & $python -m unittest -v test_twin } finally { Pop-Location }
 & $python scripts/digital_twin/browser_test.py
 .\contracts\.venv\Scripts\python -c "import json;from openapi_spec_validator import validate;validate(json.load(open('scripts/digital_twin/openapi.json',encoding='utf8')))"
 ```
-
-## Intégration pour Ikram
-
-Le frontend collectif reste intact. Utiliser l'élément aqua-smartstock et son transport décrit dans le [guide existant](demo-smartstock.md). Distribuer app.js, style.css, twin.js et twin.css dans le même dossier. Le bouton Digital Twin charge le module et ses styles dans le Shadow DOM. L'adaptateur doit préserver la chaîne de requête de twin/snapshot?source=inventory ou synthetic et transmettre les POST twin/compare et twin/advisor. Aucun JWT technique côté interface.
-
-La façade locale transforme la session de démonstration en identité BC1 vérifiée côté serveur. Pour une intégration commune, utiliser le service indépendant avec la clé officielle injectée côté serveur, INVENTORY_URL pointant sur Inventory et une seule instance pour le cache mémoire. Exemple de lancement hors démo avec ces variables déjà configurées :
-
-```powershell
-& $python -m uvicorn api:app --app-dir scripts/digital_twin --host 127.0.0.1 --port 8770 --workers 1
-```
-
-Ce port est proposé pour l'intégration. Seule l'URL de démo sur 8765 a été ouverte dans Chrome. Publier les quatre opérations du [contrat](../scripts/digital_twin/openapi.json) derrière la Gateway. Le serveur réutilise la permission de lecture humaine BC1 commune à admin, logistics et analyst. Les JWT exigent HS256, AQUASAVE_JWT_SECRET, iss aquasave-gateway, aud aquasave-api, sub, iat, exp, durée maximale 900 secondes et tableau roles. Interdire customer, catalog_manager seul et service_account. Le sujet dashboard conserve exclusivement GET /v1/inventory côté Inventory. Ne pas réutiliser le rôle singulier de l'ancienne Gateway. Aucun accès aux commandes client ni dépendance au mapping customer_id. Prévoir limitation de débit et taille de corps à l'entrée avant exposition réseau. La Gateway collective reste à raccorder et à valider.

@@ -4,11 +4,11 @@ Sur le socle BC1 `1dd0de0`, SmartStock choisit un entrepôt capable de fournir l
 
 ![Pilotage SmartStock](assets/smartstock/pilotage.png)
 
-[Mesures comparatives](benchmark-smartstock.md) · [Validation Chrome et Outbox](../docs/preuves/validation/smartstock_ui.json) · [Fichiers à publier](publication-smartstock.txt)
+[Mesures comparatives](benchmark-smartstock.md) · [Validation Chrome et Outbox](../docs/preuves/validation/smartstock_ui.json)
 
 ## Décision reproductible
 
-Le [moteur Java](../services/stock-service/src/main/java/fr/aquasave/inventory/allocation/AllocationEngine.java) reçoit demande, stratégie, candidats et pondérations. Sans état persistant ni Spring, il peut être appelé avec de nouveaux instantanés par un futur simulateur. Seuls les services métier chargent les stocks ou les modifient. Les [lots 1](smartstock-lot1.md) et [2](smartstock-lot2.md) documentent les étapes antérieures. L'extension Orders envisagée au lot 2 est désormais implémentée localement.
+Le [moteur Java](../services/stock-service/src/main/java/fr/aquasave/inventory/allocation/AllocationEngine.java) reçoit demande, stratégie, candidats et pondérations. Sans état persistant ni Spring, il peut être appelé avec de nouveaux instantanés par un futur simulateur. Seuls les services métier chargent les stocks ou les modifient.
 
 Pour une quantité q, P désigne le physique du produit sur le site, A le disponible après déduction des réservations et R = A − q. Si A < q, le site est exclu avec motif épuisé ou insuffisant. Les maxima sont pris parmi les sites éligibles. Les six composantes sont bornées entre 0 et 1. Un maximum nul donne une contribution nulle.
 
