@@ -1,5 +1,5 @@
 # Toute la plateforme : python scripts/init_env.py, puis docker compose up -d --build.
-# Interface http://localhost:5190 · Grafana http://localhost:3000 · Jaeger http://localhost:16686
+# Interface http://localhost:5190 · Grafana http://localhost:3000 · Jaeger http://localhost:16686 · Kafka UI http://localhost:8080
 name: ecomapp
 
 x-otel: &otel http://otel-collector:4318
@@ -95,6 +95,21 @@ services:
             --topic "$$topic" --partitions "$$TOPIC_PARTITIONS" --replication-factor 1
         done
     restart: "no"
+
+  # Sans authentification : lecture seule, pour qu'on ne puisse ni publier ni supprimer un topic depuis le navigateur.
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    container_name: market-kafka-ui
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: aquasave
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_READONLY: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
 
   # Les images officielles minio/minio ne sont plus publiées ; pgsty/minio est un fork qui garde le même binaire.
   minio:

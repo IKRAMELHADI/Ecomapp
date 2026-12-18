@@ -20,6 +20,7 @@ Au premier lancement, la construction des images prend plusieurs minutes. Le con
 | http://127.0.0.1:9090 | Prometheus |
 | http://127.0.0.1:16686 | Jaeger : traces |
 | http://127.0.0.1:9001 | Console MinIO (zones du lake) |
+| http://127.0.0.1:8080 | Kafka UI, en lecture seule : topics, messages des événements, lag des consommateurs |
 
 L'interface n'appelle que la gateway, qui vérifie le jeton (401) et les quotas (429) ; chaque service contrôle ensuite le rôle (403).
 
