@@ -61,7 +61,7 @@ Le filtre BC1 utilise le tableau JWT `roles`. La recommandation et la comparaiso
 | admin | Ensemble des opérations Inventory |
 | logistics | Consultation, recommandation et opérations métier de stock et réservation |
 | analyst | Lecture des stocks, entrepôts et recommandation |
-| service_account, sub orders | Réserver, confirmer, libérer. Le choix automatique a lieu dans la réservation |
+| service_account, sub orders | Réserver, confirmer, libérer, restaurer. Lire GET /v1/inventory pour la disponibilité commerciale. Le choix automatique a lieu dans la réservation |
 | service_account, sub dashboard | GET /v1/inventory uniquement |
 | customer | Aucun accès interne, même combiné à un autre rôle |
 

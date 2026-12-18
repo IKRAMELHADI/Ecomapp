@@ -63,11 +63,12 @@ def test_complete_cart(client,catalog,inspect,platform):
     timeline=client.get("/v1/orders/1/timeline").json()
     assert len(timeline["items"])==3 and all(i["reservation_status"]=="restored" for i in timeline["items"])
     types=[e["event_type"] for e in timeline["events"]]
-    for event in ("stock_reserved","stock_confirmed","stock_adjusted"):
-        assert types.count(event)==3
-    for event in ("order_created","order_confirmed","payment_refunded","order_cancelled"):
-        assert types.count(event)==1
-    assert inspect("SELECT count(distinct correlation_id) FROM orders.saga_events")==[(1,)]
+    assert types==["order_created","order_confirmed","order_cancellation_requested","order_cancelled"]
+    assert {e["service"] for e in timeline["events"]}=={"Orders"}
+    assert timeline["payment_status"]=="refunded"
+    assert inspect("""SELECT count(distinct correlation_id) FROM (SELECT correlation_id FROM orders.outbox
+                      UNION ALL SELECT correlation_id FROM inventory.outbox
+                      UNION ALL SELECT correlation_id FROM payments.outbox) saga""")==[(1,)]
     assert inspect("SELECT jsonb_array_length(payload->'items') FROM orders.outbox WHERE event_type='order_created'")==[(3,)]
 
 
@@ -123,6 +124,11 @@ def test_commercial(client,catalog,platform,monkeypatch):
         db.execute("UPDATE inventory.stock SET reserved_quantity=5 WHERE product_id=102")
     assert get()=={"product_id":102,"availability":"out_of_stock"}
     assert call(client).status_code==409
+    def down(product_id):
+        raise DependencyUnavailable()
+    monkeypatch.setattr(get_runtime().inventory,"available",down)
+    response=client.get("/v1/availability/102",HTTP_AUTHORIZATION="")
+    assert response.status_code==503 and response.json()["retryable"] is True
 
 
 def test_delivery(client,catalog):

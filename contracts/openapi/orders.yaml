@@ -19,7 +19,7 @@ paths:
           maximum: 2147483647
       responses:
         '200':
-          description: Disponibilité commerciale instantanée
+          description: Disponibilité commerciale lue auprès de Stock ; 503 si Stock ne répond pas
           content:
             application/json:
               schema:
@@ -73,7 +73,7 @@ paths:
           maximum: 2147483647
       responses:
         '200':
-          description: Chronologie et Outbox
+          description: Lignes, paiement et Outbox d'Orders
           content:
             application/json:
               schema:

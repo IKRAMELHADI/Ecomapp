@@ -207,7 +207,8 @@ class InventoryPermissionsIntegrationTest {
                 .statusCode()).isEqualTo(403);
 
         String orders = authSubject("orders", Map.of("roles", List.of("service_account")));
-        assertThat(call("GET", "/v1/inventory", orders, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/v1/inventory", orders, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/v1/inventory?product_id=101", orders, null).statusCode()).isEqualTo(200);
         assertThat(call("GET", "/v1/warehouses", orders, null).statusCode()).isEqualTo(403);
         assertThat(call("POST", "/v1/inventory", orders, "{}").statusCode()).isEqualTo(403);
         assertThat(call("PUT", "/v1/inventory/101", orders, "{}").statusCode()).isEqualTo(403);

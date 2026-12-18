@@ -19,7 +19,7 @@ from orders.clients.runtime import get_runtime
 from orders.schemas.order import PaymentChoice, CreateOrderRequest, OrderResponse, OrderListParams, OrderListResponse, OrderListItem, CustomerRegistration, CustomerCreated, OrderStatusUpdate
 from orders.repositories.order import OrderRepository
 from orders.services.checkout import CheckoutService
-from orders.services.errors import OrderError
+from orders.services.errors import DependencyUnavailable, OrderError
 from aquasave_runtime import subject_of
 
 logger = logging.getLogger(__name__)
@@ -191,9 +191,11 @@ def availability(request, product_id):
     if len(product_id)>10 or not 0<int(product_id)<=2147483647:
         return problem(request,422,"Article invalide.")
     threshold=max(1,min(100,int(os.getenv("SHOP_LOW_STOCK_THRESHOLD","5"))))
-    with get_runtime().pool.connection() as conn:
-        row=conn.execute("SELECT available FROM orders.commercial_stock WHERE product_id=%s",(int(product_id),)).fetchone()
-    available=int(row["available"]) if row else 0
+    try:
+        # Lu par l'API Stock : Orders n'a aucun droit sur le schéma inventory.
+        available=get_runtime().inventory.available(int(product_id))
+    except DependencyUnavailable:
+        return problem(request,503,"Disponibilité momentanément inconnue.",retryable=True)
     data=CommercialStock(product_id=int(product_id),availability="out_of_stock" if not available else
         "low_stock" if available<=threshold else "in_stock",
         remaining_units=available if 0<available<=threshold else None)
@@ -215,7 +217,10 @@ def timeline(request,order_id):
         order=OrderRepository(conn).by_id(int(order_id))
         if not order:
             return problem(request,404,"Commande introuvable.")
-        events=conn.execute("""SELECT * FROM orders.saga_events WHERE correlation_id=%s
+        # Seule l'Outbox d'Orders est lue ; les étapes Stock et Paiement viennent des états des lignes.
+        events=conn.execute("""SELECT 'Orders' AS service,event_id,event_type,event_time,published,published_at,attempts,
+                                      payload->>'product_id' AS product_id,payload->>'status' AS status
+                               FROM orders.outbox WHERE correlation_id=%s
                                ORDER BY event_time,event_id""",(order.correlation_id,)).fetchall()
         lines=[dict(visible(l),reservation_id=UUID(l["reservation_id"]) if l.get("reservation_id") else order.reservation_id,
                     allocation_strategy=l.get("allocation_strategy"))
@@ -260,10 +265,10 @@ def openapi(request):
         "paths":{
             "/v1/availability/{product_id}":{"get":{"security":[],"x-required-scope":"public",
                 "parameters":[{"in":"path","name":"product_id","required":True,"schema":{"type":"integer"}}],
-                "responses":{"200":{"description":"Disponibilité commerciale instantanée","content":{"application/json":{"schema":inline(CommercialStock)}}},**errors}}},
+                "responses":{"200":{"description":"Disponibilité commerciale lue auprès de Stock ; 503 si Stock ne répond pas","content":{"application/json":{"schema":inline(CommercialStock)}}},**errors}}},
             "/v1/orders/{order_id}/timeline":{"get":{"x-required-scope":"admin",
                 "parameters":[{"in":"path","name":"order_id","required":True,"schema":{"type":"integer"}}],
-                "responses":{"200":{"description":"Chronologie et Outbox","content":{"application/json":{"schema":inline(Timeline)}}},**errors}}},
+                "responses":{"200":{"description":"Lignes, paiement et Outbox d'Orders","content":{"application/json":{"schema":inline(Timeline)}}},**errors}}},
             "/v1/orders":{"post":{"summary":"Panier EUR multi-produits ou demande historique",
             "parameters":[{"in":"header","name":"Idempotency-Key","required":True,"schema":{"type":"string","pattern":"^[!-~]{1,200}$"}},{"in":"header","name":"X-Checkout-Mode","schema":{"type":"string","enum":["deferred"]}}],
             "requestBody":{"required":True,"content":{"application/json":{"schema":{"oneOf":[inline(CreateOrderRequest),inline(CartRequest)]}}}},

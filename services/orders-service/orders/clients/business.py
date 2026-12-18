@@ -1,6 +1,6 @@
 from typing import Literal, Optional
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
 
 from orders.clients.http import HttpClient
 from orders.services.errors import DependencyUnavailable, StockRejected
@@ -15,6 +15,15 @@ class ReservationResult(BaseModel):
     allocation_strategy: Literal["SMARTSTOCK","FIRST_FIT","MAX_AVAILABLE"] | None = None
     quantity: int
     status: Literal["reserved", "confirmed", "released"]
+
+
+class StockLine(BaseModel):
+    product_id: int
+    warehouse_id: int
+    available_quantity: int = Field(ge=0)
+
+
+STOCK_LINES = TypeAdapter(list[StockLine])
 
 
 class PaymentResult(BaseModel):
@@ -91,6 +100,16 @@ class InventoryClient(HttpClient):
         if reservation.id != checkout.reservation_id or reservation.status != ("confirmed" if confirm else "released"):
             raise DependencyUnavailable()
 
+
+    def available(self, product_id):
+        response = self.get("/v1/inventory", {"product_id": product_id})
+        if response.status_code != 200:
+            raise DependencyUnavailable()
+        try:
+            rows = STOCK_LINES.validate_json(response.content)
+        except ValidationError:
+            raise DependencyUnavailable() from None
+        return sum(row.available_quantity for row in rows)
 
     def restore(self, checkout, key):
         res = result(self.post(f"/v1/reservations/{checkout.reservation_id}/restore", key=key,

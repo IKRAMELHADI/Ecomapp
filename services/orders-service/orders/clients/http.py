@@ -43,6 +43,12 @@ class HttpClient:
         self.bulkhead = threading.BoundedSemaphore(5)
 
     def post(self, path, body=None, key=None, correlation_id=None):
+        return self.send("POST", path, body, key, correlation_id)
+
+    def get(self, path, params=None):
+        return self.send("GET", path, params=params)
+
+    def send(self, method, path, body=None, key=None, correlation_id=None, params=None):
         def operation():
             if not self.bulkhead.acquire(timeout=1):
                 raise DependencyUnavailable()
@@ -54,7 +60,7 @@ class HttpClient:
                             headers["Authorization"] = bearer("orders", ["service_account"])
                         if correlation_id:
                             headers["X-Correlation-ID"] = str(correlation_id)
-                        response = self.client.post(path, json=body, headers=headers)
+                        response = self.client.request(method, path, json=body, params=params, headers=headers)
                         if response.status_code not in (429, 500, 502, 503, 504):
                             return response
                     except (httpx.NetworkError, httpx.TimeoutException, httpx.ProtocolError):

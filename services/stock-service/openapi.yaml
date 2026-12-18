@@ -80,6 +80,8 @@ paths:
     get:
       operationId: getProductStock
       summary: Consulter le stock d'un produit, trié par entrepôt
+      description: Lecture réservée à admin, analyst, logistics, catalog_manager et aux comptes techniques dashboard
+        et orders. Orders s'en sert pour la disponibilité commerciale de la boutique.
       parameters:
         - in: query
           name: product_id
