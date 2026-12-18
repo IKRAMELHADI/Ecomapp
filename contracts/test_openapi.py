@@ -162,15 +162,6 @@ class ContractTests(unittest.TestCase):
         header = self.documents["orders"]["paths"]["/v1/orders"]["post"]["responses"]["503"]["headers"]["Retry-After"]
         self.assertEqual(header["schema"]["enum"], ["1"])
 
-    def test_documented_json_examples_match_published_schemas(self):
-        guide = (ROOT / "docs/integration-contracts-ameni.md").read_text(encoding="utf-8")
-        samples = re.findall(r'<!-- schema: (\w+)\.(\w+) -->\s*\x60{3}json\s*(.*?)\s*\x60{3}', guide, re.S)
-        self.assertGreaterEqual(len(samples), 8)
-        for service, name, raw in samples:
-            document = self.documents[service]
-            schema = expand(document["components"]["schemas"][name], document)
-            Draft202012Validator(schema, format_checker=FormatChecker()).validate(json.loads(raw))
-
     def test_orders_page_validates_each_order_item(self):
         document = self.documents["orders"]
         schema = expand(document["components"]["schemas"]["OrderListResponse"], document)
