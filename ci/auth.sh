@@ -11,7 +11,7 @@ net=auth-test-$RANDOM
 trap 'docker rm -f $net-db >/dev/null 2>&1; docker network rm $net >/dev/null 2>&1' EXIT
 docker network create $net >/dev/null
 docker run -d --name $net-db --network $net -e POSTGRES_DB=aquasave -e POSTGRES_USER=aquasave -e POSTGRES_PASSWORD=owner \
-  -e INVENTORY_DB_PASSWORD=x -e PAYMENTS_DB_PASSWORD=x -e ORDERS_DB_PASSWORD=x -e AUTH_DB_PASSWORD=auth-test \
+  -e INVENTORY_DB_PASSWORD=x -e PAYMENTS_DB_PASSWORD=x -e ORDERS_DB_PASSWORD=x -e AUTH_DB_PASSWORD=auth-test -e OLIST_LOADER_DB_PASSWORD=x \
   ecomapp-postgres >/dev/null
 # Le serveur redémarre une fois après les scripts d'initialisation : attendre qu'il réponde deux fois de suite.
 ready=0
