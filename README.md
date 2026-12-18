@@ -74,6 +74,22 @@ Commandes à lancer depuis la racine pendant que la plateforme tourne ; l'effet 
 | Observabilité | `docker compose stop payments`, puis `docker compose start payments` | Paiement « Indisponible » avec son alerte dans l'onglet et dans Grafana en moins de 10 s, puis retour à la normale |
 | Auth | se connecter avec `admin` puis avec `analyst` | la santé des services (`/v1/dashboard/services`) répond à `admin` et refuse `analyst` (403) ; l'onglet n'est proposé qu'à `admin` |
 
+## Données Olist
+
+Historique de ventes réel (jeu public « Brazilian E-Commerce Public Dataset by Olist », 2016 à 2018, en BRL), traité à part de la boutique, sous le profil `olist`. Déposer ses 9 fichiers CSV dans `data/raw/olist/` (ignoré par Git), puis, plateforme démarrée, lancer dans cet ordre :
+
+```bash
+docker compose run --rm load-olist      # raw/olist : fichiers tels quels et manifeste
+docker compose run --rm stage-olist     # staging : UTC, centavos, clients pseudonymisés, quarantaine
+docker compose run --rm quality-olist   # rapport de qualité : data/validation/olist-qualite/run-*/rapport.md
+docker compose run --rm load-olist-pg   # schéma PostgreSQL olist, refusé si le rapport n'est pas OK
+docker compose run --rm curate-olist    # curated et KPI par date et catégorie
+docker compose run --rm features-olist  # feature store, un instantané par mois
+docker compose run --rm reco-olist      # modèle de recommandation évalué face à la popularité
+```
+
+Le rapport de qualité donne, table par table, les lignes lues, chargées, mises en quarantaine et signalées, avec leurs motifs. `load-olist-pg` garde les identifiants source, les dates et la devise BRL, et vérifie les statuts et le rapprochement des montants contre ce rapport ; relancé, il n'ajoute rien. Relevé du 18/12 : 451 464 lignes dans 6 tables en 17 s, 0 au second passage ; son rôle `olist_loader` ne peut qu'ajouter et lire dans le schéma `olist`.
+
 ## Dépôt
 
 | Dossier | Contenu |
