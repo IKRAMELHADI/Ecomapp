@@ -1,0 +1,148 @@
+{
+  "execution_utc": "20261217T234901Z",
+  "atteints": 9,
+  "objectifs": 9,
+  "cibles": [
+    {
+      "famille": "Latence",
+      "indicateur": "événement → KPI (depuis l'envoi dans Kafka), p95",
+      "cible": "< 5 s",
+      "source": "logistics, énoncé",
+      "mesure": "3.82 s (lot toutes les 2 s)",
+      "atteint": true,
+      "preuve": "data/validation/streaming/run-20261217T232145Z"
+    },
+    {
+      "famille": "Latence",
+      "indicateur": "fraîcheur du KPI servi par l'API",
+      "cible": "< 60 s",
+      "source": "analyst, énoncé",
+      "mesure": "p95 3.85 s ; âge 8.5 s après une panne",
+      "atteint": true,
+      "preuve": "data/validation/streaming/run-20261217T232145Z, data/validation/metriques/run-20261217T231142Z"
+    },
+    {
+      "famille": "Latence",
+      "indicateur": "temps de réponse de l'API Dashboard, p95",
+      "cible": "< 500 ms",
+      "source": "analyst, énoncé",
+      "mesure": "19.0 ms",
+      "atteint": true,
+      "preuve": "data/validation/dashboard-api/run-20261217T223923Z"
+    },
+    {
+      "famille": "Latence",
+      "indicateur": "panne du job des KPI → alerte",
+      "cible": "< 10 s",
+      "source": "admin, énoncé",
+      "mesure": "2.5 s",
+      "atteint": true,
+      "preuve": "data/validation/metriques/run-20261217T231142Z"
+    },
+    {
+      "famille": "Latence",
+      "indicateur": "reprise après un arrêt brutal (retard rattrapé)",
+      "cible": "< 30 s",
+      "source": "service_account, énoncé",
+      "mesure": "26.2 s (T09, 25/s) ; 21.5 s après 60 s de panne à 50/s",
+      "atteint": true,
+      "preuve": "data/validation/T09/run-20261217T223924Z, data/validation/metriques/run-20261217T231142Z"
+    },
+    {
+      "famille": "Débit",
+      "indicateur": "lag Kafka en régime normal",
+      "cible": "< 1 000 messages",
+      "source": "admin, énoncé",
+      "mesure": "max 262",
+      "atteint": true,
+      "preuve": "data/validation/streaming/run-20261217T232145Z"
+    },
+    {
+      "famille": "Débit",
+      "indicateur": "débit soutenu sans retard qui s'accumule",
+      "cible": "50 événements/s",
+      "source": "équipe (débit de démo)",
+      "mesure": "49.9/s mesurés, lag revenu à 0",
+      "atteint": true,
+      "preuve": "data/validation/metriques/run-20261217T231142Z"
+    },
+    {
+      "famille": "Débit",
+      "indicateur": "rattrapage d'un retard (raw, staging et KPI ensemble)",
+      "cible": "≥ 500 messages/s",
+      "source": "équipe : 10 × le débit de démo",
+      "mesure": "18665 messages/s (1056439 en 56.6 s)",
+      "atteint": true,
+      "preuve": "data/validation/raw-staging/run-20261217T232725Z"
+    },
+    {
+      "famille": "Capacité",
+      "indicateur": "conservation prévue (raw et quarantaine 30 j, staging 1 an) à 5 événements/s",
+      "cible": "≤ la moitié du disque libre",
+      "source": "équipe",
+      "mesure": "19.2 Go pour 466.2 Go disponibles ; débit moyen tenable : 121 événements/s",
+      "atteint": true,
+      "preuve": "data/validation/objectifs/run-20261217T234901Z"
+    }
+  ],
+  "capacite": {
+    "zones": {
+      "raw": {
+        "objets": 2379,
+        "octets": 1429085746
+      },
+      "staging": {
+        "objets": 2263,
+        "octets": 2389897853
+      },
+      "curated": {
+        "objets": 899,
+        "octets": 162965780
+      },
+      "consumption": {
+        "objets": 57715,
+        "octets": 397515301
+      },
+      "checkpoints": {
+        "objets": 70084,
+        "octets": 140941176
+      }
+    },
+    "tables": {
+      "raw/kafka_events": {
+        "lignes": 178619,
+        "octets": 19227873,
+        "fichiers": 11
+      },
+      "staging/events": {
+        "lignes": 169635,
+        "octets": 20186832,
+        "fichiers": 1
+      },
+      "staging/quarantine_events": {
+        "lignes": 306,
+        "octets": 29437,
+        "fichiers": 1
+      }
+    },
+    "disque_total": 1081101176832,
+    "disque_libre": 932406333440,
+    "octets_par_evenement": {
+      "raw/kafka_events": 107.64741152956853,
+      "staging/events": 119.00157396763639,
+      "staging/quarantine_events": 96.19934640522875
+    },
+    "part_du_trafic": {
+      "raw/kafka_events": 1.0,
+      "staging/events": 0.9497029991210342,
+      "staging/quarantine_events": 0.001713143618540021
+    },
+    "octets_par_jour": {
+      "raw/kafka_events": 46503681.7807736,
+      "staging/events": 48822977.533185154,
+      "staging/quarantine_events": 71195.02404559425
+    },
+    "besoin_octets": 19217633103.75716,
+    "debit_moyen_tenable": 121.29567782955918
+  }
+}

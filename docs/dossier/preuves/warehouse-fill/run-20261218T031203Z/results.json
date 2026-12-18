@@ -1,0 +1,340 @@
+{
+  "execution_utc": "20261218T031203Z",
+  "seuil_pct": 90,
+  "mesure": {
+    "count": 1500,
+    "rate": 3,
+    "seed": 62
+  },
+  "rafale": {
+    "count": 20000,
+    "rate": 0,
+    "seed": 63
+  },
+  "doublons": 0.05,
+  "arret_apres_s": 420,
+  "duree_panne_s": 10,
+  "marge_avant_arret_s": 5,
+  "table": "consumption/preuve-entrepots/20261218T031203Z/warehouse_fill",
+  "ecart_horloge_conteneurs_s": 0.031,
+  "arret_job_horloge_conteneurs": 1797563968.2743902,
+  "reference_kafka": {
+    "messages_attendus": 22553,
+    "messages_lus": 22553,
+    "etats_recus": 21500,
+    "minutes_au_seuil": 1
+  },
+  "alertes_attendues": 32,
+  "alertes_critiques": 27,
+  "alertes_table": 32,
+  "lignes_table": 878,
+  "version_table": 262,
+  "entrepots_api": [
+    {
+      "warehouse_id": 1,
+      "stock_quantity": 512,
+      "capacity_units": 1000,
+      "fill_rate_pct": 51.2,
+      "status": "normal",
+      "last_event_at": "2026-12-18T03:20:46.355000Z"
+    },
+    {
+      "warehouse_id": 2,
+      "stock_quantity": 806,
+      "capacity_units": 1500,
+      "fill_rate_pct": 53.8,
+      "status": "normal",
+      "last_event_at": "2026-12-18T03:20:47.355000Z"
+    },
+    {
+      "warehouse_id": 3,
+      "stock_quantity": 734,
+      "capacity_units": 800,
+      "fill_rate_pct": 91.8,
+      "status": "saturation_proche",
+      "last_event_at": "2026-12-18T03:20:46.688000Z"
+    },
+    {
+      "warehouse_id": 4,
+      "stock_quantity": 685,
+      "capacity_units": 1200,
+      "fill_rate_pct": 57.1,
+      "status": "normal",
+      "last_event_at": "2026-12-18T03:20:45.688000Z"
+    },
+    {
+      "warehouse_id": 5,
+      "stock_quantity": 1797,
+      "capacity_units": 2000,
+      "fill_rate_pct": 89.9,
+      "status": "normal",
+      "last_event_at": "2026-12-18T03:20:44.021000Z"
+    }
+  ],
+  "entrepots_reference": {
+    "3": {
+      "stock_quantity": 734,
+      "capacity_units": 800
+    },
+    "2": {
+      "stock_quantity": 806,
+      "capacity_units": 1500
+    },
+    "5": {
+      "stock_quantity": 1797,
+      "capacity_units": 2000
+    },
+    "4": {
+      "stock_quantity": 685,
+      "capacity_units": 1200
+    },
+    "1": {
+      "stock_quantity": 512,
+      "capacity_units": 1000
+    }
+  },
+  "lots_avec_donnees": 230,
+  "delai_evenement_api": {
+    "depuis_evenement": {
+      "n": 22,
+      "p50_s": 3.0,
+      "p95_s": 3.68,
+      "max_s": 3.93
+    },
+    "depuis_envoi_kafka": {
+      "n": 22,
+      "p50_s": 2.99,
+      "p95_s": 3.66,
+      "max_s": 3.92
+    },
+    "jamais_vues": 0
+  },
+  "avant_le_plein": {
+    "saturations": 18,
+    "brutales": 4,
+    "progressives": 14,
+    "avec_au_moins_5_s": 14,
+    "annoncees_pct": 77.8,
+    "annoncees_progressives_pct": 100.0,
+    "annoncees_au_moins_5_s_pct": 100.0,
+    "avance_possible_mediane_s": 15.5,
+    "annoncee_avant_mediane_s": 11.71
+  },
+  "debit": {
+    "messages_rafale": 20968,
+    "envoi_s": 1.6,
+    "rattrapage_s": 12.6,
+    "debit_bout_en_bout_msg_s": 1669,
+    "lots_rafale": 1,
+    "plus_gros_lot": 20968,
+    "duree_plus_gros_lot_ms": 3375,
+    "debit_traitement_max_msg_s": 6212.7
+  },
+  "saturations": [
+    {
+      "entrepot": 3,
+      "avance_possible_s": 31.67,
+      "annoncee": true,
+      "annoncee_avant_s": 28.65
+    },
+    {
+      "entrepot": 5,
+      "avance_possible_s": 5.33,
+      "annoncee": true,
+      "annoncee_avant_s": 2.59
+    },
+    {
+      "entrepot": 2,
+      "avance_possible_s": 5.0,
+      "annoncee": true,
+      "annoncee_avant_s": 3.25
+    },
+    {
+      "entrepot": 3,
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "entrepot": 4,
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "entrepot": 2,
+      "avance_possible_s": 25.67,
+      "annoncee": true,
+      "annoncee_avant_s": 22.23
+    },
+    {
+      "entrepot": 4,
+      "avance_possible_s": 8.33,
+      "annoncee": true,
+      "annoncee_avant_s": 4.82
+    },
+    {
+      "entrepot": 5,
+      "avance_possible_s": 14.01,
+      "annoncee": true,
+      "annoncee_avant_s": 10.86
+    },
+    {
+      "entrepot": 3,
+      "avance_possible_s": 14.0,
+      "annoncee": true,
+      "annoncee_avant_s": 7.12
+    },
+    {
+      "entrepot": 3,
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "entrepot": 4,
+      "avance_possible_s": 20.0,
+      "annoncee": true,
+      "annoncee_avant_s": 16.86
+    },
+    {
+      "entrepot": 2,
+      "avance_possible_s": 18.67,
+      "annoncee": true,
+      "annoncee_avant_s": 15.26
+    },
+    {
+      "entrepot": 5,
+      "avance_possible_s": 18.67,
+      "annoncee": true,
+      "annoncee_avant_s": 11.81
+    },
+    {
+      "entrepot": 3,
+      "avance_possible_s": 17.0,
+      "annoncee": true,
+      "annoncee_avant_s": 14.22
+    },
+    {
+      "entrepot": 4,
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "entrepot": 1,
+      "avance_possible_s": 14.0,
+      "annoncee": true,
+      "annoncee_avant_s": 11.62
+    },
+    {
+      "entrepot": 1,
+      "avance_possible_s": 11.66,
+      "annoncee": true,
+      "annoncee_avant_s": 7.56
+    },
+    {
+      "entrepot": 1,
+      "avance_possible_s": 20.0,
+      "annoncee": true,
+      "annoncee_avant_s": 17.43
+    }
+  ],
+  "verifications": [
+    {
+      "verification": "messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "alertes de la table = référence Kafka (pic par entrepôt et par minute), ni manquante ni en trop",
+      "ok": true
+    },
+    {
+      "verification": "gravité critique si et seulement si le pic vaut 100 %",
+      "ok": true
+    },
+    {
+      "verification": "l'API sert les mêmes alertes que la table",
+      "ok": true
+    },
+    {
+      "verification": "/warehouses avant la rafale = dernier état de chaque entrepôt d'après Kafka, taux et statut cohérents",
+      "ok": true
+    },
+    {
+      "verification": "job tué pendant l'envoi puis relancé, retard rattrapé",
+      "ok": true
+    },
+    {
+      "verification": "rafale entièrement rattrapée",
+      "ok": true
+    },
+    {
+      "verification": "contre-épreuve : référence « pic ≥ 90 % » et référence « dernière valeur de la minute » différentes de la table",
+      "ok": true
+    },
+    {
+      "verification": "au moins une alerte critique et une saturation annoncée dans le scénario",
+      "ok": true
+    }
+  ],
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "job",
+      "code": 0
+    },
+    {
+      "etape": "api",
+      "code": 0
+    },
+    {
+      "etape": "sondeur",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "relance",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-logs",
+      "code": 0
+    },
+    {
+      "etape": "entrepots-api",
+      "code": 0
+    },
+    {
+      "etape": "producteur-rafale",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur",
+      "code": 0
+    },
+    {
+      "etape": "job-logs",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka",
+      "code": 0
+    },
+    {
+      "etape": "table-delta",
+      "code": 0
+    }
+  ],
+  "statut": "OK"
+}

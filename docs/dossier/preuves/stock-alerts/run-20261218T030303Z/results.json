@@ -1,0 +1,370 @@
+{
+  "execution_utc": "20261218T030303Z",
+  "seuil": 5,
+  "mesure": {
+    "count": 900,
+    "rate": 3,
+    "seed": 51
+  },
+  "rafale": {
+    "count": 20000,
+    "rate": 0,
+    "seed": 52
+  },
+  "doublons": 0.05,
+  "arret_apres_s": 240,
+  "duree_panne_s": 10,
+  "marge_avant_arret_s": 5,
+  "table": "consumption/preuve-stock-alertes/20261218T030303Z/alerts_stock",
+  "ecart_horloge_conteneurs_s": 0.031,
+  "arret_job_horloge_conteneurs": 1797563247.8357303,
+  "reference_kafka": {
+    "messages_attendus": 41648,
+    "messages_lus": 41648,
+    "mouvements": 39646,
+    "lignes": 48
+  },
+  "alertes_attendues": 137,
+  "alertes_critiques": 84,
+  "alertes_table": 137,
+  "lignes_table": 317,
+  "version_table": 127,
+  "lots_avec_donnees": 135,
+  "delai_evenement_api": {
+    "depuis_evenement": {
+      "n": 80,
+      "p50_s": 2.64,
+      "p95_s": 3.64,
+      "max_s": 4.64
+    },
+    "depuis_envoi_kafka": {
+      "n": 80,
+      "p50_s": 2.62,
+      "p95_s": 3.61,
+      "max_s": 4.62
+    },
+    "jamais_vues": 0
+  },
+  "avant_la_rupture": {
+    "ruptures": 35,
+    "brutales": 18,
+    "progressives": 17,
+    "avec_au_moins_5_s": 16,
+    "annoncees_pct": 48.6,
+    "annoncees_progressives_pct": 100.0,
+    "annoncees_au_moins_5_s_pct": 100.0,
+    "avance_possible_mediane_s": 22.33,
+    "annoncee_avant_mediane_s": 19.8
+  },
+  "debit": {
+    "messages_rafale": 39831,
+    "envoi_s": 2.8,
+    "rattrapage_s": 14.1,
+    "debit_bout_en_bout_msg_s": 2816,
+    "lots_rafale": 1,
+    "plus_gros_lot": 39831,
+    "duree_plus_gros_lot_ms": 3198,
+    "debit_traitement_max_msg_s": 12455.0
+  },
+  "ruptures": [
+    {
+      "ligne": "1021:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1024:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1005:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1021:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1020:2",
+      "avance_possible_s": 19.67,
+      "annoncee": true,
+      "annoncee_avant_s": 16.98
+    },
+    {
+      "ligne": "1018:2",
+      "avance_possible_s": 35.33,
+      "annoncee": true,
+      "annoncee_avant_s": 33.15
+    },
+    {
+      "ligne": "1021:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1013:2",
+      "avance_possible_s": 4.67,
+      "annoncee": true,
+      "annoncee_avant_s": 2.08
+    },
+    {
+      "ligne": "1020:2",
+      "avance_possible_s": 46.67,
+      "annoncee": true,
+      "annoncee_avant_s": 44.4
+    },
+    {
+      "ligne": "1013:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1021:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1024:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1004:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1004:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1010:1",
+      "avance_possible_s": 27.67,
+      "annoncee": true,
+      "annoncee_avant_s": 24.12
+    },
+    {
+      "ligne": "1018:1",
+      "avance_possible_s": 21.67,
+      "annoncee": true,
+      "annoncee_avant_s": 19.34
+    },
+    {
+      "ligne": "1012:1",
+      "avance_possible_s": 25.67,
+      "annoncee": true,
+      "annoncee_avant_s": 23.04
+    },
+    {
+      "ligne": "1012:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1003:2",
+      "avance_possible_s": 47.0,
+      "annoncee": true,
+      "annoncee_avant_s": 44.46
+    },
+    {
+      "ligne": "1010:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1004:2",
+      "avance_possible_s": 18.67,
+      "annoncee": true,
+      "annoncee_avant_s": 15.68
+    },
+    {
+      "ligne": "1012:2",
+      "avance_possible_s": 9.0,
+      "annoncee": true,
+      "annoncee_avant_s": 6.32
+    },
+    {
+      "ligne": "1012:2",
+      "avance_possible_s": 29.0,
+      "annoncee": true,
+      "annoncee_avant_s": 26.32
+    },
+    {
+      "ligne": "1003:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1002:2",
+      "avance_possible_s": 18.33,
+      "annoncee": true,
+      "annoncee_avant_s": 15.34
+    },
+    {
+      "ligne": "1022:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1005:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1013:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1022:2",
+      "avance_possible_s": 22.33,
+      "annoncee": true,
+      "annoncee_avant_s": 19.8
+    },
+    {
+      "ligne": "1023:1",
+      "avance_possible_s": 5.33,
+      "annoncee": true,
+      "annoncee_avant_s": 2.78
+    },
+    {
+      "ligne": "1009:2",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1011:1",
+      "avance_possible_s": 0.0,
+      "annoncee": false,
+      "annoncee_avant_s": null
+    },
+    {
+      "ligne": "1015:1",
+      "avance_possible_s": 15.33,
+      "annoncee": true,
+      "annoncee_avant_s": 12.33
+    },
+    {
+      "ligne": "1005:1",
+      "avance_possible_s": 38.33,
+      "annoncee": true,
+      "annoncee_avant_s": 35.76
+    },
+    {
+      "ligne": "1016:1",
+      "avance_possible_s": 41.33,
+      "annoncee": true,
+      "annoncee_avant_s": 38.08
+    }
+  ],
+  "verifications": [
+    {
+      "verification": "messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "alertes de la table = référence Kafka (valeur la plus basse par ligne et par minute), ni manquante ni en trop",
+      "ok": true
+    },
+    {
+      "verification": "gravité critique si et seulement si le disponible le plus bas vaut 0",
+      "ok": true
+    },
+    {
+      "verification": "l'API sert les mêmes alertes que la table",
+      "ok": true
+    },
+    {
+      "verification": "job tué pendant l'envoi puis relancé, retard rattrapé",
+      "ok": true
+    },
+    {
+      "verification": "rafale entièrement rattrapée",
+      "ok": true
+    },
+    {
+      "verification": "contre-épreuve : référence au seuil 4 et référence « dernière valeur de la minute » différentes de la table",
+      "ok": true
+    },
+    {
+      "verification": "au moins une alerte critique et une rupture annoncée dans le scénario",
+      "ok": true
+    }
+  ],
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "job",
+      "code": 0
+    },
+    {
+      "etape": "api",
+      "code": 0
+    },
+    {
+      "etape": "sondeur",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "relance",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-logs",
+      "code": 0
+    },
+    {
+      "etape": "producteur-rafale",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur",
+      "code": 0
+    },
+    {
+      "etape": "job-logs",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka",
+      "code": 0
+    },
+    {
+      "etape": "table-delta",
+      "code": 0
+    }
+  ],
+  "statut": "OK"
+}

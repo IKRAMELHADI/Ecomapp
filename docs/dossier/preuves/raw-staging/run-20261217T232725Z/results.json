@@ -1,0 +1,251 @@
+{
+  "execution_utc": "20261217T232725Z",
+  "etat": "OK",
+  "controles": [
+    {
+      "controle": "A1 : tous les messages de Kafka relus",
+      "ok": true
+    },
+    {
+      "controle": "A1 : aucun message absent, en trop ou en double en raw",
+      "ok": true
+    },
+    {
+      "controle": "A1 : contenu identique à Kafka, octet pour octet (empreinte)",
+      "ok": true
+    },
+    {
+      "controle": "A1 : les messages non UTF-8 sont gardés tels quels",
+      "ok": true
+    },
+    {
+      "controle": "A2 : bilan exact, Kafka = staging + quarantaine + doublons écartés",
+      "ok": true
+    },
+    {
+      "controle": "A2 : staging = exactement les event_id valides, une fois chacun",
+      "ok": true
+    },
+    {
+      "controle": "A2 : quarantaine = exactement les messages invalides",
+      "ok": true
+    },
+    {
+      "controle": "A2 : mêmes motifs de rejet que la référence",
+      "ok": true
+    },
+    {
+      "controle": "A3 : rejets comptés par le job des KPI = référence, lot par lot",
+      "ok": true
+    },
+    {
+      "controle": "A3 : rejets de référence de tous les lots validés = quarantaine de orders.events",
+      "ok": true
+    },
+    {
+      "controle": "le producteur a tout envoyé sans erreur, et les messages rejoués sont partis",
+      "ok": true
+    },
+    {
+      "controle": "les trois jobs ont tout rattrapé après les arrêts",
+      "ok": true
+    }
+  ],
+  "parametres": {
+    "commandes": 3000,
+    "debit_par_s": 50,
+    "doublons": 0.1,
+    "invalides": 0.05,
+    "graine": 23,
+    "arrets": [
+      [
+        15,
+        "kill",
+        "kpi"
+      ],
+      [
+        25,
+        "kill",
+        "raw"
+      ],
+      [
+        25,
+        "start",
+        "kpi"
+      ],
+      [
+        35,
+        "start",
+        "raw"
+      ],
+      [
+        45,
+        "kill",
+        "staging"
+      ],
+      [
+        55,
+        "start",
+        "staging"
+      ]
+    ],
+    "tables": {
+      "raw": "s3a://raw/preuve-raw-staging/20261217T232725Z/kafka_events",
+      "staging": "s3a://staging/preuve-raw-staging/20261217T232725Z/events",
+      "quarantaine": "s3a://staging/preuve-raw-staging/20261217T232725Z/quarantine_events",
+      "kpi": "s3a://consumption/preuve-raw-staging/20261217T232725Z/orders_per_minute"
+    }
+  },
+  "historique_rattrape_s": 56.6,
+  "rattrapage_final_s": 58.1,
+  "producteur_code": 0,
+  "messages_rejoues": 300,
+  "rejets_kpi": 741,
+  "lots_kpi": {
+    "journalises": 14,
+    "ecarts": [],
+    "non_journalises": {}
+  },
+  "doublons_ecartes": 50433,
+  "kafka": {
+    "messages_attendus": 1056439,
+    "messages_lus": 1056439,
+    "valides": 1055690,
+    "event_id_distincts": 1005257,
+    "invalides": 749,
+    "invalides_orders": 741,
+    "non_utf8": 8
+  },
+  "run": {
+    "messages": 7015,
+    "invalides": 145,
+    "motifs": {
+      "message non UTF-8": 2,
+      "total_cents doit être un entier positif en centimes": 34,
+      "champ manquant : event_id": 46,
+      "event_time n'est pas un horodatage UTC": 30,
+      "JSON illisible": 33
+    }
+  },
+  "raw": {
+    "lignes": 1056439,
+    "absents": 0,
+    "en_trop": 0,
+    "doublons": 0,
+    "contenu_different": 0,
+    "non_utf8_gardes": 8
+  },
+  "staging": {
+    "lignes": 1005257,
+    "absents": 0,
+    "en_trop": 0,
+    "doublons": 0
+  },
+  "kpi": {
+    "rejets_par_lot": {
+      "0": 598,
+      "1": 0,
+      "2": 5,
+      "3": 4,
+      "4": 4,
+      "5": 7,
+      "6": 2,
+      "7": 3,
+      "8": 5,
+      "9": 80,
+      "10": 6,
+      "11": 16,
+      "12": 5,
+      "13": 6
+    }
+  },
+  "quarantaine": {
+    "lignes": 749,
+    "absents": 0,
+    "en_trop": 0,
+    "doublons": 0,
+    "orders": 741,
+    "motifs_identiques": true,
+    "motifs": {
+      "champ manquant : event_id": 226,
+      "total_cents doit être un entier positif en centimes": 173,
+      "JSON illisible": 168,
+      "event_time n'est pas un horodatage UTC": 174,
+      "message non UTF-8": 8
+    }
+  },
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "infra",
+      "code": 0
+    },
+    {
+      "etape": "init",
+      "code": 0
+    },
+    {
+      "etape": "job-raw",
+      "code": 0
+    },
+    {
+      "etape": "job-staging",
+      "code": 0
+    },
+    {
+      "etape": "job-kpi",
+      "code": 0
+    },
+    {
+      "etape": "producteur",
+      "code": 0
+    },
+    {
+      "etape": "non-utf8",
+      "code": 0
+    },
+    {
+      "etape": "kill-kpi",
+      "code": 0
+    },
+    {
+      "etape": "kill-raw",
+      "code": 0
+    },
+    {
+      "etape": "start-kpi",
+      "code": 0
+    },
+    {
+      "etape": "start-raw",
+      "code": 0
+    },
+    {
+      "etape": "kill-staging",
+      "code": 0
+    },
+    {
+      "etape": "start-staging",
+      "code": 0
+    },
+    {
+      "etape": "fin-producteur",
+      "code": 0
+    },
+    {
+      "etape": "producteur-logs",
+      "code": 0
+    },
+    {
+      "etape": "rejeu",
+      "code": 0
+    },
+    {
+      "etape": "controle",
+      "code": 0
+    }
+  ]
+}

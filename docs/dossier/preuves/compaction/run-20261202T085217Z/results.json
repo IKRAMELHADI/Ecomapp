@@ -1,0 +1,325 @@
+{
+  "lance_le": "2026-12-02 08:52:17",
+  "compactees": [
+    {
+      "version_avant": 2,
+      "version_apres": 3,
+      "tentatives": 1,
+      "fichiers_avant": 49,
+      "fichiers_apres": 1,
+      "octets_avant": 117911,
+      "octets_apres": 4334,
+      "lecture_avant_ms": 2117,
+      "lecture_apres_ms": 656,
+      "lignes": 279,
+      "identique": true,
+      "table": "consumption/olist_quality",
+      "etat": "OK"
+    },
+    {
+      "version_avant": 48,
+      "version_apres": 49,
+      "tentatives": 1,
+      "fichiers_avant": 148,
+      "fichiers_apres": 4,
+      "octets_avant": 3603878,
+      "octets_apres": 3136816,
+      "lecture_avant_ms": 3063,
+      "lecture_apres_ms": 1497,
+      "lignes": 22552,
+      "identique": true,
+      "table": "raw/kafka_events",
+      "etat": "OK"
+    },
+    {
+      "version_avant": 46,
+      "version_apres": 47,
+      "tentatives": 1,
+      "fichiers_avant": 46,
+      "fichiers_apres": 1,
+      "octets_avant": 2886233,
+      "octets_apres": 2742396,
+      "lecture_avant_ms": 1433,
+      "lecture_apres_ms": 601,
+      "lignes": 21305,
+      "identique": true,
+      "table": "staging/events",
+      "etat": "OK"
+    },
+    {
+      "version_avant": 2,
+      "version_apres": 3,
+      "tentatives": 1,
+      "fichiers_avant": 19,
+      "fichiers_apres": 1,
+      "octets_avant": 80453,
+      "octets_apres": 5497,
+      "lecture_avant_ms": 1252,
+      "lecture_apres_ms": 432,
+      "lignes": 27,
+      "identique": true,
+      "table": "staging/olist/_bilan",
+      "etat": "OK"
+    }
+  ],
+  "laissees": [
+    {
+      "table": "consumption/data_catalog",
+      "fichiers": 1,
+      "octets": 16194
+    },
+    {
+      "table": "consumption/olist_sales_daily",
+      "fichiers": 1,
+      "octets": 252563
+    },
+    {
+      "table": "consumption/orders_per_minute",
+      "fichiers": 6,
+      "octets": 10404
+    },
+    {
+      "table": "consumption/t09/20261130T151743Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1573
+    },
+    {
+      "table": "consumption/t09/20261130T155635Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1565
+    },
+    {
+      "table": "curated/olist/orders",
+      "fichiers": 3,
+      "octets": 18155972
+    },
+    {
+      "table": "curated/olist/products",
+      "fichiers": 3,
+      "octets": 1396543
+    },
+    {
+      "table": "curated/olist/sales",
+      "fichiers": 3,
+      "octets": 8926494
+    },
+    {
+      "table": "staging/olist/_quarantine",
+      "fichiers": 3,
+      "octets": 11422
+    },
+    {
+      "table": "staging/olist/categories",
+      "fichiers": 3,
+      "octets": 10182
+    },
+    {
+      "table": "staging/olist/customers",
+      "fichiers": 3,
+      "octets": 10316119
+    },
+    {
+      "table": "staging/olist/geolocation",
+      "fichiers": 3,
+      "octets": 14001472
+    },
+    {
+      "table": "staging/olist/order_items",
+      "fichiers": 3,
+      "octets": 7358033
+    },
+    {
+      "table": "staging/olist/orders",
+      "fichiers": 3,
+      "octets": 10677740
+    },
+    {
+      "table": "staging/olist/payments",
+      "fichiers": 3,
+      "octets": 3695643
+    },
+    {
+      "table": "staging/olist/products",
+      "fichiers": 3,
+      "octets": 1365679
+    },
+    {
+      "table": "staging/olist/reviews",
+      "fichiers": 3,
+      "octets": 9479433
+    },
+    {
+      "table": "staging/olist/sellers",
+      "fichiers": 3,
+      "octets": 141113
+    },
+    {
+      "table": "staging/quarantine_events",
+      "fichiers": 7,
+      "octets": 28499
+    }
+  ],
+  "vacuum": [
+    {
+      "table": "consumption/data_catalog",
+      "non_references": 72,
+      "octets_non_references": 631971,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/olist_quality",
+      "non_references": 49,
+      "octets_non_references": 117911,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/olist_sales_daily",
+      "non_references": 2,
+      "octets_non_references": 506608,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/orders_per_minute",
+      "non_references": 153,
+      "octets_non_references": 276640,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/t09/20261130T151743Z/orders_per_minute",
+      "non_references": 11,
+      "octets_non_references": 17283,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/t09/20261130T155635Z/orders_per_minute",
+      "non_references": 11,
+      "octets_non_references": 17365,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/olist/orders",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/olist/products",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/olist/sales",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/kafka_events",
+      "non_references": 147,
+      "octets_non_references": 3601885,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/events",
+      "non_references": 46,
+      "octets_non_references": 2886233,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/_bilan",
+      "non_references": 21,
+      "octets_non_references": 83253,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/_quarantine",
+      "non_references": 17,
+      "octets_non_references": 49910,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/categories",
+      "non_references": 12,
+      "octets_non_references": 40728,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/customers",
+      "non_references": 12,
+      "octets_non_references": 41264476,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/geolocation",
+      "non_references": 12,
+      "octets_non_references": 56005888,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/order_items",
+      "non_references": 12,
+      "octets_non_references": 29432132,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/orders",
+      "non_references": 12,
+      "octets_non_references": 42710960,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/payments",
+      "non_references": 12,
+      "octets_non_references": 14782572,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/products",
+      "non_references": 12,
+      "octets_non_references": 5462716,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/reviews",
+      "non_references": 12,
+      "octets_non_references": 37906578,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/sellers",
+      "non_references": 12,
+      "octets_non_references": 564452,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/quarantine_events",
+      "non_references": 53,
+      "octets_non_references": 52046,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    }
+  ]
+}

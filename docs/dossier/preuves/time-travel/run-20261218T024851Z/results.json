@@ -1,0 +1,73 @@
+{
+  "lance_le": "2026-12-18 02:48:51",
+  "table": "s3a://consumption/olist_sales_daily",
+  "versions": {
+    "avant_incident": 5,
+    "incident": 6,
+    "restauration": 7
+  },
+  "avant": {
+    "lignes": 18928,
+    "commandes": 99002,
+    "ca_cents": 1349440074
+  },
+  "incident": {
+    "lignes": 18981,
+    "commandes": 99470,
+    "ca_cents": 1359164370
+  },
+  "lignes_changees": {
+    "incident_sans_avant": 447,
+    "avant_sans_incident": 394
+  },
+  "plus_impactees": [
+    {
+      "date": "2018-07-12",
+      "categorie": "cool_stuff",
+      "ecart_cents": 919980
+    },
+    {
+      "date": "2017-08-17",
+      "categorie": "cool_stuff",
+      "ecart_cents": 264900
+    },
+    {
+      "date": "2018-08-06",
+      "categorie": "home_appliances_2",
+      "ecart_cents": 235000
+    },
+    {
+      "date": "2017-06-18",
+      "categorie": "auto",
+      "ecart_cents": 199999
+    },
+    {
+      "date": "2018-07-23",
+      "categorie": "electronics",
+      "ecart_cents": 186480
+    }
+  ],
+  "restauration_ms": 2799,
+  "controles": [
+    {
+      "controle": "l'incident se voit en comparant à la version précédente",
+      "valeur": "447 lignes du KPI changées ou ajoutées, CA 1349440074 -> 1359164370 centavos",
+      "etat": "OK"
+    },
+    {
+      "controle": "la version d'avant l'incident se lit par numéro et par date",
+      "valeur": "version 5 et état au 2026-12-18 02:48:57 : écart (0, 0)",
+      "etat": "OK"
+    },
+    {
+      "controle": "après RESTORE la table est identique à la version d'avant",
+      "valeur": "écart ligne à ligne (0, 0), CA 1349440074",
+      "etat": "OK"
+    },
+    {
+      "controle": "l'historique garde l'incident et la restauration",
+      "valeur": "opérations WRITE -> RESTORE, version 6 toujours lisible (CA 1359164370)",
+      "etat": "OK"
+    }
+  ]
+}

@@ -1,0 +1,743 @@
+{
+  "genere_le": "2026-12-03 23:50:11",
+  "lancement_staging": "2026-12-03 23:48:16.639421",
+  "etat": "OK",
+  "tables": {
+    "categories": {
+      "bilan": {
+        "lus": 71,
+        "copies": 0,
+        "chargees": 71,
+        "quarantaine": 0,
+        "signalees": 0,
+        "rejets": {},
+        "anomalies": {}
+      },
+      "controles": [
+        {
+          "table": "categories",
+          "controle": "bilan exact",
+          "valeur": "71 = 71 + 0 + 0",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "categories",
+          "controle": "chargées présentes en staging",
+          "valeur": "71",
+          "seuil": "71",
+          "etat": "OK"
+        },
+        {
+          "table": "categories",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "0",
+          "seuil": "0",
+          "etat": "OK"
+        },
+        {
+          "table": "categories",
+          "controle": "clé unique",
+          "valeur": "71 distinctes sur 71",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "categories",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "categories",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0000%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "categories",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "categories",
+          "controle": "taux de signalement",
+          "valeur": "0.00%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {},
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/product_category_name_translation.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    },
+    "customers": {
+      "bilan": {
+        "lus": 99441,
+        "copies": 0,
+        "chargees": 99441,
+        "quarantaine": 0,
+        "signalees": 0,
+        "rejets": {},
+        "anomalies": {}
+      },
+      "controles": [
+        {
+          "table": "customers",
+          "controle": "bilan exact",
+          "valeur": "99441 = 99441 + 0 + 0",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "customers",
+          "controle": "chargées présentes en staging",
+          "valeur": "99441",
+          "seuil": "99441",
+          "etat": "OK"
+        },
+        {
+          "table": "customers",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "0",
+          "seuil": "0",
+          "etat": "OK"
+        },
+        {
+          "table": "customers",
+          "controle": "clé unique",
+          "valeur": "99441 distinctes sur 99441",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "customers",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "customers",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0000%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "customers",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "customers",
+          "controle": "taux de signalement",
+          "valeur": "0.00%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {},
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/olist_customers_dataset.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    },
+    "sellers": {
+      "bilan": {
+        "lus": 3095,
+        "copies": 0,
+        "chargees": 3095,
+        "quarantaine": 0,
+        "signalees": 0,
+        "rejets": {},
+        "anomalies": {}
+      },
+      "controles": [
+        {
+          "table": "sellers",
+          "controle": "bilan exact",
+          "valeur": "3095 = 3095 + 0 + 0",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "sellers",
+          "controle": "chargées présentes en staging",
+          "valeur": "3095",
+          "seuil": "3095",
+          "etat": "OK"
+        },
+        {
+          "table": "sellers",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "0",
+          "seuil": "0",
+          "etat": "OK"
+        },
+        {
+          "table": "sellers",
+          "controle": "clé unique",
+          "valeur": "3095 distinctes sur 3095",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "sellers",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "sellers",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0000%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "sellers",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "sellers",
+          "controle": "taux de signalement",
+          "valeur": "0.00%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {},
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/olist_sellers_dataset.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    },
+    "products": {
+      "bilan": {
+        "lus": 32951,
+        "copies": 0,
+        "chargees": 32951,
+        "quarantaine": 0,
+        "signalees": 628,
+        "rejets": {},
+        "anomalies": {
+          "poids ou dimensions absents": 2,
+          "catégorie absente": 610,
+          "product_category_name inconnu dans categories": 13,
+          "poids nul": 4
+        }
+      },
+      "controles": [
+        {
+          "table": "products",
+          "controle": "bilan exact",
+          "valeur": "32951 = 32951 + 0 + 0",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "products",
+          "controle": "chargées présentes en staging",
+          "valeur": "32951",
+          "seuil": "32951",
+          "etat": "OK"
+        },
+        {
+          "table": "products",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "0",
+          "seuil": "0",
+          "etat": "OK"
+        },
+        {
+          "table": "products",
+          "controle": "clé unique",
+          "valeur": "32951 distinctes sur 32951",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "products",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "products",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0000%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "products",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "products",
+          "controle": "taux de signalement",
+          "valeur": "1.91%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {
+        "product_category_name": 610,
+        "product_name_length": 610,
+        "product_description_length": 610,
+        "product_photos_qty": 610,
+        "product_weight_g": 2,
+        "product_length_cm": 2,
+        "product_height_cm": 2,
+        "product_width_cm": 2
+      },
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/olist_products_dataset.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    },
+    "orders": {
+      "bilan": {
+        "lus": 99441,
+        "copies": 0,
+        "chargees": 99441,
+        "quarantaine": 0,
+        "signalees": 203,
+        "rejets": {},
+        "anomalies": {
+          "annulée avec une date de livraison": 6,
+          "remise au transporteur avant l'achat": 166,
+          "livrée sans date de livraison": 8,
+          "livrée avant la remise au transporteur": 23
+        }
+      },
+      "controles": [
+        {
+          "table": "orders",
+          "controle": "bilan exact",
+          "valeur": "99441 = 99441 + 0 + 0",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "orders",
+          "controle": "chargées présentes en staging",
+          "valeur": "99441",
+          "seuil": "99441",
+          "etat": "OK"
+        },
+        {
+          "table": "orders",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "0",
+          "seuil": "0",
+          "etat": "OK"
+        },
+        {
+          "table": "orders",
+          "controle": "clé unique",
+          "valeur": "99441 distinctes sur 99441",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "orders",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "orders",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0000%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "orders",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "orders",
+          "controle": "taux de signalement",
+          "valeur": "0.20%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {
+        "order_approved_ts": 160,
+        "order_delivered_carrier_ts": 1783,
+        "order_delivered_customer_ts": 2965
+      },
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/olist_orders_dataset.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    },
+    "order_items": {
+      "bilan": {
+        "lus": 112650,
+        "copies": 0,
+        "chargees": 112650,
+        "quarantaine": 0,
+        "signalees": 0,
+        "rejets": {},
+        "anomalies": {}
+      },
+      "controles": [
+        {
+          "table": "order_items",
+          "controle": "bilan exact",
+          "valeur": "112650 = 112650 + 0 + 0",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "order_items",
+          "controle": "chargées présentes en staging",
+          "valeur": "112650",
+          "seuil": "112650",
+          "etat": "OK"
+        },
+        {
+          "table": "order_items",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "0",
+          "seuil": "0",
+          "etat": "OK"
+        },
+        {
+          "table": "order_items",
+          "controle": "clé unique",
+          "valeur": "112650 distinctes sur 112650",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "order_items",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "order_items",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0000%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "order_items",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "order_items",
+          "controle": "taux de signalement",
+          "valeur": "0.00%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {},
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/olist_order_items_dataset.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    },
+    "payments": {
+      "bilan": {
+        "lus": 103886,
+        "copies": 0,
+        "chargees": 103886,
+        "quarantaine": 0,
+        "signalees": 11,
+        "rejets": {},
+        "anomalies": {
+          "type de paiement non défini": 3,
+          "zéro mensualité": 2,
+          "paiement à zéro": 9
+        }
+      },
+      "controles": [
+        {
+          "table": "payments",
+          "controle": "bilan exact",
+          "valeur": "103886 = 103886 + 0 + 0",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "payments",
+          "controle": "chargées présentes en staging",
+          "valeur": "103886",
+          "seuil": "103886",
+          "etat": "OK"
+        },
+        {
+          "table": "payments",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "0",
+          "seuil": "0",
+          "etat": "OK"
+        },
+        {
+          "table": "payments",
+          "controle": "clé unique",
+          "valeur": "103886 distinctes sur 103886",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "payments",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "payments",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0000%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "payments",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "payments",
+          "controle": "taux de signalement",
+          "valeur": "0.01%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {},
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/olist_order_payments_dataset.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    },
+    "reviews": {
+      "bilan": {
+        "lus": 99224,
+        "copies": 0,
+        "chargees": 99224,
+        "quarantaine": 0,
+        "signalees": 0,
+        "rejets": {},
+        "anomalies": {}
+      },
+      "controles": [
+        {
+          "table": "reviews",
+          "controle": "bilan exact",
+          "valeur": "99224 = 99224 + 0 + 0",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "reviews",
+          "controle": "chargées présentes en staging",
+          "valeur": "99224",
+          "seuil": "99224",
+          "etat": "OK"
+        },
+        {
+          "table": "reviews",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "0",
+          "seuil": "0",
+          "etat": "OK"
+        },
+        {
+          "table": "reviews",
+          "controle": "clé unique",
+          "valeur": "99224 distinctes sur 99224",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "reviews",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "reviews",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0000%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "reviews",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "reviews",
+          "controle": "taux de signalement",
+          "valeur": "0.00%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {
+        "review_comment_title": 87658,
+        "review_comment_message": 58274
+      },
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/olist_order_reviews_dataset.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    },
+    "geolocation": {
+      "bilan": {
+        "lus": 1000163,
+        "copies": 261831,
+        "chargees": 738305,
+        "quarantaine": 27,
+        "signalees": 0,
+        "rejets": {
+          "point hors du Brésil": 27
+        },
+        "anomalies": {}
+      },
+      "controles": [
+        {
+          "table": "geolocation",
+          "controle": "bilan exact",
+          "valeur": "1000163 = 738305 + 27 + 261831",
+          "seuil": "lues = chargées + quarantaine + copies",
+          "etat": "OK"
+        },
+        {
+          "table": "geolocation",
+          "controle": "chargées présentes en staging",
+          "valeur": "738305",
+          "seuil": "738305",
+          "etat": "OK"
+        },
+        {
+          "table": "geolocation",
+          "controle": "rejets présents en quarantaine",
+          "valeur": "27",
+          "seuil": "27",
+          "etat": "OK"
+        },
+        {
+          "table": "geolocation",
+          "controle": "clé unique",
+          "valeur": "738305 distinctes sur 738305",
+          "seuil": "100 %",
+          "etat": "OK"
+        },
+        {
+          "table": "geolocation",
+          "controle": "colonnes obligatoires renseignées",
+          "valeur": "aucune valeur absente",
+          "seuil": "aucune valeur absente",
+          "etat": "OK"
+        },
+        {
+          "table": "geolocation",
+          "controle": "taux de quarantaine",
+          "valeur": "0.0037%",
+          "seuil": "≤ 1%",
+          "etat": "OK"
+        },
+        {
+          "table": "geolocation",
+          "controle": "tables issues du même lancement",
+          "valeur": "2026-12-03 23:48:16.639421",
+          "seuil": "2026-12-03 23:48:16.639421",
+          "etat": "OK"
+        },
+        {
+          "table": "geolocation",
+          "controle": "taux de signalement",
+          "valeur": "0.00%",
+          "seuil": null,
+          "etat": "INFO"
+        }
+      ],
+      "valeurs_absentes": {},
+      "provenance": {
+        "fichier_source": "s3a://raw/olist/ingestion_ts=20261201T130409Z/olist_geolocation_dataset.csv",
+        "ingestion": "2026-12-01 13:04:09",
+        "staging": "2026-12-03 23:48:16.639421"
+      }
+    }
+  },
+  "croisements": {
+    "montants": {
+      "montants égaux": 98362,
+      "paiement inférieur aux articles": 39,
+      "paiement supérieur aux articles": 264,
+      "sans articles": 775,
+      "sans paiement": 1
+    },
+    "ecart_median_centavos": 590,
+    "statuts": {
+      "delivered": 96478,
+      "shipped": 1107,
+      "canceled": 625,
+      "unavailable": 609,
+      "invoiced": 314,
+      "processing": 301,
+      "created": 5,
+      "approved": 2
+    },
+    "statuts_sans_articles": {
+      "unavailable": 603,
+      "canceled": 164,
+      "created": 5,
+      "invoiced": 2,
+      "shipped": 1
+    },
+    "clients_avec_champ_absent": 0,
+    "commandes_client_inconnu": 0
+  }
+}

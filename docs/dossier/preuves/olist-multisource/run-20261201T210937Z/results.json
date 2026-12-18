@@ -1,0 +1,111 @@
+{
+  "etat": "OK",
+  "lignes_attendues": 18928,
+  "lignes_lake": 18928,
+  "absentes_du_lake": [],
+  "en_trop_dans_le_lake": [],
+  "differentes": [],
+  "totaux_attendus": {
+    "articles": 112101,
+    "revenue_cents": 1349440074,
+    "freight_cents": 224112629
+  },
+  "totaux_lake": {
+    "articles": 112101,
+    "revenue_cents": 1349440074,
+    "freight_cents": 224112629
+  },
+  "doublons": {
+    "kpi": 0,
+    "sales": 0
+  },
+  "quarantaine_staging": {
+    "geolocation": 27
+  },
+  "commandes_connues": [
+    {
+      "commande": "e481f51cbdc54678b7cc49136f2d6af7",
+      "statut": "delivered",
+      "achat_sao_paulo": "2017-10-02 10:56:33",
+      "date_utc_attendue": "2017-10-02",
+      "date_utc_lake": [
+        "2017-10-02"
+      ],
+      "vente_attendue": true,
+      "vente_lake": [
+        true
+      ],
+      "articles_source": [
+        [
+          1,
+          "housewares",
+          2999
+        ]
+      ],
+      "articles_lake": [
+        [
+          1,
+          "housewares",
+          2999
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "commande": "00310b0c75bb13015ec4d82d341865a4",
+      "statut": "canceled",
+      "achat_sao_paulo": "2018-08-15 14:29:08",
+      "date_utc_attendue": "2018-08-15",
+      "date_utc_lake": [
+        "2018-08-15"
+      ],
+      "vente_attendue": false,
+      "vente_lake": [
+        false
+      ],
+      "articles_source": [
+        [
+          1,
+          "housewares",
+          3990
+        ]
+      ],
+      "articles_lake": [
+        [
+          1,
+          "housewares",
+          3990
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "commande": "00048cc3ae777c65dbb7d2a0634bc1ea",
+      "statut": "delivered",
+      "achat_sao_paulo": "2017-05-15 21:42:34",
+      "date_utc_attendue": "2017-05-16",
+      "date_utc_lake": [
+        "2017-05-16"
+      ],
+      "vente_attendue": true,
+      "vente_lake": [
+        true
+      ],
+      "articles_source": [
+        [
+          1,
+          "housewares",
+          2190
+        ]
+      ],
+      "articles_lake": [
+        [
+          1,
+          "housewares",
+          2190
+        ]
+      ],
+      "ok": true
+    }
+  ]
+}

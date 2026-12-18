@@ -1,0 +1,284 @@
+{
+  "execution_utc": "20261217T230527Z",
+  "charges": {
+    "echauffement": {
+      "count": 150,
+      "rate": 0
+    },
+    "soutenu": {
+      "count": 6000,
+      "rate": 75,
+      "duplicates": 0.05
+    },
+    "rafale": {
+      "count": 30000,
+      "rate": 0
+    }
+  },
+  "sondage_s": 0.5,
+  "cible_lag": 1000,
+  "mesures": [
+    {
+      "configuration": "p3-10s",
+      "partitions": 3,
+      "intervalle_s": 10,
+      "table": "consumption/preuve-lag/20261217T230527Z-p3-10s/orders_per_minute",
+      "messages_envoyes": 72884,
+      "commandes_uniques": 32849,
+      "commandes_dans_la_table": 32849,
+      "soutenu": {
+        "mesures": 161,
+        "envoi_s": 80.0,
+        "lag_max": 1861,
+        "lag_median": 912,
+        "part_au_dessus_cible": 0.422,
+        "vidange_s": 5.0,
+        "debut_a_zero_s": 85.0
+      },
+      "rafale": {
+        "mesures": 2,
+        "envoi_s": 0.5,
+        "lag_max": 60000,
+        "lag_median": 30000.0,
+        "part_au_dessus_cible": 0.5,
+        "vidange_s": 7.0,
+        "debut_a_zero_s": 7.5
+      },
+      "soutenu_lots": 9,
+      "soutenu_duree_lot_mediane_ms": 1035,
+      "rafale_lots": [
+        {
+          "lignes": 60000,
+          "duree_ms": 1976
+        }
+      ],
+      "vidange_ok": true
+    },
+    {
+      "configuration": "p3-2s",
+      "partitions": 3,
+      "intervalle_s": 2,
+      "table": "consumption/preuve-lag/20261217T230527Z-p3-2s/orders_per_minute",
+      "messages_envoyes": 72884,
+      "commandes_uniques": 32849,
+      "commandes_dans_la_table": 32849,
+      "soutenu": {
+        "mesures": 161,
+        "envoi_s": 80.0,
+        "lag_max": 534,
+        "lag_median": 298,
+        "part_au_dessus_cible": 0.0,
+        "vidange_s": 1.0,
+        "debut_a_zero_s": 81.0
+      },
+      "rafale": {
+        "mesures": 3,
+        "envoi_s": 1.0,
+        "lag_max": 60000,
+        "lag_median": 44229,
+        "part_au_dessus_cible": 0.667,
+        "vidange_s": 3.0,
+        "debut_a_zero_s": 4.0
+      },
+      "soutenu_lots": 40,
+      "soutenu_duree_lot_mediane_ms": 928.0,
+      "rafale_lots": [
+        {
+          "lignes": 60000,
+          "duree_ms": 1715
+        }
+      ],
+      "vidange_ok": true
+    },
+    {
+      "configuration": "p12-2s",
+      "partitions": 12,
+      "intervalle_s": 2,
+      "table": "consumption/preuve-lag/20261217T230527Z-p12-2s/orders_per_minute",
+      "messages_envoyes": 72884,
+      "commandes_uniques": 32849,
+      "commandes_dans_la_table": 32849,
+      "soutenu": {
+        "mesures": 161,
+        "envoi_s": 80.0,
+        "lag_max": 660,
+        "lag_median": 349,
+        "part_au_dessus_cible": 0.0,
+        "vidange_s": 3.0,
+        "debut_a_zero_s": 83.0
+      },
+      "rafale": {
+        "mesures": 2,
+        "envoi_s": 0.5,
+        "lag_max": 60000,
+        "lag_median": 30000.0,
+        "part_au_dessus_cible": 0.5,
+        "vidange_s": 2.0,
+        "debut_a_zero_s": 2.5
+      },
+      "soutenu_lots": 41,
+      "soutenu_duree_lot_mediane_ms": 1255,
+      "rafale_lots": [
+        {
+          "lignes": 60000,
+          "duree_ms": 2140
+        }
+      ],
+      "vidange_ok": true
+    }
+  ],
+  "constats": {
+    "lot toutes les 2 s au lieu de 10 s, sur 3 partitions": "lag maximal 1 861 → 534, médian 912 → 298, au-dessus de 1 000 42% → 0% du temps, durée médiane d'un lot 1035 → 928 ms",
+    "12 partitions au lieu de 3, avec un lot toutes les 2 s": "lag maximal 534 → 660, médian 298 → 349, au-dessus de 1 000 0% → 0% du temps, durée médiane d'un lot 928 → 1255 ms",
+    "durée d'un lot de quelques centaines de messages, puis de la rafale (3 partitions, 2 s)": "928 ms → 1 715 ms"
+  },
+  "verifications": [
+    {
+      "verification": "p3-10s : chaque commande comptée une fois dans le KPI",
+      "ok": true
+    },
+    {
+      "verification": "p3-2s : chaque commande comptée une fois dans le KPI",
+      "ok": true
+    },
+    {
+      "verification": "p12-2s : chaque commande comptée une fois dans le KPI",
+      "ok": true
+    },
+    {
+      "verification": "p3-10s : retard entièrement rattrapé après chaque charge",
+      "ok": true
+    },
+    {
+      "verification": "p3-2s : retard entièrement rattrapé après chaque charge",
+      "ok": true
+    },
+    {
+      "verification": "p12-2s : retard entièrement rattrapé après chaque charge",
+      "ok": true
+    }
+  ],
+  "statut": "OK",
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "infra",
+      "code": 0
+    },
+    {
+      "etape": "init",
+      "code": 0
+    },
+    {
+      "etape": "topic-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "job-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "echauffement-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "soutenu-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "rafale-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "table-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "suppression-topic-p3-10s",
+      "code": 0
+    },
+    {
+      "etape": "topic-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "job-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "echauffement-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "soutenu-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "rafale-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "table-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "suppression-topic-p3-2s",
+      "code": 0
+    },
+    {
+      "etape": "topic-p12-2s",
+      "code": 0
+    },
+    {
+      "etape": "job-p12-2s",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-p12-2s",
+      "code": 0
+    },
+    {
+      "etape": "echauffement-p12-2s",
+      "code": 0
+    },
+    {
+      "etape": "soutenu-p12-2s",
+      "code": 0
+    },
+    {
+      "etape": "rafale-p12-2s",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-p12-2s",
+      "code": 0
+    },
+    {
+      "etape": "table-p12-2s",
+      "code": 0
+    },
+    {
+      "etape": "suppression-topic-p12-2s",
+      "code": 0
+    }
+  ]
+}

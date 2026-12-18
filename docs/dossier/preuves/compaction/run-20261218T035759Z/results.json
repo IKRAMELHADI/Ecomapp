@@ -1,0 +1,5937 @@
+{
+  "lance_le": "2026-12-18 03:57:59",
+  "durees": {
+    "compaction_s": 170,
+    "vacuum_s": 1501
+  },
+  "compactees": [
+    {
+      "version_avant": 521,
+      "version_apres": 522,
+      "tentatives": 1,
+      "fichiers_avant": 201,
+      "fichiers_apres": 1,
+      "octets_avant": 944651,
+      "octets_apres": 107323,
+      "lecture_avant_ms": 695,
+      "lecture_apres_ms": 176,
+      "lignes": 10500,
+      "identique": true,
+      "table": "consumption/preuve-paiements/essai-a3-20261214T162738Z/payment_failures",
+      "etat": "OK"
+    }
+  ],
+  "laissees": [
+    {
+      "table": "consumption/alerts",
+      "fichiers": 1,
+      "octets": 4288,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/alerts_stock",
+      "fichiers": 1,
+      "octets": 12845,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/cart_sessions",
+      "fichiers": 1,
+      "octets": 67510,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/data_catalog",
+      "fichiers": 1,
+      "octets": 33762,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/features/aquasave_embeddings",
+      "fichiers": 1,
+      "octets": 43602,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/features/aquasave_products",
+      "fichiers": 1,
+      "octets": 4011,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/features/olist_copurchase",
+      "fichiers": 1,
+      "octets": 564042,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/features/olist_products",
+      "fichiers": 1,
+      "octets": 6405932,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/olist_quality",
+      "fichiers": 2,
+      "octets": 8069,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/olist_sales_daily",
+      "fichiers": 1,
+      "octets": 252563,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/orders_per_minute",
+      "fichiers": 1,
+      "octets": 25591,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/payment_failures",
+      "fichiers": 17,
+      "octets": 186130,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/payment_peaks",
+      "fichiers": 1,
+      "octets": 11514,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261203T092726Z/alerts",
+      "fichiers": 1,
+      "octets": 3429,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261204T001329Z/alerts",
+      "fichiers": 1,
+      "octets": 3428,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261204T091655Z/alerts",
+      "fichiers": 1,
+      "octets": 3429,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261213T183642Z/alerts",
+      "fichiers": 2,
+      "octets": 6856,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261213T183642Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261213T183642Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T000827Z/alerts",
+      "fichiers": 1,
+      "octets": 3428,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T000827Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T000827Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T000827Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T185110Z/alerts",
+      "fichiers": 1,
+      "octets": 3429,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T185110Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T185110Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T185110Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T133721Z/alerts",
+      "fichiers": 1,
+      "octets": 3429,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T133721Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T133721Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T133721Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T144131Z/alerts",
+      "fichiers": 1,
+      "octets": 3429,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T144131Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T144131Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T144131Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T190010Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T190010Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T190010Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T190010Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T191634Z/alerts",
+      "fichiers": 2,
+      "octets": 6858,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T191634Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T191634Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T191634Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261218T022501Z/alerts",
+      "fichiers": 2,
+      "octets": 6851,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261218T022501Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261218T022501Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-alertes/20261218T022501Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261213T220011Z/orders_per_minute",
+      "fichiers": 3,
+      "octets": 4935,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261213T220208Z/orders_per_minute",
+      "fichiers": 27,
+      "octets": 44408,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261213T220208Z/sales_daily",
+      "fichiers": 1,
+      "octets": 2684,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T123046Z/orders_per_minute",
+      "fichiers": 25,
+      "octets": 41123,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T123046Z/sales_daily",
+      "fichiers": 1,
+      "octets": 2682,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T123046Z/sales_daily_category",
+      "fichiers": 1,
+      "octets": 2595,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T161147Z/orders_per_minute",
+      "fichiers": 28,
+      "octets": 46054,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T161147Z/sales_daily",
+      "fichiers": 1,
+      "octets": 2683,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T161147Z/sales_daily_category",
+      "fichiers": 1,
+      "octets": 2615,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T181321Z/orders_per_minute",
+      "fichiers": 25,
+      "octets": 41118,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T181321Z/sales_daily",
+      "fichiers": 1,
+      "octets": 2683,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T181321Z/sales_daily_category",
+      "fichiers": 1,
+      "octets": 2610,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T181555Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T181555Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T181555Z/warehouse_fill",
+      "fichiers": 1,
+      "octets": 20398,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T182618Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T182618Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T182618Z/warehouse_fill",
+      "fichiers": 1,
+      "octets": 20992,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T002006Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T002006Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T002006Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T002006Z/warehouse_fill",
+      "fichiers": 1,
+      "octets": 20550,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T191642Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T191642Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T191642Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T191642Z/warehouse_fill",
+      "fichiers": 3,
+      "octets": 13648,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T212012Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T212012Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T212012Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T212012Z/warehouse_fill",
+      "fichiers": 1,
+      "octets": 21129,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T125435Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T125435Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T125435Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T125435Z/warehouse_fill",
+      "fichiers": 1,
+      "octets": 21205,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T222251Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T222251Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T222251Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T222251Z/warehouse_fill",
+      "fichiers": 1,
+      "octets": 21026,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261218T031203Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261218T031203Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261218T031203Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261218T031203Z/warehouse_fill",
+      "fichiers": 1,
+      "octets": 20672,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T101907Z-p12-2s/orders_per_minute",
+      "fichiers": 43,
+      "octets": 70731,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T101907Z-p3-10s/orders_per_minute",
+      "fichiers": 14,
+      "octets": 23030,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T101907Z-p3-2s/orders_per_minute",
+      "fichiers": 44,
+      "octets": 72373,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T102815Z-p12-2s/orders_per_minute",
+      "fichiers": 39,
+      "octets": 64117,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T102815Z-p3-10s/orders_per_minute",
+      "fichiers": 12,
+      "octets": 19669,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T102815Z-p3-2s/orders_per_minute",
+      "fichiers": 44,
+      "octets": 72368,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261212T211452Z-p12-2s/orders_per_minute",
+      "fichiers": 44,
+      "octets": 72369,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261212T211452Z-p3-10s/orders_per_minute",
+      "fichiers": 12,
+      "octets": 19738,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261212T211452Z-p3-2s/orders_per_minute",
+      "fichiers": 42,
+      "octets": 69009,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261214T220810Z-p12-2s/orders_per_minute",
+      "fichiers": 43,
+      "octets": 70732,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261214T220810Z-p3-10s/orders_per_minute",
+      "fichiers": 11,
+      "octets": 17955,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261214T220810Z-p3-2s/orders_per_minute",
+      "fichiers": 45,
+      "octets": 74016,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261216T134805Z-p12-2s/orders_per_minute",
+      "fichiers": 44,
+      "octets": 72373,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261216T134805Z-p3-10s/orders_per_minute",
+      "fichiers": 11,
+      "octets": 18024,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261216T134805Z-p3-2s/orders_per_minute",
+      "fichiers": 43,
+      "octets": 70725,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261217T230527Z-p12-2s/orders_per_minute",
+      "fichiers": 44,
+      "octets": 72375,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261217T230527Z-p3-10s/orders_per_minute",
+      "fichiers": 12,
+      "octets": 19734,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-lag/20261217T230527Z-p3-2s/orders_per_minute",
+      "fichiers": 43,
+      "octets": 70728,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-2000ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-2000ms/payment_failures",
+      "fichiers": 28,
+      "octets": 145656,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-2000ms/payment_peaks",
+      "fichiers": 24,
+      "octets": 62515,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-500ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-500ms/payment_failures",
+      "fichiers": 1,
+      "octets": 200855,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-500ms/payment_peaks",
+      "fichiers": 1,
+      "octets": 5163,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-1000ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-1000ms/payment_failures",
+      "fichiers": 188,
+      "octets": 881721,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-1000ms/payment_peaks",
+      "fichiers": 85,
+      "octets": 219451,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-2000ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-2000ms/payment_failures",
+      "fichiers": 195,
+      "octets": 914897,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-2000ms/payment_peaks",
+      "fichiers": 83,
+      "octets": 212113,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-500ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-500ms/payment_failures",
+      "fichiers": 1,
+      "octets": 201370,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-500ms/payment_peaks",
+      "fichiers": 1,
+      "octets": 4348,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/ref-2000ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/ref-2000ms/payment_failures",
+      "fichiers": 30,
+      "octets": 154590,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/ref-2000ms/payment_peaks",
+      "fichiers": 25,
+      "octets": 64372,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-1000ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-1000ms/payment_failures",
+      "fichiers": 64,
+      "octets": 313535,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-1000ms/payment_peaks",
+      "fichiers": 175,
+      "octets": 448490,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-2000ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-2000ms/payment_failures",
+      "fichiers": 28,
+      "octets": 145251,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-2000ms/payment_peaks",
+      "fichiers": 121,
+      "octets": 307669,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-500ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-500ms/payment_failures",
+      "fichiers": 1,
+      "octets": 199499,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-500ms/payment_peaks",
+      "fichiers": 1,
+      "octets": 5472,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/ref-2000ms/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/ref-2000ms/payment_failures",
+      "fichiers": 30,
+      "octets": 153599,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/ref-2000ms/payment_peaks",
+      "fichiers": 24,
+      "octets": 63297,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret/payment_failures",
+      "fichiers": 15,
+      "octets": 276700,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret/payment_peaks",
+      "fichiers": 1,
+      "octets": 5047,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret/spark/payment_failures",
+      "fichiers": 1,
+      "octets": 200557,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur/payment_failures",
+      "fichiers": 5,
+      "octets": 35500,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur/payment_peaks",
+      "fichiers": 23,
+      "octets": 60127,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur/spark/payment_failures",
+      "fichiers": 37,
+      "octets": 186835,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-leviers/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-leviers/payment_failures",
+      "fichiers": 38,
+      "octets": 192508,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-leviers/payment_peaks",
+      "fichiers": 121,
+      "octets": 307581,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-ref/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-ref/payment_failures",
+      "fichiers": 27,
+      "octets": 142021,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-ref/payment_peaks",
+      "fichiers": 24,
+      "octets": 62588,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/arret-brutal/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/arret-brutal/payment_failures",
+      "fichiers": 17,
+      "octets": 297471,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/arret-brutal/payment_peaks",
+      "fichiers": 1,
+      "octets": 5174,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/sans-arret/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/sans-arret/payment_failures",
+      "fichiers": 16,
+      "octets": 95390,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/sans-arret/payment_peaks",
+      "fichiers": 22,
+      "octets": 57463,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T182427Z/panne-longue/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T182427Z/panne-longue/payment_failures",
+      "fichiers": 8,
+      "octets": 65564,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T182427Z/panne-longue/payment_peaks",
+      "fichiers": 1,
+      "octets": 4599,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/arret-brutal/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/arret-brutal/payment_failures",
+      "fichiers": 15,
+      "octets": 281190,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/arret-brutal/payment_peaks",
+      "fichiers": 1,
+      "octets": 5187,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/panne-longue/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/panne-longue/payment_failures",
+      "fichiers": 7,
+      "octets": 61108,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/panne-longue/payment_peaks",
+      "fichiers": 1,
+      "octets": 4644,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/sans-arret/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/sans-arret/payment_failures",
+      "fichiers": 16,
+      "octets": 95473,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/sans-arret/payment_peaks",
+      "fichiers": 22,
+      "octets": 58260,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/arret-brutal/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/arret-brutal/payment_failures",
+      "fichiers": 14,
+      "octets": 113184,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/arret-brutal/payment_peaks",
+      "fichiers": 1,
+      "octets": 5447,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/panne-longue/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/panne-longue/payment_failures",
+      "fichiers": 11,
+      "octets": 64056,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/panne-longue/payment_peaks",
+      "fichiers": 1,
+      "octets": 4486,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/sans-arret/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/sans-arret/payment_failures",
+      "fichiers": 11,
+      "octets": 65307,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/sans-arret/payment_peaks",
+      "fichiers": 23,
+      "octets": 60404,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/arret-brutal/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/arret-brutal/payment_failures",
+      "fichiers": 14,
+      "octets": 112973,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/arret-brutal/payment_peaks",
+      "fichiers": 1,
+      "octets": 5621,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/panne-longue/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/panne-longue/payment_failures",
+      "fichiers": 11,
+      "octets": 63908,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/panne-longue/payment_peaks",
+      "fichiers": 1,
+      "octets": 4429,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/sans-arret/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/sans-arret/payment_failures",
+      "fichiers": 11,
+      "octets": 65673,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/sans-arret/payment_peaks",
+      "fichiers": 24,
+      "octets": 63427,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/arret-brutal/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/arret-brutal/payment_failures",
+      "fichiers": 15,
+      "octets": 119287,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/arret-brutal/payment_peaks",
+      "fichiers": 1,
+      "octets": 5241,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/panne-longue/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/panne-longue/payment_failures",
+      "fichiers": 11,
+      "octets": 63834,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/panne-longue/payment_peaks",
+      "fichiers": 1,
+      "octets": 4078,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/sans-arret/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/sans-arret/payment_failures",
+      "fichiers": 11,
+      "octets": 65345,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/sans-arret/payment_peaks",
+      "fichiers": 21,
+      "octets": 59065,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/essai-a3-20261214T164103Z/payment_failures",
+      "fichiers": 5,
+      "octets": 42227,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/essai-a3-20261214T164315Z/payment_failures",
+      "fichiers": 11,
+      "octets": 70101,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paiements/essai-a33-20261214T173518Z/payment_failures",
+      "fichiers": 12,
+      "octets": 825797,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/cart_sessions",
+      "fichiers": 42,
+      "octets": 212416,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/cart_sessions",
+      "fichiers": 22,
+      "octets": 122202,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/cart_sessions",
+      "fichiers": 42,
+      "octets": 212345,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/cart_sessions",
+      "fichiers": 22,
+      "octets": 122333,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/cart_sessions",
+      "fichiers": 41,
+      "octets": 206489,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/cart_sessions",
+      "fichiers": 24,
+      "octets": 131003,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/cart_sessions",
+      "fichiers": 42,
+      "octets": 212137,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/cart_sessions",
+      "fichiers": 22,
+      "octets": 123935,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/cart_sessions",
+      "fichiers": 41,
+      "octets": 206171,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/cart_sessions",
+      "fichiers": 1,
+      "octets": 30956,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T214420Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 4179,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T214835Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 4249,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T215228Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 4282,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T215658Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 4360,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T220057Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 4410,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T220451Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 4478,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261204T085729Z/orders_per_minute",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261204T092255Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 4740,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261204T092955Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 4845,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261213T220709Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 2154,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261213T222133Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 2498,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261216T122805Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 5828,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261217T224221Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 8416,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261217T232725Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 8882,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T104639Z/orders_per_minute",
+      "fichiers": 22,
+      "octets": 36186,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T105757Z/orders_per_minute",
+      "fichiers": 32,
+      "octets": 52562,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T123335Z-defaut/orders_per_minute",
+      "fichiers": 31,
+      "octets": 50854,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T123335Z-delai-court/orders_per_minute",
+      "fichiers": 42,
+      "octets": 69081,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T161952Z-defaut/orders_per_minute",
+      "fichiers": 38,
+      "octets": 62372,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T161952Z-delai-court/orders_per_minute",
+      "fichiers": 15,
+      "octets": 24674,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T165256Z/orders_per_minute",
+      "fichiers": 41,
+      "octets": 67437,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-replication/20261216T140426Z/orders_per_minute",
+      "fichiers": 41,
+      "octets": 67440,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T152452Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T152452Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 7511,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T153132Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T153132Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 8020,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T184208Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T184208Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 7385,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T184208Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T001357Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T001357Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 7549,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T001357Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T001357Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T185623Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T185623Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 7555,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T185623Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T185623Z/warehouse_fill",
+      "fichiers": 11,
+      "octets": 44245,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T211414Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T211414Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 7520,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T211414Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T211414Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T124836Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T124836Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 8387,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T124836Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T124836Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T144641Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T144641Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 8436,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T144641Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T144641Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T221652Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T221652Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 8283,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T221652Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T221652Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T023014Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T023014Z/alerts_stock",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T023014Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T023014Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T030303Z/alerts",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T030303Z/alerts_stock",
+      "fichiers": 1,
+      "octets": 8045,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T030303Z/cart_sessions",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T030303Z/warehouse_fill",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T095841Z-10s/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1573,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T095841Z-2s/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1572,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T124202Z-10s/orders_per_minute",
+      "fichiers": 15,
+      "octets": 24606,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T124202Z-2s/orders_per_minute",
+      "fichiers": 7,
+      "octets": 12345,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T124923Z-10s/orders_per_minute",
+      "fichiers": 16,
+      "octets": 26317,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T124923Z-2s/orders_per_minute",
+      "fichiers": 5,
+      "octets": 9076,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261214T220240Z-10s/orders_per_minute",
+      "fichiers": 14,
+      "octets": 23027,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261214T220240Z-2s/orders_per_minute",
+      "fichiers": 11,
+      "octets": 18926,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261215T004849Z-10s/orders_per_minute",
+      "fichiers": 13,
+      "octets": 21377,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261215T004849Z-2s/orders_per_minute",
+      "fichiers": 14,
+      "octets": 23831,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261216T134232Z-10s/orders_per_minute",
+      "fichiers": 15,
+      "octets": 24669,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261216T134232Z-2s/orders_per_minute",
+      "fichiers": 12,
+      "octets": 20573,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261216T223226Z-10s/orders_per_minute",
+      "fichiers": 14,
+      "octets": 22956,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261216T223226Z-2s/orders_per_minute",
+      "fichiers": 13,
+      "octets": 22191,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261217T225823Z-10s/orders_per_minute",
+      "fichiers": 13,
+      "octets": 21384,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261217T225823Z-2s/orders_per_minute",
+      "fichiers": 35,
+      "octets": 57498,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261217T232145Z-10s/orders_per_minute",
+      "fichiers": 13,
+      "octets": 21383,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/20261217T232145Z-2s/orders_per_minute",
+      "fichiers": 13,
+      "octets": 22199,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/diag-20261203T122224Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1535,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/diag-20261203T122442Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1535,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/preuve-streaming/diag-20261203T122704Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1535,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/preuve-streaming/diag-20261203T122904Z/orders_per_minute",
+      "fichiers": 31,
+      "octets": 50990,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/reco/aquasave_catalog",
+      "fichiers": 1,
+      "octets": 1492,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/reco/aquasave_recommendations",
+      "fichiers": 1,
+      "octets": 5016,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/reco/olist_evaluation",
+      "fichiers": 1,
+      "octets": 6937,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/reco/olist_recommendations",
+      "fichiers": 1,
+      "octets": 1594589,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/sales_daily",
+      "fichiers": 1,
+      "octets": 2829,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/sales_daily_category",
+      "fichiers": 1,
+      "octets": 2845,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/t09/20261130T151743Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1573,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/t09/20261130T155635Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1565,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "consumption/t09/20261203T125605Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 1749,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/t09/20261212T193016Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 2336,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/t09/20261214T184826Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 2382,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/t09/20261216T122515Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 2365,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/t09/20261217T223924Z/orders_per_minute",
+      "fichiers": 1,
+      "octets": 2180,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "consumption/warehouse_fill",
+      "fichiers": 1,
+      "octets": 25978,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "curated/events/order_items",
+      "fichiers": 3,
+      "octets": 992555,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/events/orders",
+      "fichiers": 3,
+      "octets": 1101227,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/events/payments",
+      "fichiers": 1,
+      "octets": 272072,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/events/products",
+      "fichiers": 1,
+      "octets": 8030,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/events/quarantine",
+      "fichiers": 2,
+      "octets": 8499,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/events/stock_movements",
+      "fichiers": 1,
+      "octets": 3415976,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/events/warehouse_states",
+      "fichiers": 1,
+      "octets": 867078,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/olist/orders",
+      "fichiers": 3,
+      "octets": 18155972,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/olist/products",
+      "fichiers": 3,
+      "octets": 1396543,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/olist/sales",
+      "fichiers": 3,
+      "octets": 8926494,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/order_items",
+      "fichiers": 1,
+      "octets": 45906,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/orders",
+      "fichiers": 1,
+      "octets": 68802,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/payments",
+      "fichiers": 1,
+      "octets": 46348,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/quarantine",
+      "fichiers": 4,
+      "octets": 33821,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/stock_movements",
+      "fichiers": 2,
+      "octets": 74356,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/warehouse_states",
+      "fichiers": 1,
+      "octets": 17834,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/order_items",
+      "fichiers": 1,
+      "octets": 46710,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/orders",
+      "fichiers": 1,
+      "octets": 67966,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/payments",
+      "fichiers": 1,
+      "octets": 45742,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/products",
+      "fichiers": 1,
+      "octets": 3835,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/quarantine",
+      "fichiers": 4,
+      "octets": 37131,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/stock_movements",
+      "fichiers": 2,
+      "octets": 75361,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/warehouse_states",
+      "fichiers": 2,
+      "octets": 20434,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/order_items",
+      "fichiers": 1,
+      "octets": 46947,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/orders",
+      "fichiers": 1,
+      "octets": 67462,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/payments",
+      "fichiers": 1,
+      "octets": 45124,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/products",
+      "fichiers": 1,
+      "octets": 3835,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/quarantine",
+      "fichiers": 4,
+      "octets": 37097,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/stock_movements",
+      "fichiers": 1,
+      "octets": 70898,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/warehouse_states",
+      "fichiers": 2,
+      "octets": 20929,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/order_items",
+      "fichiers": 1,
+      "octets": 47205,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/orders",
+      "fichiers": 1,
+      "octets": 67982,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/payments",
+      "fichiers": 1,
+      "octets": 45760,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/products",
+      "fichiers": 1,
+      "octets": 8205,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/quarantine",
+      "fichiers": 4,
+      "octets": 37111,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/stock_movements",
+      "fichiers": 2,
+      "octets": 75579,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/warehouse_states",
+      "fichiers": 2,
+      "octets": 20784,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "raw/kafka_events",
+      "fichiers": 24,
+      "octets": 31396451,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-curated-events/20261213T220011Z/kafka_events",
+      "fichiers": 2,
+      "octets": 109027,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-curated-events/20261213T220208Z/kafka_events",
+      "fichiers": 20,
+      "octets": 920087,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-curated-events/20261216T123046Z/kafka_events",
+      "fichiers": 18,
+      "octets": 923403,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-curated-events/20261216T161147Z/kafka_events",
+      "fichiers": 24,
+      "octets": 941383,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-curated-events/20261216T181321Z/kafka_events",
+      "fichiers": 20,
+      "octets": 929650,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T214420Z/kafka_events",
+      "fichiers": 6,
+      "octets": 11078670,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T214835Z/kafka_events",
+      "fichiers": 6,
+      "octets": 11530999,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T215228Z/kafka_events",
+      "fichiers": 6,
+      "octets": 22782962,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T215658Z/kafka_events",
+      "fichiers": 6,
+      "octets": 12507633,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T220057Z/kafka_events",
+      "fichiers": 7,
+      "octets": 13002499,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T220451Z/kafka_events",
+      "fichiers": 6,
+      "octets": 25791734,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261204T085729Z/kafka_events",
+      "fichiers": 17,
+      "octets": 14000870,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261204T092255Z/kafka_events",
+      "fichiers": 8,
+      "octets": 14901922,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261204T092955Z/kafka_events",
+      "fichiers": 9,
+      "octets": 15380889,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261213T220709Z/kafka_events",
+      "fichiers": 6,
+      "octets": 22068186,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261213T222133Z/kafka_events",
+      "fichiers": 7,
+      "octets": 22806276,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261216T122805Z/kafka_events",
+      "fichiers": 14,
+      "octets": 70837230,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261217T224221Z/kafka_events",
+      "fichiers": 24,
+      "octets": 111948246,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261217T232725Z/kafka_events",
+      "fichiers": 23,
+      "octets": 112950732,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/catalog_products",
+      "fichiers": 1,
+      "octets": 8789,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/events",
+      "fichiers": 1,
+      "octets": 32573494,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/olist/_bilan",
+      "fichiers": 2,
+      "octets": 10634,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/_quarantine",
+      "fichiers": 3,
+      "octets": 11422,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/categories",
+      "fichiers": 3,
+      "octets": 10182,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/customers",
+      "fichiers": 3,
+      "octets": 10316119,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/geolocation",
+      "fichiers": 3,
+      "octets": 14001472,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/order_items",
+      "fichiers": 3,
+      "octets": 7358033,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/orders",
+      "fichiers": 3,
+      "octets": 10677740,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/payments",
+      "fichiers": 3,
+      "octets": 3695643,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/products",
+      "fichiers": 3,
+      "octets": 1365679,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/reviews",
+      "fichiers": 3,
+      "octets": 9479433,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/olist/sellers",
+      "fichiers": 3,
+      "octets": 141113,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261213T220011Z/events",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261213T220011Z/quarantine_events",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261213T220208Z/events",
+      "fichiers": 4,
+      "octets": 702123,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261213T220208Z/quarantine_events",
+      "fichiers": 7,
+      "octets": 27097,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T123046Z/events",
+      "fichiers": 4,
+      "octets": 715313,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T123046Z/quarantine_events",
+      "fichiers": 4,
+      "octets": 17576,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T161147Z/events",
+      "fichiers": 4,
+      "octets": 709943,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T161147Z/quarantine_events",
+      "fichiers": 7,
+      "octets": 29033,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T181321Z/events",
+      "fichiers": 4,
+      "octets": 711389,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T181321Z/quarantine_events",
+      "fichiers": 4,
+      "octets": 17349,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T214420Z/events",
+      "fichiers": 1,
+      "octets": 10005987,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T214420Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 21493,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T214835Z/events",
+      "fichiers": 1,
+      "octets": 10398036,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T214835Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 33892,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T215228Z/events",
+      "fichiers": 1,
+      "octets": 10791432,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T215228Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 48076,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T215658Z/events",
+      "fichiers": 1,
+      "octets": 11241485,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T215658Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 57884,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T220057Z/events",
+      "fichiers": 1,
+      "octets": 11633552,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T220057Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 70577,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T220451Z/events",
+      "fichiers": 1,
+      "octets": 11983744,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T220451Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 85844,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261204T092255Z/events",
+      "fichiers": 1,
+      "octets": 13173543,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261204T092255Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 95071,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261204T092955Z/events",
+      "fichiers": 1,
+      "octets": 13550325,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261204T092955Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 107401,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261213T220709Z/events",
+      "fichiers": 1,
+      "octets": 25760892,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261213T220709Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 7477,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261213T222133Z/events",
+      "fichiers": 1,
+      "octets": 26418235,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261213T222133Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 19974,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261216T122805Z/events",
+      "fichiers": 2,
+      "octets": 80687812,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261216T122805Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 32076,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261217T224221Z/events",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261217T224221Z/quarantine_events",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261217T232725Z/events",
+      "fichiers": 5,
+      "octets": 134416689,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261217T232725Z/quarantine_events",
+      "fichiers": 1,
+      "octets": 67939,
+      "raison": "compactée par son flux"
+    },
+    {
+      "table": "staging/quarantine_catalog",
+      "fichiers": 0,
+      "octets": 0,
+      "raison": "sous le seuil"
+    },
+    {
+      "table": "staging/quarantine_events",
+      "fichiers": 1,
+      "octets": 29437,
+      "raison": "compactée par son flux"
+    }
+  ],
+  "vacuum": [
+    {
+      "table": "consumption/alerts",
+      "non_references": 72,
+      "octets_non_references": 241362,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/alerts_stock",
+      "non_references": 482,
+      "octets_non_references": 2669170,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/cart_sessions",
+      "non_references": 70,
+      "octets_non_references": 1413582,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/data_catalog",
+      "non_references": 105,
+      "octets_non_references": 1603992,
+      "supprimes": 79,
+      "octets_supprimes": 758833
+    },
+    {
+      "table": "consumption/features/aquasave_embeddings",
+      "non_references": 30,
+      "octets_non_references": 1308023,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/features/aquasave_products",
+      "non_references": 30,
+      "octets_non_references": 119771,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/features/olist_copurchase",
+      "non_references": 4,
+      "octets_non_references": 2260848,
+      "supprimes": 3,
+      "octets_supprimes": 1695246
+    },
+    {
+      "table": "consumption/features/olist_products",
+      "non_references": 4,
+      "octets_non_references": 25623728,
+      "supprimes": 3,
+      "octets_supprimes": 19217796
+    },
+    {
+      "table": "consumption/olist_quality",
+      "non_references": 49,
+      "octets_non_references": 117911,
+      "supprimes": 49,
+      "octets_supprimes": 117911
+    },
+    {
+      "table": "consumption/olist_sales_daily",
+      "non_references": 4,
+      "octets_non_references": 1012475,
+      "supprimes": 3,
+      "octets_supprimes": 759171
+    },
+    {
+      "table": "consumption/orders_per_minute",
+      "non_references": 2714,
+      "octets_non_references": 15252439,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/payment_failures",
+      "non_references": 740,
+      "octets_non_references": 6375584,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/payment_peaks",
+      "non_references": 1063,
+      "octets_non_references": 4409038,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261203T092726Z/alerts",
+      "non_references": 4,
+      "octets_non_references": 11387,
+      "supprimes": 4,
+      "octets_supprimes": 11387
+    },
+    {
+      "table": "consumption/preuve-alertes/20261204T001329Z/alerts",
+      "non_references": 4,
+      "octets_non_references": 11393,
+      "supprimes": 4,
+      "octets_supprimes": 11393
+    },
+    {
+      "table": "consumption/preuve-alertes/20261204T091655Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261213T183642Z/alerts",
+      "non_references": 3,
+      "octets_non_references": 5633,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261213T183642Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261213T183642Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T000827Z/alerts",
+      "non_references": 3,
+      "octets_non_references": 7963,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T000827Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T000827Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T000827Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T185110Z/alerts",
+      "non_references": 4,
+      "octets_non_references": 11385,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T185110Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T185110Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261214T185110Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T133721Z/alerts",
+      "non_references": 4,
+      "octets_non_references": 11384,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T133721Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T133721Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T133721Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T144131Z/alerts",
+      "non_references": 3,
+      "octets_non_references": 10286,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T144131Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T144131Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T144131Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T190010Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T190010Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T190010Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T190010Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T191634Z/alerts",
+      "non_references": 2,
+      "octets_non_references": 4536,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T191634Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T191634Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261216T191634Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261218T022501Z/alerts",
+      "non_references": 2,
+      "octets_non_references": 6858,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261218T022501Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261218T022501Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-alertes/20261218T022501Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261213T220011Z/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261213T220208Z/orders_per_minute",
+      "non_references": 26,
+      "octets_non_references": 17524,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261213T220208Z/sales_daily",
+      "non_references": 1,
+      "octets_non_references": 2684,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T123046Z/orders_per_minute",
+      "non_references": 25,
+      "octets_non_references": 16850,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T123046Z/sales_daily",
+      "non_references": 2,
+      "octets_non_references": 5363,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T123046Z/sales_daily_category",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T161147Z/orders_per_minute",
+      "non_references": 27,
+      "octets_non_references": 18198,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T161147Z/sales_daily",
+      "non_references": 1,
+      "octets_non_references": 2683,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T161147Z/sales_daily_category",
+      "non_references": 1,
+      "octets_non_references": 2615,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T181321Z/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T181321Z/sales_daily",
+      "non_references": 1,
+      "octets_non_references": 2683,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-curated-events/20261216T181321Z/sales_daily_category",
+      "non_references": 1,
+      "octets_non_references": 2610,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T181555Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T181555Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T181555Z/warehouse_fill",
+      "non_references": 622,
+      "octets_non_references": 2628739,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T182618Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T182618Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261213T182618Z/warehouse_fill",
+      "non_references": 617,
+      "octets_non_references": 2522642,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T002006Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T002006Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T002006Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T002006Z/warehouse_fill",
+      "non_references": 651,
+      "octets_non_references": 2715549,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T191642Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T191642Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T191642Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T191642Z/warehouse_fill",
+      "non_references": 51,
+      "octets_non_references": 189903,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T212012Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T212012Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T212012Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261214T212012Z/warehouse_fill",
+      "non_references": 671,
+      "octets_non_references": 2821406,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T125435Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T125435Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T125435Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T125435Z/warehouse_fill",
+      "non_references": 623,
+      "octets_non_references": 2809865,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T222251Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T222251Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T222251Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261216T222251Z/warehouse_fill",
+      "non_references": 622,
+      "octets_non_references": 2825559,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261218T031203Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261218T031203Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261218T031203Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-entrepots/20261218T031203Z/warehouse_fill",
+      "non_references": 615,
+      "octets_non_references": 2605265,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T101907Z-p12-2s/orders_per_minute",
+      "non_references": 10,
+      "octets_non_references": 6740,
+      "supprimes": 10,
+      "octets_supprimes": 6740
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T101907Z-p3-10s/orders_per_minute",
+      "non_references": 5,
+      "octets_non_references": 3370,
+      "supprimes": 5,
+      "octets_supprimes": 3370
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T101907Z-p3-2s/orders_per_minute",
+      "non_references": 43,
+      "octets_non_references": 28982,
+      "supprimes": 43,
+      "octets_supprimes": 28982
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T102815Z-p12-2s/orders_per_minute",
+      "non_references": 12,
+      "octets_non_references": 8088,
+      "supprimes": 12,
+      "octets_supprimes": 8088
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T102815Z-p3-10s/orders_per_minute",
+      "non_references": 12,
+      "octets_non_references": 8088,
+      "supprimes": 12,
+      "octets_supprimes": 8088
+    },
+    {
+      "table": "consumption/preuve-lag/20261204T102815Z-p3-2s/orders_per_minute",
+      "non_references": 30,
+      "octets_non_references": 20220,
+      "supprimes": 30,
+      "octets_supprimes": 20220
+    },
+    {
+      "table": "consumption/preuve-lag/20261212T211452Z-p12-2s/orders_per_minute",
+      "non_references": 25,
+      "octets_non_references": 16850,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261212T211452Z-p3-10s/orders_per_minute",
+      "non_references": 6,
+      "octets_non_references": 4044,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261212T211452Z-p3-2s/orders_per_minute",
+      "non_references": 41,
+      "octets_non_references": 27634,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261214T220810Z-p12-2s/orders_per_minute",
+      "non_references": 42,
+      "octets_non_references": 28308,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261214T220810Z-p3-10s/orders_per_minute",
+      "non_references": 11,
+      "octets_non_references": 7414,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261214T220810Z-p3-2s/orders_per_minute",
+      "non_references": 12,
+      "octets_non_references": 8088,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261216T134805Z-p12-2s/orders_per_minute",
+      "non_references": 43,
+      "octets_non_references": 28982,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261216T134805Z-p3-10s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261216T134805Z-p3-2s/orders_per_minute",
+      "non_references": 29,
+      "octets_non_references": 19546,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261217T230527Z-p12-2s/orders_per_minute",
+      "non_references": 28,
+      "octets_non_references": 18872,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261217T230527Z-p3-10s/orders_per_minute",
+      "non_references": 7,
+      "octets_non_references": 4718,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-lag/20261217T230527Z-p3-2s/orders_per_minute",
+      "non_references": 42,
+      "octets_non_references": 28308,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-2000ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-2000ms/payment_failures",
+      "non_references": 241,
+      "octets_non_references": 1031500,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-2000ms/payment_peaks",
+      "non_references": 160,
+      "octets_non_references": 318392,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-500ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-500ms/payment_failures",
+      "non_references": 295,
+      "octets_non_references": 1983117,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261213T223739Z/lot-500ms/payment_peaks",
+      "non_references": 211,
+      "octets_non_references": 555910,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-1000ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-1000ms/payment_failures",
+      "non_references": 24,
+      "octets_non_references": 33648,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-1000ms/payment_peaks",
+      "non_references": 52,
+      "octets_non_references": 53040,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-2000ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-2000ms/payment_failures",
+      "non_references": 18,
+      "octets_non_references": 31798,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-2000ms/payment_peaks",
+      "non_references": 27,
+      "octets_non_references": 27540,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-500ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-500ms/payment_failures",
+      "non_references": 173,
+      "octets_non_references": 1242009,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/leviers-500ms/payment_peaks",
+      "non_references": 109,
+      "octets_non_references": 270258,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/ref-2000ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/ref-2000ms/payment_failures",
+      "non_references": 168,
+      "octets_non_references": 763594,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T141043Z/ref-2000ms/payment_peaks",
+      "non_references": 112,
+      "octets_non_references": 191754,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-1000ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-1000ms/payment_failures",
+      "non_references": 270,
+      "octets_non_references": 1051463,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-1000ms/payment_peaks",
+      "non_references": 43,
+      "octets_non_references": 43860,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-2000ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-2000ms/payment_failures",
+      "non_references": 232,
+      "octets_non_references": 996502,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-2000ms/payment_peaks",
+      "non_references": 65,
+      "octets_non_references": 66300,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-500ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-500ms/payment_failures",
+      "non_references": 336,
+      "octets_non_references": 2263237,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/leviers-500ms/payment_peaks",
+      "non_references": 312,
+      "octets_non_references": 729103,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/ref-2000ms/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/ref-2000ms/payment_failures",
+      "non_references": 241,
+      "octets_non_references": 1024558,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T155708Z/ref-2000ms/payment_peaks",
+      "non_references": 189,
+      "octets_non_references": 347184,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret/payment_failures",
+      "non_references": 380,
+      "octets_non_references": 2246330,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret/payment_peaks",
+      "non_references": 229,
+      "octets_non_references": 567265,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret/spark/payment_failures",
+      "non_references": 295,
+      "octets_non_references": 2078039,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur/payment_failures",
+      "non_references": 360,
+      "octets_non_references": 2037130,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur/payment_peaks",
+      "non_references": 190,
+      "octets_non_references": 351269,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/consommateur/spark/payment_failures",
+      "non_references": 246,
+      "octets_non_references": 1042525,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-leviers/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-leviers/payment_failures",
+      "non_references": 235,
+      "octets_non_references": 998393,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-leviers/payment_peaks",
+      "non_references": 87,
+      "octets_non_references": 88740,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-ref/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-ref/payment_failures",
+      "non_references": 249,
+      "octets_non_references": 1036369,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T165804Z/spark-ref/payment_peaks",
+      "non_references": 204,
+      "octets_non_references": 361808,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/arret-brutal/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/arret-brutal/payment_failures",
+      "non_references": 380,
+      "octets_non_references": 2224954,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/arret-brutal/payment_peaks",
+      "non_references": 232,
+      "octets_non_references": 616543,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/sans-arret/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/sans-arret/payment_failures",
+      "non_references": 360,
+      "octets_non_references": 2037954,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T174421Z/sans-arret/payment_peaks",
+      "non_references": 139,
+      "octets_non_references": 299217,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T182427Z/panne-longue/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T182427Z/panne-longue/payment_failures",
+      "non_references": 400,
+      "octets_non_references": 2474481,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T182427Z/panne-longue/payment_peaks",
+      "non_references": 126,
+      "octets_non_references": 394420,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/arret-brutal/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/arret-brutal/payment_failures",
+      "non_references": 380,
+      "octets_non_references": 2247460,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/arret-brutal/payment_peaks",
+      "non_references": 238,
+      "octets_non_references": 615591,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/panne-longue/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/panne-longue/payment_failures",
+      "non_references": 400,
+      "octets_non_references": 2489511,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/panne-longue/payment_peaks",
+      "non_references": 176,
+      "octets_non_references": 457178,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/sans-arret/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/sans-arret/payment_failures",
+      "non_references": 360,
+      "octets_non_references": 2038908,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261214T183019Z/sans-arret/payment_peaks",
+      "non_references": 170,
+      "octets_non_references": 330144,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/arret-brutal/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/arret-brutal/payment_failures",
+      "non_references": 260,
+      "octets_non_references": 1474794,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/arret-brutal/payment_peaks",
+      "non_references": 213,
+      "octets_non_references": 625893,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/panne-longue/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/panne-longue/payment_failures",
+      "non_references": 60,
+      "octets_non_references": 336961,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/panne-longue/payment_peaks",
+      "non_references": 169,
+      "octets_non_references": 447857,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/sans-arret/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/sans-arret/payment_failures",
+      "non_references": 260,
+      "octets_non_references": 1453866,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T130427Z/sans-arret/payment_peaks",
+      "non_references": 161,
+      "octets_non_references": 350549,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/arret-brutal/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/arret-brutal/payment_failures",
+      "non_references": 260,
+      "octets_non_references": 1474279,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/arret-brutal/payment_peaks",
+      "non_references": 277,
+      "octets_non_references": 716165,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/panne-longue/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/panne-longue/payment_failures",
+      "non_references": 60,
+      "octets_non_references": 336681,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/panne-longue/payment_peaks",
+      "non_references": 184,
+      "octets_non_references": 456824,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/sans-arret/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/sans-arret/payment_failures",
+      "non_references": 260,
+      "octets_non_references": 1455647,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261216T225320Z/sans-arret/payment_peaks",
+      "non_references": 199,
+      "octets_non_references": 389332,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/arret-brutal/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/arret-brutal/payment_failures",
+      "non_references": 260,
+      "octets_non_references": 1474488,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/arret-brutal/payment_peaks",
+      "non_references": 230,
+      "octets_non_references": 564805,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/panne-longue/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/panne-longue/payment_failures",
+      "non_references": 60,
+      "octets_non_references": 336352,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/panne-longue/payment_peaks",
+      "non_references": 117,
+      "octets_non_references": 299341,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/sans-arret/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/sans-arret/payment_failures",
+      "non_references": 260,
+      "octets_non_references": 1454477,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/20261218T033808Z/sans-arret/payment_peaks",
+      "non_references": 160,
+      "octets_non_references": 350963,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/essai-a3-20261214T162738Z/payment_failures",
+      "non_references": 521,
+      "octets_non_references": 2477811,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/essai-a3-20261214T164103Z/payment_failures",
+      "non_references": 80,
+      "octets_non_references": 447352,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/essai-a3-20261214T164315Z/payment_failures",
+      "non_references": 160,
+      "octets_non_references": 919187,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paiements/essai-a33-20261214T173518Z/payment_failures",
+      "non_references": 100,
+      "octets_non_references": 2902599,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/cart_sessions",
+      "non_references": 3,
+      "octets_non_references": 10245,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-15s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/cart_sessions",
+      "non_references": 3,
+      "octets_non_references": 15544,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261213T234321Z/lot-30s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/cart_sessions",
+      "non_references": 3,
+      "octets_non_references": 10243,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-15s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/cart_sessions",
+      "non_references": 3,
+      "octets_non_references": 15525,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261214T213026Z/lot-30s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/cart_sessions",
+      "non_references": 2,
+      "octets_non_references": 9974,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-15s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/cart_sessions",
+      "non_references": 3,
+      "octets_non_references": 13803,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T132208Z/lot-30s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-15s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/cart_sessions",
+      "non_references": 3,
+      "octets_non_references": 15068,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261216T223801Z/lot-30s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/cart_sessions",
+      "non_references": 2,
+      "octets_non_references": 9970,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-15s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/cart_sessions",
+      "non_references": 34,
+      "octets_non_references": 294589,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-paniers/20261218T032316Z/lot-30s/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T214420Z/orders_per_minute",
+      "non_references": 24,
+      "octets_non_references": 40322,
+      "supprimes": 24,
+      "octets_supprimes": 40322
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T214835Z/orders_per_minute",
+      "non_references": 17,
+      "octets_non_references": 40321,
+      "supprimes": 17,
+      "octets_supprimes": 40321
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T215228Z/orders_per_minute",
+      "non_references": 24,
+      "octets_non_references": 40751,
+      "supprimes": 24,
+      "octets_supprimes": 40751
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T215658Z/orders_per_minute",
+      "non_references": 28,
+      "octets_non_references": 49295,
+      "supprimes": 28,
+      "octets_supprimes": 49295
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T220057Z/orders_per_minute",
+      "non_references": 27,
+      "octets_non_references": 47878,
+      "supprimes": 27,
+      "octets_supprimes": 47878
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261203T220451Z/orders_per_minute",
+      "non_references": 26,
+      "octets_non_references": 43763,
+      "supprimes": 26,
+      "octets_supprimes": 43763
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261204T085729Z/orders_per_minute",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261204T092255Z/orders_per_minute",
+      "non_references": 16,
+      "octets_non_references": 31482,
+      "supprimes": 16,
+      "octets_supprimes": 31482
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261204T092955Z/orders_per_minute",
+      "non_references": 21,
+      "octets_non_references": 36986,
+      "supprimes": 21,
+      "octets_supprimes": 36986
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261213T220709Z/orders_per_minute",
+      "non_references": 3,
+      "octets_non_references": 5253,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261213T222133Z/orders_per_minute",
+      "non_references": 48,
+      "octets_non_references": 70169,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261216T122805Z/orders_per_minute",
+      "non_references": 57,
+      "octets_non_references": 130766,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261217T224221Z/orders_per_minute",
+      "non_references": 19,
+      "octets_non_references": 56279,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-raw-staging/20261217T232725Z/orders_per_minute",
+      "non_references": 31,
+      "octets_non_references": 83268,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T104639Z/orders_per_minute",
+      "non_references": 10,
+      "octets_non_references": 6740,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T105757Z/orders_per_minute",
+      "non_references": 17,
+      "octets_non_references": 11458,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T123335Z-defaut/orders_per_minute",
+      "non_references": 23,
+      "octets_non_references": 15502,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T123335Z-delai-court/orders_per_minute",
+      "non_references": 21,
+      "octets_non_references": 14154,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T161952Z-defaut/orders_per_minute",
+      "non_references": 38,
+      "octets_non_references": 25612,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T161952Z-delai-court/orders_per_minute",
+      "non_references": 15,
+      "octets_non_references": 10110,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-replication/20261215T165256Z/orders_per_minute",
+      "non_references": 6,
+      "octets_non_references": 4044,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-replication/20261216T140426Z/orders_per_minute",
+      "non_references": 21,
+      "octets_non_references": 14154,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T152452Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T152452Z/alerts_stock",
+      "non_references": 276,
+      "octets_non_references": 975815,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T153132Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T153132Z/alerts_stock",
+      "non_references": 325,
+      "octets_non_references": 1164521,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T184208Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T184208Z/alerts_stock",
+      "non_references": 251,
+      "octets_non_references": 942039,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261213T184208Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T001357Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T001357Z/alerts_stock",
+      "non_references": 260,
+      "octets_non_references": 967241,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T001357Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T001357Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T185623Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T185623Z/alerts_stock",
+      "non_references": 278,
+      "octets_non_references": 987122,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T185623Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T185623Z/warehouse_fill",
+      "non_references": 51,
+      "octets_non_references": 188643,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T211414Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T211414Z/alerts_stock",
+      "non_references": 295,
+      "octets_non_references": 1054669,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T211414Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261214T211414Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T124836Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T124836Z/alerts_stock",
+      "non_references": 285,
+      "octets_non_references": 1009639,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T124836Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T124836Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T144641Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T144641Z/alerts_stock",
+      "non_references": 291,
+      "octets_non_references": 1039571,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T144641Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T144641Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T221652Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T221652Z/alerts_stock",
+      "non_references": 275,
+      "octets_non_references": 987856,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T221652Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261216T221652Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T023014Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T023014Z/alerts_stock",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T023014Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T023014Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T030303Z/alerts",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T030303Z/alerts_stock",
+      "non_references": 257,
+      "octets_non_references": 911605,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T030303Z/cart_sessions",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-stock-alertes/20261218T030303Z/warehouse_fill",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T095841Z-10s/orders_per_minute",
+      "non_references": 12,
+      "octets_non_references": 17812,
+      "supprimes": 12,
+      "octets_supprimes": 17812
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T095841Z-2s/orders_per_minute",
+      "non_references": 29,
+      "octets_non_references": 45135,
+      "supprimes": 29,
+      "octets_supprimes": 45135
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T124202Z-10s/orders_per_minute",
+      "non_references": 8,
+      "octets_non_references": 5392,
+      "supprimes": 8,
+      "octets_supprimes": 5392
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T124202Z-2s/orders_per_minute",
+      "non_references": 78,
+      "octets_non_references": 101116,
+      "supprimes": 78,
+      "octets_supprimes": 101116
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T124923Z-10s/orders_per_minute",
+      "non_references": 7,
+      "octets_non_references": 4718,
+      "supprimes": 7,
+      "octets_supprimes": 4718
+    },
+    {
+      "table": "consumption/preuve-streaming/20261203T124923Z-2s/orders_per_minute",
+      "non_references": 68,
+      "octets_non_references": 94305,
+      "supprimes": 68,
+      "octets_supprimes": 94305
+    },
+    {
+      "table": "consumption/preuve-streaming/20261214T220240Z-10s/orders_per_minute",
+      "non_references": 12,
+      "octets_non_references": 8088,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261214T220240Z-2s/orders_per_minute",
+      "non_references": 105,
+      "octets_non_references": 119308,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261215T004849Z-10s/orders_per_minute",
+      "non_references": 13,
+      "octets_non_references": 8762,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261215T004849Z-2s/orders_per_minute",
+      "non_references": 111,
+      "octets_non_references": 123335,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261216T134232Z-10s/orders_per_minute",
+      "non_references": 5,
+      "octets_non_references": 3370,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261216T134232Z-2s/orders_per_minute",
+      "non_references": 111,
+      "octets_non_references": 123351,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261216T223226Z-10s/orders_per_minute",
+      "non_references": 13,
+      "octets_non_references": 8762,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261216T223226Z-2s/orders_per_minute",
+      "non_references": 99,
+      "octets_non_references": 115226,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261217T225823Z-10s/orders_per_minute",
+      "non_references": 7,
+      "octets_non_references": 4718,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261217T225823Z-2s/orders_per_minute",
+      "non_references": 15,
+      "octets_non_references": 10110,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261217T232145Z-10s/orders_per_minute",
+      "non_references": 6,
+      "octets_non_references": 4044,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/20261217T232145Z-2s/orders_per_minute",
+      "non_references": 111,
+      "octets_non_references": 123354,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/preuve-streaming/diag-20261203T122224Z/orders_per_minute",
+      "non_references": 17,
+      "octets_non_references": 25382,
+      "supprimes": 17,
+      "octets_supprimes": 25382
+    },
+    {
+      "table": "consumption/preuve-streaming/diag-20261203T122442Z/orders_per_minute",
+      "non_references": 12,
+      "octets_non_references": 18588,
+      "supprimes": 12,
+      "octets_supprimes": 18588
+    },
+    {
+      "table": "consumption/preuve-streaming/diag-20261203T122704Z/orders_per_minute",
+      "non_references": 16,
+      "octets_non_references": 25480,
+      "supprimes": 16,
+      "octets_supprimes": 25480
+    },
+    {
+      "table": "consumption/preuve-streaming/diag-20261203T122904Z/orders_per_minute",
+      "non_references": 19,
+      "octets_non_references": 12806,
+      "supprimes": 19,
+      "octets_supprimes": 12806
+    },
+    {
+      "table": "consumption/reco/aquasave_catalog",
+      "non_references": 30,
+      "octets_non_references": 44757,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/reco/aquasave_recommendations",
+      "non_references": 30,
+      "octets_non_references": 150207,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/reco/olist_evaluation",
+      "non_references": 3,
+      "octets_non_references": 20808,
+      "supprimes": 2,
+      "octets_supprimes": 13873
+    },
+    {
+      "table": "consumption/reco/olist_recommendations",
+      "non_references": 3,
+      "octets_non_references": 4783764,
+      "supprimes": 2,
+      "octets_supprimes": 3189177
+    },
+    {
+      "table": "consumption/sales_daily",
+      "non_references": 32,
+      "octets_non_references": 83364,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/sales_daily_category",
+      "non_references": 31,
+      "octets_non_references": 79955,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/t09/20261130T151743Z/orders_per_minute",
+      "non_references": 11,
+      "octets_non_references": 17283,
+      "supprimes": 11,
+      "octets_supprimes": 17283
+    },
+    {
+      "table": "consumption/t09/20261130T155635Z/orders_per_minute",
+      "non_references": 11,
+      "octets_non_references": 17365,
+      "supprimes": 11,
+      "octets_supprimes": 17365
+    },
+    {
+      "table": "consumption/t09/20261203T125605Z/orders_per_minute",
+      "non_references": 25,
+      "octets_non_references": 34470,
+      "supprimes": 25,
+      "octets_supprimes": 34470
+    },
+    {
+      "table": "consumption/t09/20261212T193016Z/orders_per_minute",
+      "non_references": 109,
+      "octets_non_references": 149491,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/t09/20261214T184826Z/orders_per_minute",
+      "non_references": 93,
+      "octets_non_references": 146327,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/t09/20261216T122515Z/orders_per_minute",
+      "non_references": 105,
+      "octets_non_references": 155129,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/t09/20261217T223924Z/orders_per_minute",
+      "non_references": 76,
+      "octets_non_references": 106753,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "consumption/warehouse_fill",
+      "non_references": 962,
+      "octets_non_references": 6790083,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/events/order_items",
+      "non_references": 50,
+      "octets_non_references": 16934035,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/events/orders",
+      "non_references": 52,
+      "octets_non_references": 18883022,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/events/payments",
+      "non_references": 32,
+      "octets_non_references": 6359675,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/events/products",
+      "non_references": 31,
+      "octets_non_references": 246134,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/events/quarantine",
+      "non_references": 88,
+      "octets_non_references": 9362538,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/events/stock_movements",
+      "non_references": 98,
+      "octets_non_references": 91081998,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/events/warehouse_states",
+      "non_references": 98,
+      "octets_non_references": 23529419,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/olist/orders",
+      "non_references": 3,
+      "octets_non_references": 18155972,
+      "supprimes": 3,
+      "octets_supprimes": 18155972
+    },
+    {
+      "table": "curated/olist/products",
+      "non_references": 3,
+      "octets_non_references": 1396543,
+      "supprimes": 3,
+      "octets_supprimes": 1396543
+    },
+    {
+      "table": "curated/olist/sales",
+      "non_references": 3,
+      "octets_non_references": 8926494,
+      "supprimes": 3,
+      "octets_supprimes": 8926494
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/order_items",
+      "non_references": 1,
+      "octets_non_references": 45906,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/orders",
+      "non_references": 1,
+      "octets_non_references": 68802,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/payments",
+      "non_references": 1,
+      "octets_non_references": 46348,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/quarantine",
+      "non_references": 4,
+      "octets_non_references": 33821,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/stock_movements",
+      "non_references": 4,
+      "octets_non_references": 77080,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261213T220208Z/warehouse_states",
+      "non_references": 3,
+      "octets_non_references": 19766,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/order_items",
+      "non_references": 2,
+      "octets_non_references": 93419,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/orders",
+      "non_references": 2,
+      "octets_non_references": 135931,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/payments",
+      "non_references": 2,
+      "octets_non_references": 91483,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/products",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/quarantine",
+      "non_references": 8,
+      "octets_non_references": 74258,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/stock_movements",
+      "non_references": 7,
+      "octets_non_references": 154806,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T123046Z/warehouse_states",
+      "non_references": 7,
+      "octets_non_references": 43764,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/order_items",
+      "non_references": 1,
+      "octets_non_references": 46947,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/orders",
+      "non_references": 1,
+      "octets_non_references": 67462,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/payments",
+      "non_references": 1,
+      "octets_non_references": 45124,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/products",
+      "non_references": 1,
+      "octets_non_references": 3835,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/quarantine",
+      "non_references": 4,
+      "octets_non_references": 37097,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/stock_movements",
+      "non_references": 3,
+      "octets_non_references": 73622,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T161147Z/warehouse_states",
+      "non_references": 4,
+      "octets_non_references": 22861,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/order_items",
+      "non_references": 1,
+      "octets_non_references": 47205,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/orders",
+      "non_references": 1,
+      "octets_non_references": 67982,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/payments",
+      "non_references": 1,
+      "octets_non_references": 45760,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/products",
+      "non_references": 1,
+      "octets_non_references": 8205,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/quarantine",
+      "non_references": 4,
+      "octets_non_references": 37111,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/stock_movements",
+      "non_references": 4,
+      "octets_non_references": 78303,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "curated/preuve-curated-events/20261216T181321Z/warehouse_states",
+      "non_references": 4,
+      "octets_non_references": 22716,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/kafka_events",
+      "non_references": 1411,
+      "octets_non_references": 253141208,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-curated-events/20261213T220011Z/kafka_events",
+      "non_references": 6,
+      "octets_non_references": 122818,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-curated-events/20261213T220208Z/kafka_events",
+      "non_references": 15,
+      "octets_non_references": 207916,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-curated-events/20261216T123046Z/kafka_events",
+      "non_references": 14,
+      "octets_non_references": 496880,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-curated-events/20261216T161147Z/kafka_events",
+      "non_references": 14,
+      "octets_non_references": 335368,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-curated-events/20261216T181321Z/kafka_events",
+      "non_references": 14,
+      "octets_non_references": 492303,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T214420Z/kafka_events",
+      "non_references": 20,
+      "octets_non_references": 22375910,
+      "supprimes": 20,
+      "octets_supprimes": 22375910
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T214835Z/kafka_events",
+      "non_references": 22,
+      "octets_non_references": 23484195,
+      "supprimes": 22,
+      "octets_supprimes": 23484195
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T215228Z/kafka_events",
+      "non_references": 40,
+      "octets_non_references": 47895269,
+      "supprimes": 40,
+      "octets_supprimes": 47895269
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T215658Z/kafka_events",
+      "non_references": 26,
+      "octets_non_references": 33760538,
+      "supprimes": 26,
+      "octets_supprimes": 33760538
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T220057Z/kafka_events",
+      "non_references": 27,
+      "octets_non_references": 35751916,
+      "supprimes": 27,
+      "octets_supprimes": 35751916
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261203T220451Z/kafka_events",
+      "non_references": 40,
+      "octets_non_references": 55277489,
+      "supprimes": 40,
+      "octets_supprimes": 55277489
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261204T085729Z/kafka_events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261204T092255Z/kafka_events",
+      "non_references": 22,
+      "octets_non_references": 15866101,
+      "supprimes": 22,
+      "octets_supprimes": 15866101
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261204T092955Z/kafka_events",
+      "non_references": 22,
+      "octets_non_references": 16851386,
+      "supprimes": 22,
+      "octets_supprimes": 16851386
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261213T220709Z/kafka_events",
+      "non_references": 18,
+      "octets_non_references": 22111095,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261213T222133Z/kafka_events",
+      "non_references": 29,
+      "octets_non_references": 27417122,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261216T122805Z/kafka_events",
+      "non_references": 49,
+      "octets_non_references": 72765631,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261217T224221Z/kafka_events",
+      "non_references": 166,
+      "octets_non_references": 178987050,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "raw/preuve-raw-staging/20261217T232725Z/kafka_events",
+      "non_references": 77,
+      "octets_non_references": 126621114,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/catalog_products",
+      "non_references": 32,
+      "octets_non_references": 274433,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/events",
+      "non_references": 428,
+      "octets_non_references": 4280506066,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/olist/_bilan",
+      "non_references": 21,
+      "octets_non_references": 83253,
+      "supprimes": 21,
+      "octets_supprimes": 83253
+    },
+    {
+      "table": "staging/olist/_quarantine",
+      "non_references": 21,
+      "octets_non_references": 62177,
+      "supprimes": 21,
+      "octets_supprimes": 62177
+    },
+    {
+      "table": "staging/olist/categories",
+      "non_references": 15,
+      "octets_non_references": 50910,
+      "supprimes": 15,
+      "octets_supprimes": 50910
+    },
+    {
+      "table": "staging/olist/customers",
+      "non_references": 15,
+      "octets_non_references": 51580595,
+      "supprimes": 15,
+      "octets_supprimes": 51580595
+    },
+    {
+      "table": "staging/olist/geolocation",
+      "non_references": 15,
+      "octets_non_references": 70007360,
+      "supprimes": 15,
+      "octets_supprimes": 70007360
+    },
+    {
+      "table": "staging/olist/order_items",
+      "non_references": 15,
+      "octets_non_references": 36790165,
+      "supprimes": 15,
+      "octets_supprimes": 36790165
+    },
+    {
+      "table": "staging/olist/orders",
+      "non_references": 15,
+      "octets_non_references": 53388700,
+      "supprimes": 15,
+      "octets_supprimes": 53388700
+    },
+    {
+      "table": "staging/olist/payments",
+      "non_references": 15,
+      "octets_non_references": 18478215,
+      "supprimes": 15,
+      "octets_supprimes": 18478215
+    },
+    {
+      "table": "staging/olist/products",
+      "non_references": 15,
+      "octets_non_references": 6828395,
+      "supprimes": 15,
+      "octets_supprimes": 6828395
+    },
+    {
+      "table": "staging/olist/reviews",
+      "non_references": 15,
+      "octets_non_references": 47386011,
+      "supprimes": 15,
+      "octets_supprimes": 47386011
+    },
+    {
+      "table": "staging/olist/sellers",
+      "non_references": 15,
+      "octets_non_references": 705565,
+      "supprimes": 15,
+      "octets_supprimes": 705565
+    },
+    {
+      "table": "staging/preuve-curated-events/20261213T220011Z/events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261213T220011Z/quarantine_events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261213T220208Z/events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261213T220208Z/quarantine_events",
+      "non_references": 1,
+      "octets_non_references": 982,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T123046Z/events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T123046Z/quarantine_events",
+      "non_references": 5,
+      "octets_non_references": 14569,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T161147Z/events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T161147Z/quarantine_events",
+      "non_references": 5,
+      "octets_non_references": 13231,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T181321Z/events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-curated-events/20261216T181321Z/quarantine_events",
+      "non_references": 5,
+      "octets_non_references": 14545,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T214420Z/events",
+      "non_references": 7,
+      "octets_non_references": 29773149,
+      "supprimes": 7,
+      "octets_supprimes": 29773149
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T214420Z/quarantine_events",
+      "non_references": 12,
+      "octets_non_references": 77892,
+      "supprimes": 12,
+      "octets_supprimes": 77892
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T214835Z/events",
+      "non_references": 7,
+      "octets_non_references": 30743634,
+      "supprimes": 7,
+      "octets_supprimes": 30743634
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T214835Z/quarantine_events",
+      "non_references": 13,
+      "octets_non_references": 113849,
+      "supprimes": 13,
+      "octets_supprimes": 113849
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T215228Z/events",
+      "non_references": 10,
+      "octets_non_references": 32156923,
+      "supprimes": 10,
+      "octets_supprimes": 32156923
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T215228Z/quarantine_events",
+      "non_references": 21,
+      "octets_non_references": 216138,
+      "supprimes": 21,
+      "octets_supprimes": 216138
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T215658Z/events",
+      "non_references": 7,
+      "octets_non_references": 33398496,
+      "supprimes": 7,
+      "octets_supprimes": 33398496
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T215658Z/quarantine_events",
+      "non_references": 16,
+      "octets_non_references": 204990,
+      "supprimes": 16,
+      "octets_supprimes": 204990
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T220057Z/events",
+      "non_references": 8,
+      "octets_non_references": 34589673,
+      "supprimes": 8,
+      "octets_supprimes": 34589673
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T220057Z/quarantine_events",
+      "non_references": 19,
+      "octets_non_references": 252303,
+      "supprimes": 19,
+      "octets_supprimes": 252303
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T220451Z/events",
+      "non_references": 8,
+      "octets_non_references": 23715882,
+      "supprimes": 8,
+      "octets_supprimes": 23715882
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261203T220451Z/quarantine_events",
+      "non_references": 20,
+      "octets_non_references": 280283,
+      "supprimes": 20,
+      "octets_supprimes": 280283
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261204T092255Z/events",
+      "non_references": 7,
+      "octets_non_references": 38968769,
+      "supprimes": 7,
+      "octets_supprimes": 38968769
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261204T092255Z/quarantine_events",
+      "non_references": 12,
+      "octets_non_references": 210459,
+      "supprimes": 12,
+      "octets_supprimes": 210459
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261204T092955Z/events",
+      "non_references": 7,
+      "octets_non_references": 40143384,
+      "supprimes": 7,
+      "octets_supprimes": 40143384
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261204T092955Z/quarantine_events",
+      "non_references": 15,
+      "octets_non_references": 339500,
+      "supprimes": 15,
+      "octets_supprimes": 339500
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261213T220709Z/events",
+      "non_references": 3,
+      "octets_non_references": 26019138,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261213T220709Z/quarantine_events",
+      "non_references": 3,
+      "octets_non_references": 11861,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261213T222133Z/events",
+      "non_references": 8,
+      "octets_non_references": 78691774,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261213T222133Z/quarantine_events",
+      "non_references": 15,
+      "octets_non_references": 84462,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261216T122805Z/events",
+      "non_references": 9,
+      "octets_non_references": 81317710,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261216T122805Z/quarantine_events",
+      "non_references": 15,
+      "octets_non_references": 94633,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261217T224221Z/events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261217T224221Z/quarantine_events",
+      "non_references": 0,
+      "octets_non_references": 0,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261217T232725Z/events",
+      "non_references": 6,
+      "octets_non_references": 132720387,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/preuve-raw-staging/20261217T232725Z/quarantine_events",
+      "non_references": 19,
+      "octets_non_references": 243523,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/quarantine_catalog",
+      "non_references": 33,
+      "octets_non_references": 45787,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    },
+    {
+      "table": "staging/quarantine_events",
+      "non_references": 270,
+      "octets_non_references": 506071,
+      "supprimes": 0,
+      "octets_supprimes": 0
+    }
+  ]
+}

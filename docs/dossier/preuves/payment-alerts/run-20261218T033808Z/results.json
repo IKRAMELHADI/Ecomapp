@@ -1,0 +1,700 @@
+{
+  "execution_utc": "20261218T033808Z",
+  "seuil_par_minute": 20,
+  "rafale": {
+    "count": 10000,
+    "rate": 0,
+    "seed": 75
+  },
+  "doublons": 0.05,
+  "paiements_republies": 0.05,
+  "sondeur_s": 0.2,
+  "phases": [
+    {
+      "nom": "sans-arret",
+      "graine": 71,
+      "prefixe": "consumption/preuve-paiements/20261218T033808Z/sans-arret",
+      "mesure": {
+        "count": 480,
+        "rate": 2,
+        "failure-burst": "150:240"
+      },
+      "arret": null,
+      "retards_ecartes": 0,
+      "etapes_lots": {
+        "payment_failures": {
+          "lots": 479,
+          "ecriture_ms": {
+            "p50": 20,
+            "p90": 59,
+            "max": 196
+          },
+          "lots_lents": 0,
+          "etat_ms_p50": 0,
+          "offsets_ms_p50": 1
+        },
+        "payment_peaks": {
+          "lots": 119,
+          "ecriture_ms": {
+            "p50": 1448,
+            "p90": 2238,
+            "max": 4066
+          },
+          "lots_lents": 16,
+          "etat_ms_p50": 268,
+          "offsets_ms_p50": 69
+        }
+      },
+      "journal_delta": {
+        "payment_failures": {
+          "versions": 272,
+          "operations": {
+            "WRITE": 258,
+            "OPTIMIZE": 13,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 2,
+          "fichiers_actifs": 11
+        },
+        "payment_peaks": {
+          "versions": 123,
+          "operations": {
+            "WRITE": 119,
+            "OPTIMIZE": 2,
+            "SET TBLPROPERTIES": 1,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 12,
+          "fichiers_actifs": 21
+        }
+      },
+      "reference": {
+        "messages_attendus": 511,
+        "messages_lus": 511,
+        "paiements": 480,
+        "refus_republies": 8,
+        "minutes_au_seuil": 0
+      },
+      "refus_attendus": 258,
+      "refus_table": 258,
+      "lignes_refus": 258,
+      "pics_attendus": {
+        "pic_echecs_paiement:2026-12-18T03:39Z": 39,
+        "pic_echecs_paiement:2026-12-18T03:40Z": 120,
+        "pic_echecs_paiement:2026-12-18T03:41Z": 90
+      },
+      "pics_table": {
+        "pic_echecs_paiement:2026-12-18T03:41Z": 90,
+        "pic_echecs_paiement:2026-12-18T03:39Z": 39,
+        "pic_echecs_paiement:2026-12-18T03:40Z": 120
+      },
+      "minutes_rafale": null,
+      "delai_evenement_api_s": {
+        "n": 258,
+        "p50": 0.31,
+        "p95": 0.45,
+        "p99": 0.48,
+        "max": 0.58
+      },
+      "delai_envoi_kafka_api_s": {
+        "n": 258,
+        "p50": 0.3,
+        "p95": 0.44,
+        "p99": 0.48,
+        "max": 0.57
+      },
+      "jamais_vues": 0,
+      "appels_api_ms": {
+        "n": 1297,
+        "p50": 118.6,
+        "p95": 213.9,
+        "p99": 258.0,
+        "max": 324.2
+      },
+      "lots_avec_donnees": 479,
+      "duree_lots_ms": {
+        "n": 479,
+        "p50": 20,
+        "p95": 71,
+        "p99": 125,
+        "max": 197
+      },
+      "reprise": null,
+      "debit": null,
+      "ok": {
+        "kafka": true,
+        "refus": true,
+        "minutes": true,
+        "gravites": true,
+        "api": true,
+        "reprise": true,
+        "rafale": true,
+        "contre_epreuves": true,
+        "scenario": true,
+        "sans_retard": true
+      }
+    },
+    {
+      "nom": "arret-brutal",
+      "graine": 72,
+      "prefixe": "consumption/preuve-paiements/20261218T033808Z/arret-brutal",
+      "mesure": {
+        "count": 480,
+        "rate": 2,
+        "failure-burst": "150:240"
+      },
+      "arret": {
+        "tue_apres_s": 100,
+        "panne_s": 10
+      },
+      "retards_ecartes": 0,
+      "etapes_lots": {
+        "payment_failures": {
+          "lots": 456,
+          "ecriture_ms": {
+            "p50": 17,
+            "p90": 52,
+            "max": 229
+          },
+          "lots_lents": 0,
+          "etat_ms_p50": 0,
+          "offsets_ms_p50": 1
+        },
+        "payment_peaks": {
+          "lots": 89,
+          "ecriture_ms": {
+            "p50": 2125,
+            "p90": 3204,
+            "max": 7054
+          },
+          "lots_lents": 47,
+          "etat_ms_p50": 328,
+          "offsets_ms_p50": 76
+        }
+      },
+      "journal_delta": {
+        "payment_failures": {
+          "versions": 276,
+          "operations": {
+            "WRITE": 262,
+            "OPTIMIZE": 13,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 2,
+          "fichiers_actifs": 15
+        },
+        "payment_peaks": {
+          "versions": 139,
+          "operations": {
+            "OPTIMIZE": 45,
+            "WRITE": 92,
+            "SET TBLPROPERTIES": 1,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 13,
+          "fichiers_actifs": 1
+        }
+      },
+      "reference": {
+        "messages_attendus": 11620,
+        "messages_lus": 11620,
+        "paiements": 10521,
+        "refus_republies": 57,
+        "minutes_au_seuil": 1
+      },
+      "refus_attendus": 1125,
+      "refus_table": 1125,
+      "lignes_refus": 1125,
+      "pics_attendus": {
+        "pic_echecs_paiement:2026-12-18T03:44Z": 67,
+        "pic_echecs_paiement:2026-12-18T03:45Z": 120,
+        "pic_echecs_paiement:2026-12-18T03:46Z": 62,
+        "pic_echecs_paiement:2026-12-18T03:49Z": 21,
+        "pic_echecs_paiement:2026-12-18T03:50Z": 826
+      },
+      "pics_table": {
+        "pic_echecs_paiement:2026-12-18T03:44Z": 67,
+        "pic_echecs_paiement:2026-12-18T03:45Z": 120,
+        "pic_echecs_paiement:2026-12-18T03:46Z": 62,
+        "pic_echecs_paiement:2026-12-18T03:49Z": 21,
+        "pic_echecs_paiement:2026-12-18T03:50Z": 826
+      },
+      "minutes_rafale": "2026-12-18T03:50Z",
+      "delai_evenement_api_s": {
+        "n": 214,
+        "p50": 0.29,
+        "p95": 0.42,
+        "p99": 0.47,
+        "max": 0.49
+      },
+      "delai_envoi_kafka_api_s": {
+        "n": 214,
+        "p50": 0.28,
+        "p95": 0.42,
+        "p99": 0.46,
+        "max": 0.48
+      },
+      "jamais_vues": 0,
+      "appels_api_ms": {
+        "n": 2168,
+        "p50": 87.5,
+        "p95": 178.6,
+        "p99": 232.4,
+        "max": 309.2
+      },
+      "lots_avec_donnees": 482,
+      "duree_lots_ms": {
+        "n": 482,
+        "p50": 20.0,
+        "p95": 68,
+        "p99": 117,
+        "max": 230
+      },
+      "reprise": {
+        "refus_pendant_la_panne": 21,
+        "reprise_s": 1.19,
+        "interruption_s": 11.7
+      },
+      "debit": {
+        "messages_rafale": 11046,
+        "envoi_s": 2.3,
+        "rattrapage_s": 11.8,
+        "debit_bout_en_bout_msg_s": 933,
+        "lots_rafale": 23,
+        "plus_gros_lot": 500,
+        "debit_traitement_max_msg_s": 15745.6
+      },
+      "ok": {
+        "kafka": true,
+        "refus": true,
+        "minutes": true,
+        "gravites": true,
+        "api": true,
+        "reprise": true,
+        "rafale": true,
+        "contre_epreuves": true,
+        "scenario": true,
+        "sans_retard": true
+      }
+    },
+    {
+      "nom": "panne-longue",
+      "graine": 76,
+      "prefixe": "consumption/preuve-paiements/20261218T033808Z/panne-longue",
+      "mesure": {
+        "count": 1500,
+        "rate": 5
+      },
+      "arret": {
+        "tue_apres_s": 30,
+        "panne_s": 150
+      },
+      "retards_ecartes": 0,
+      "etapes_lots": {
+        "payment_failures": {
+          "lots": 741,
+          "ecriture_ms": {
+            "p50": 0,
+            "p90": 0,
+            "max": 172
+          },
+          "lots_lents": 0,
+          "etat_ms_p50": 0,
+          "offsets_ms_p50": 1
+        },
+        "payment_peaks": {
+          "lots": 49,
+          "ecriture_ms": {
+            "p50": 2396,
+            "p90": 3940,
+            "max": 5916
+          },
+          "lots_lents": 39,
+          "etat_ms_p50": 344,
+          "offsets_ms_p50": 92
+        }
+      },
+      "journal_delta": {
+        "payment_failures": {
+          "versions": 72,
+          "operations": {
+            "WRITE": 68,
+            "OPTIMIZE": 3,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 0,
+          "fichiers_actifs": 11
+        },
+        "payment_peaks": {
+          "versions": 87,
+          "operations": {
+            "OPTIMIZE": 36,
+            "WRITE": 49,
+            "SET TBLPROPERTIES": 1,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 8,
+          "fichiers_actifs": 1
+        }
+      },
+      "reference": {
+        "messages_attendus": 1660,
+        "messages_lus": 1660,
+        "paiements": 1500,
+        "refus_republies": 9,
+        "minutes_au_seuil": 1
+      },
+      "refus_attendus": 134,
+      "refus_table": 134,
+      "lignes_refus": 134,
+      "pics_attendus": {
+        "pic_echecs_paiement:2026-12-18T03:51Z": 27,
+        "pic_echecs_paiement:2026-12-18T03:53Z": 33,
+        "pic_echecs_paiement:2026-12-18T03:54Z": 28
+      },
+      "pics_table": {
+        "pic_echecs_paiement:2026-12-18T03:51Z": 27,
+        "pic_echecs_paiement:2026-12-18T03:53Z": 33,
+        "pic_echecs_paiement:2026-12-18T03:54Z": 28
+      },
+      "minutes_rafale": null,
+      "delai_evenement_api_s": {
+        "n": 64,
+        "p50": 0.28,
+        "p95": 0.42,
+        "p99": 0.43,
+        "max": 0.43
+      },
+      "delai_envoi_kafka_api_s": {
+        "n": 64,
+        "p50": 0.25,
+        "p95": 0.39,
+        "p99": 0.4,
+        "max": 0.41
+      },
+      "jamais_vues": 0,
+      "appels_api_ms": {
+        "n": 1613,
+        "p50": 94.0,
+        "p95": 158.2,
+        "p99": 185.9,
+        "max": 247.0
+      },
+      "lots_avec_donnees": 741,
+      "duree_lots_ms": {
+        "n": 741,
+        "p50": 1,
+        "p95": 31,
+        "p99": 51,
+        "max": 174
+      },
+      "reprise": {
+        "refus_pendant_la_panne": 68,
+        "reprise_s": 1.21,
+        "interruption_s": 151.61
+      },
+      "debit": null,
+      "ok": {
+        "kafka": true,
+        "refus": true,
+        "minutes": true,
+        "gravites": true,
+        "api": true,
+        "reprise": true,
+        "rafale": true,
+        "contre_epreuves": true,
+        "scenario": true,
+        "sans_retard": true
+      }
+    }
+  ],
+  "verifications": [
+    {
+      "verification": "sans-arret : messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "sans-arret : alertes de refus de la table = référence (montant par payment_id), une ligne par refus",
+      "ok": true
+    },
+    {
+      "verification": "sans-arret : paiements et refus par minute de la table = référence, pics = référence",
+      "ok": true
+    },
+    {
+      "verification": "sans-arret : gravité attention et seuil nul pour les refus, critique pour les pics",
+      "ok": true
+    },
+    {
+      "verification": "sans-arret : l'API sert les mêmes alertes que les tables",
+      "ok": true
+    },
+    {
+      "verification": "sans-arret : contre-épreuve, référence dédoublonnée par event_id différentes des tables",
+      "ok": true
+    },
+    {
+      "verification": "sans-arret : scénario avec des refus republiés, un pic",
+      "ok": true
+    },
+    {
+      "verification": "sans-arret : aucun paiement écarté comme tardif par le consommateur",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : alertes de refus de la table = référence (montant par payment_id), une ligne par refus",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : paiements et refus par minute de la table = référence, pics = référence",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : gravité attention et seuil nul pour les refus, critique pour les pics",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : l'API sert les mêmes alertes que les tables (hors refus de la minute de la rafale de débit)",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : contre-épreuve, référence dédoublonnée par event_id et référence « ≥ seuil » différentes des tables",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : scénario avec des refus republiés, un pic et une minute au seuil pile",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : aucun paiement écarté comme tardif par le consommateur",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : job et consommateur tués pendant l'envoi, relancés après 10 s, tous les refus de la panne servis ensuite",
+      "ok": true
+    },
+    {
+      "verification": "arret-brutal : rafale de débit entièrement rattrapée",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : alertes de refus de la table = référence (montant par payment_id), une ligne par refus",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : paiements et refus par minute de la table = référence, pics = référence",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : gravité attention et seuil nul pour les refus, critique pour les pics",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : l'API sert les mêmes alertes que les tables",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : contre-épreuve, référence dédoublonnée par event_id différentes des tables",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : scénario avec des refus republiés, un pic",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : aucun paiement écarté comme tardif par le consommateur",
+      "ok": true
+    },
+    {
+      "verification": "panne-longue : job et consommateur tués pendant l'envoi, relancés après 150 s, tous les refus de la panne servis ensuite",
+      "ok": true
+    }
+  ],
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "table-alertes-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "job-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "api-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-sans-arret-logs",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-logs-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "tables-delta-sans-arret",
+      "code": 0
+    },
+    {
+      "etape": "table-alertes-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "job-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "api-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "relance-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-arret-brutal-logs",
+      "code": 0
+    },
+    {
+      "etape": "producteur-minute-20-refus",
+      "code": 0
+    },
+    {
+      "etape": "producteur-minute-21-refus",
+      "code": 0
+    },
+    {
+      "etape": "producteur-rafale",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-logs-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "tables-delta-arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "table-alertes-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "job-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "api-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "relance-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-panne-longue-logs",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-logs-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-panne-longue",
+      "code": 0
+    },
+    {
+      "etape": "tables-delta-panne-longue",
+      "code": 0
+    }
+  ],
+  "statut": "OK"
+}

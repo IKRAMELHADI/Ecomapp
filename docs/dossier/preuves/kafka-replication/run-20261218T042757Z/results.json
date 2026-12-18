@@ -1,0 +1,1105 @@
+{
+  "execution_utc": "20261218T042757Z",
+  "parametres": {
+    "brokers": 3,
+    "partitions": 3,
+    "debit_par_s": 50,
+    "cible_s": 30,
+    "un_broker_perdu": {
+      "avant_s": 20,
+      "panne_s": 60,
+      "apres_s": 30,
+      "abandon_producteur_s": 30,
+      "topics": {
+        "preuve-rf3": "3 copies, min.insync.replicas=2",
+        "preuve-rf1": "1 copie"
+      }
+    },
+    "deux_brokers_perdus": {
+      "avant_s": 10,
+      "panne_s": 30,
+      "apres_s": 30,
+      "topics": {
+        "preuve-acks-all": "3 copies, min.insync.replicas=2, producteur acks=all, abandon après 120 s",
+        "preuve-acks-all-abandon": "3 copies, min.insync.replicas=2, producteur acks=all, abandon après 15 s",
+        "preuve-acks-1": "3 copies, min.insync.replicas=2, producteur acks=1, abandon après 15 s"
+      }
+    },
+    "pipeline": {
+      "topics": "3 copies, min.insync.replicas=2",
+      "commandes": 3000,
+      "debit_par_s": 25,
+      "doublons": 0.1,
+      "republiees": 0.05,
+      "graine": 9,
+      "arret_apres_s": 30,
+      "panne_s": 45
+    }
+  },
+  "un_broker_perdu": {
+    "brokers_arretes": [
+      1
+    ],
+    "arret_utc": "2026-12-18T04:28:33.188645+00:00",
+    "panne_s": 60.4,
+    "etat": {
+      "avant": {
+        "preuve-rf3": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-rf1": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              2
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              3
+            ]
+          }
+        }
+      },
+      "pendant": {
+        "preuve-rf3": {
+          "0": {
+            "leader": 2,
+            "isr": [
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-rf1": {
+          "0": {
+            "leader": -1,
+            "isr": [
+              1
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              2
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              3
+            ]
+          }
+        }
+      },
+      "apres": {
+        "preuve-rf3": {
+          "0": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-rf1": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              2
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              3
+            ]
+          }
+        }
+      }
+    },
+    "replica_retire_s": 14.4,
+    "resynchronisation_s": 2.6,
+    "preuve-rf3": {
+      "envoyes": 5500,
+      "issues": 5500,
+      "acquittes": 5500,
+      "erreurs": 0,
+      "erreurs_par_code": {},
+      "erreurs_par_partition": {
+        "0": 0,
+        "1": 0,
+        "2": 0
+      },
+      "silence_par_partition_s": {
+        "0": 14.7,
+        "1": 14.18,
+        "2": 14.66
+      },
+      "silence_du_topic_s": 14.16,
+      "delai_acquittement_s": {
+        "avant": {
+          "p50": 0.02,
+          "p99": 0.84,
+          "max": 1.04
+        },
+        "pendant": {
+          "p50": 0.02,
+          "p99": 13.9,
+          "max": 14.66
+        },
+        "apres": {
+          "p50": 0.02,
+          "p99": 0.02,
+          "max": 0.02
+        }
+      },
+      "acquittes_entre_arret_et_relance": 3019,
+      "acquittes_entre_arret_et_relance_par_partition": {
+        "0": 1007,
+        "1": 1006,
+        "2": 1006
+      },
+      "ecritures_retablies_s": 0.05,
+      "relus": 5500,
+      "relus_attendus": 5500,
+      "numeros_relus": 5500,
+      "acquittes_absents": 0,
+      "acquittes_en_double": 0,
+      "erreurs_retrouvees_dans_le_topic": 0,
+      "erreurs_en_double": 0,
+      "copies_max": 1
+    },
+    "preuve-rf1": {
+      "envoyes": 5500,
+      "issues": 5500,
+      "acquittes": 4952,
+      "erreurs": 548,
+      "erreurs_par_code": {
+        "_MSG_TIMED_OUT": 548
+      },
+      "erreurs_par_partition": {
+        "0": 548,
+        "1": 0,
+        "2": 0
+      },
+      "silence_par_partition_s": {
+        "0": 63.0,
+        "1": 0.06,
+        "2": 0.06
+      },
+      "silence_du_topic_s": 0.04,
+      "delai_acquittement_s": {
+        "avant": {
+          "p50": 0.02,
+          "p99": 0.32,
+          "max": 0.52
+        },
+        "pendant": {
+          "p50": 0.02,
+          "p99": 28.64,
+          "max": 30.08
+        },
+        "apres": {
+          "p50": 0.02,
+          "p99": 1.76,
+          "max": 2.6
+        }
+      },
+      "acquittes_entre_arret_et_relance": 1978,
+      "acquittes_entre_arret_et_relance_par_partition": {
+        "0": 0,
+        "1": 989,
+        "2": 989
+      },
+      "ecritures_retablies_s": 2.63,
+      "relus": 4952,
+      "relus_attendus": 4952,
+      "numeros_relus": 4952,
+      "acquittes_absents": 0,
+      "acquittes_en_double": 0,
+      "erreurs_retrouvees_dans_le_topic": 0,
+      "erreurs_en_double": 0,
+      "copies_max": 1
+    },
+    "partition_touchee": "0",
+    "nouveau_chef_s": 14.4
+  },
+  "deux_brokers_perdus": {
+    "brokers_arretes": [
+      2,
+      3
+    ],
+    "arret_utc": "2026-12-18T04:30:20.815514+00:00",
+    "panne_s": 30.5,
+    "etat": {
+      "avant": {
+        "preuve-acks-all": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-acks-all-abandon": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-acks-1": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      },
+      "pendant": {
+        "preuve-acks-all": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-acks-all-abandon": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-acks-1": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      },
+      "apres": {
+        "preuve-acks-all": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-acks-all-abandon": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "preuve-acks-1": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      }
+    },
+    "replica_retire_s": 42.3,
+    "resynchronisation_s": 15.8,
+    "preuve-acks-all": {
+      "envoyes": 3500,
+      "issues": 3500,
+      "acquittes": 3500,
+      "erreurs": 0,
+      "erreurs_par_code": {},
+      "erreurs_par_partition": {
+        "0": 0,
+        "1": 0,
+        "2": 0
+      },
+      "silence_par_partition_s": {
+        "0": 34.32,
+        "1": 46.94,
+        "2": 47.06
+      },
+      "silence_du_topic_s": 34.32,
+      "delai_acquittement_s": {
+        "avant": {
+          "p50": 0.02,
+          "p99": 0.9,
+          "max": 1.02
+        },
+        "pendant": {
+          "p50": 27.52,
+          "p99": 46.54,
+          "max": 47.02
+        },
+        "apres": {
+          "p50": 0.16,
+          "p99": 16.06,
+          "max": 16.48
+        }
+      },
+      "acquittes_entre_arret_et_relance": 0,
+      "acquittes_entre_arret_et_relance_par_partition": {
+        "0": 0,
+        "1": 0,
+        "2": 0
+      },
+      "ecritures_retablies_s": 16.5,
+      "relus": 3500,
+      "relus_attendus": 3500,
+      "numeros_relus": 3500,
+      "acquittes_absents": 0,
+      "acquittes_en_double": 0,
+      "erreurs_retrouvees_dans_le_topic": 0,
+      "erreurs_en_double": 0,
+      "copies_max": 1
+    },
+    "preuve-acks-all-abandon": {
+      "envoyes": 3500,
+      "issues": 3500,
+      "acquittes": 2155,
+      "erreurs": 1345,
+      "erreurs_par_code": {
+        "_MSG_TIMED_OUT": 1345
+      },
+      "erreurs_par_partition": {
+        "0": 307,
+        "1": 519,
+        "2": 519
+      },
+      "silence_par_partition_s": {
+        "0": 34.32,
+        "1": 46.8,
+        "2": 46.76
+      },
+      "silence_du_topic_s": 34.32,
+      "delai_acquittement_s": {
+        "avant": {
+          "p50": 0.02,
+          "p99": 0.92,
+          "max": 1.02
+        },
+        "pendant": {
+          "p50": 9.86,
+          "p99": 15.74,
+          "max": 15.86
+        },
+        "apres": {
+          "p50": 0.02,
+          "p99": 15.22,
+          "max": 15.62
+        }
+      },
+      "acquittes_entre_arret_et_relance": 0,
+      "acquittes_entre_arret_et_relance_par_partition": {
+        "0": 0,
+        "1": 0,
+        "2": 0
+      },
+      "ecritures_retablies_s": 16.22,
+      "relus": 3680,
+      "relus_attendus": 3680,
+      "numeros_relus": 2446,
+      "acquittes_absents": 0,
+      "acquittes_en_double": 113,
+      "erreurs_retrouvees_dans_le_topic": 291,
+      "erreurs_en_double": 272,
+      "copies_max": 6
+    },
+    "preuve-acks-1": {
+      "envoyes": 3500,
+      "issues": 3500,
+      "acquittes": 2544,
+      "erreurs": 956,
+      "erreurs_par_code": {
+        "_MSG_TIMED_OUT": 956
+      },
+      "erreurs_par_partition": {
+        "0": 0,
+        "1": 478,
+        "2": 478
+      },
+      "silence_par_partition_s": {
+        "0": 0.06,
+        "1": 43.72,
+        "2": 43.7
+      },
+      "silence_du_topic_s": 0.06,
+      "delai_acquittement_s": {
+        "avant": {
+          "p50": 0.02,
+          "p99": 0.02,
+          "max": 0.02
+        },
+        "pendant": {
+          "p50": 0.02,
+          "p99": 14.86,
+          "max": 15.0
+        },
+        "apres": {
+          "p50": 0.02,
+          "p99": 12.72,
+          "max": 13.14
+        }
+      },
+      "acquittes_entre_arret_et_relance": 492,
+      "acquittes_entre_arret_et_relance_par_partition": {
+        "0": 492,
+        "1": 0,
+        "2": 0
+      },
+      "ecritures_retablies_s": 13.17,
+      "relus": 2544,
+      "relus_attendus": 2544,
+      "numeros_relus": 2544,
+      "acquittes_absents": 0,
+      "acquittes_en_double": 0,
+      "erreurs_retrouvees_dans_le_topic": 0,
+      "erreurs_en_double": 0,
+      "copies_max": 1
+    },
+    "partition_du_broker_restant": "0",
+    "journal_partition": {
+      "epoques_du_producteur": 12,
+      "numeros_repetes": 385,
+      "copies_sous_des_epoques_differentes": true
+    }
+  },
+  "pipeline": {
+    "topic": "preuve-orders",
+    "table": "s3a://consumption/preuve-replication/20261218T042757Z/orders_per_minute",
+    "checkpoint": "s3a://checkpoints/preuve-replication/20261218T042757Z",
+    "broker_arrete": 1,
+    "arret_utc": "2026-12-18T04:32:09.619634+00:00",
+    "panne_s": 45.4,
+    "etat": {
+      "avant": {
+        "preuve-orders": {
+          "0": {
+            "leader": 1,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      },
+      "pendant": {
+        "preuve-orders": {
+          "0": {
+            "leader": 2,
+            "isr": [
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              2,
+              3
+            ]
+          }
+        }
+      },
+      "apres": {
+        "preuve-orders": {
+          "0": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "1": {
+            "leader": 2,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          },
+          "2": {
+            "leader": 3,
+            "isr": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      }
+    },
+    "producteur": {
+      "commandes": 3000,
+      "messages_envoyes": 6747,
+      "erreurs_envoi": 0,
+      "confirmees": 2755
+    },
+    "reference_kafka": {
+      "messages_attendus": 6747,
+      "messages_lus": 6747,
+      "invalides": 0,
+      "creees": 3000,
+      "refusees": 245,
+      "commandes": 2755,
+      "ca_cents": 19846140
+    },
+    "table_delta": {
+      "commandes": 2755,
+      "ca_cents": 19846140,
+      "fenetres": 3,
+      "lots_ecrits": 37,
+      "lots_distincts": 37
+    },
+    "lots": 39,
+    "lots_avec_lignes": 37,
+    "intervalle_median_avant_s": 1.8,
+    "kpi_fige_s": 50.3,
+    "kpi_a_jour_apres_l_arret_s": 49.6,
+    "lot_le_plus_long": {
+      "lot": 16,
+      "duree_ms": 49171,
+      "lignes": 1015,
+      "etapes_ms": {
+        "addBatch": 888,
+        "commitOffsets": 28,
+        "etat": 212,
+        "getBatch": 0,
+        "latestOffset": 48200,
+        "queryPlanning": 22,
+        "walCommit": 31
+      }
+    },
+    "lectures_des_offsets_en_echec": [],
+    "requete_arretee": null,
+    "lag_max": 2836,
+    "lag_final": 0,
+    "job_ni_arrete_ni_relance": true
+  },
+  "verifications": [
+    {
+      "verification": "Un broker perdu, 3 copies : aucune erreur d'envoi",
+      "ok": true
+    },
+    {
+      "verification": "Un broker perdu, 3 copies : chaque message est dans le topic, une seule fois",
+      "ok": true
+    },
+    {
+      "verification": "Un broker perdu, 3 copies : pendant la panne, deux réplicas synchronisés par partition, sans le broker arrêté",
+      "ok": true
+    },
+    {
+      "verification": "Un broker perdu, 3 copies : un autre broker dirige la partition touchée",
+      "ok": true
+    },
+    {
+      "verification": "Un broker perdu, 3 copies : trois réplicas synchronisés après la relance",
+      "ok": true
+    },
+    {
+      "verification": "Un broker perdu, 3 copies : écritures rétablies en moins de 30 s sur chaque partition",
+      "ok": true
+    },
+    {
+      "verification": "Un broker perdu, 1 copie : des envois en erreur, tous sur la partition du broker arrêté",
+      "ok": true
+    },
+    {
+      "verification": "Un broker perdu, 1 copie : la partition touchée reste muette toute la panne",
+      "ok": true
+    },
+    {
+      "verification": "Un broker perdu, 1 copie : aucun message acquitté perdu, le disque du broker ayant survécu",
+      "ok": true
+    },
+    {
+      "verification": "Deux brokers perdus, acks=all : aucun message acquitté tant qu'il ne reste qu'un broker",
+      "ok": true
+    },
+    {
+      "verification": "Deux brokers perdus, acks=all, producteur patient : aucune erreur, écritures rétablies après la relance",
+      "ok": true
+    },
+    {
+      "verification": "Deux brokers perdus, acks=all, producteur patient : chaque message est dans le topic, une seule fois",
+      "ok": true
+    },
+    {
+      "verification": "Deux brokers perdus, acks=all, abandon après 15 s : des envois en erreur, chaque message a une issue",
+      "ok": true
+    },
+    {
+      "verification": "Deux brokers perdus, acks=all, abandon après 15 s : aucun message acquitté perdu",
+      "ok": true
+    },
+    {
+      "verification": "Deux brokers perdus, acks=all, abandon après 15 s : chaque copie en trop porte une autre époque du producteur",
+      "ok": true
+    },
+    {
+      "verification": "Deux brokers perdus : trois réplicas synchronisés après la relance",
+      "ok": true
+    },
+    {
+      "verification": "Contre-épreuve, acks=1 : des messages sont acquittés avec une seule copie",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : le producteur termine sans erreur d'envoi",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : les messages relus dans Kafka sont ceux que le producteur a envoyés",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : toute commande créée est confirmée ou refusée",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : pendant la panne, deux réplicas synchronisés par partition, sans le broker arrêté",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : aucune commande perdue ni comptée deux fois",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : chiffre d'affaires identique à la référence",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : aucun lot écrit deux fois dans Delta",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : le job des KPI n'a été ni arrêté ni relancé",
+      "ok": true
+    },
+    {
+      "verification": "Pipeline : retard entièrement rattrapé",
+      "ok": true
+    }
+  ],
+  "statut": "OK",
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "cluster",
+      "code": 0
+    },
+    {
+      "etape": "minio",
+      "code": 0
+    },
+    {
+      "etape": "comptes-minio",
+      "code": 0
+    },
+    {
+      "etape": "veille",
+      "code": 0
+    },
+    {
+      "etape": "topic-preuve-rf3",
+      "code": 0
+    },
+    {
+      "etape": "topic-preuve-rf1",
+      "code": 0
+    },
+    {
+      "etape": "sonde-preuve-rf3",
+      "code": 0
+    },
+    {
+      "etape": "sonde-preuve-rf1",
+      "code": 0
+    },
+    {
+      "etape": "quorum",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "relance",
+      "code": 0
+    },
+    {
+      "etape": "relecture-preuve-rf3",
+      "code": 0
+    },
+    {
+      "etape": "relecture-preuve-rf1",
+      "code": 0
+    },
+    {
+      "etape": "topic-preuve-acks-all",
+      "code": 0
+    },
+    {
+      "etape": "topic-preuve-acks-all-abandon",
+      "code": 0
+    },
+    {
+      "etape": "topic-preuve-acks-1",
+      "code": 0
+    },
+    {
+      "etape": "sonde-preuve-acks-all",
+      "code": 0
+    },
+    {
+      "etape": "sonde-preuve-acks-all-abandon",
+      "code": 0
+    },
+    {
+      "etape": "sonde-preuve-acks-1",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "relance",
+      "code": 0
+    },
+    {
+      "etape": "relecture-preuve-acks-all",
+      "code": 0
+    },
+    {
+      "etape": "relecture-preuve-acks-all-abandon",
+      "code": 0
+    },
+    {
+      "etape": "relecture-preuve-acks-1",
+      "code": 0
+    },
+    {
+      "etape": "journal-partition",
+      "code": 0
+    },
+    {
+      "etape": "topic-preuve-orders",
+      "code": 0
+    },
+    {
+      "etape": "job",
+      "code": 0
+    },
+    {
+      "etape": "producteur",
+      "code": 0
+    },
+    {
+      "etape": "fins",
+      "code": 0
+    },
+    {
+      "etape": "quorum",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "relance",
+      "code": 0
+    },
+    {
+      "etape": "producteur-logs",
+      "code": 0
+    },
+    {
+      "etape": "job-logs",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka",
+      "code": 0
+    },
+    {
+      "etape": "table-delta",
+      "code": 0
+    },
+    {
+      "etape": "topics-fin",
+      "code": 0
+    }
+  ]
+}

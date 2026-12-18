@@ -1,0 +1,556 @@
+{
+  "execution_utc": "20261216T181321Z",
+  "prefixe": "preuve-curated-events/20261216T181321Z",
+  "commandes": {
+    "count": 2000,
+    "rate": 40,
+    "seed": 41,
+    "duplicates": 0.05,
+    "replays": 0.05,
+    "invalid": 0.02,
+    "incoherent": 0.05
+  },
+  "stock": {
+    "count": 400,
+    "rate": 20,
+    "seed": 42,
+    "duplicates": 0.05
+  },
+  "entrepots": {
+    "count": 300,
+    "rate": 20,
+    "seed": 43,
+    "duplicates": 0.05
+  },
+  "envoi_s": 89.7,
+  "reference_kafka": {
+    "messages_attendus": 7624,
+    "messages_lus": 7624,
+    "rejets_staging": 37,
+    "evenements_valides": 7227,
+    "par_type": {
+      "order_confirmed": 1936,
+      "order_created": 2002,
+      "order_failed": 183,
+      "payment_failed": 157,
+      "payment_succeeded": 1866,
+      "product_clicked": 5,
+      "stock_adjusted": 27,
+      "stock_confirmed": 326,
+      "stock_released": 47,
+      "stock_reserved": 375,
+      "warehouse_stock_updated": 303
+    }
+  },
+  "producteur": {
+    "orders": 2000,
+    "confirmed": 1858,
+    "failed": 157,
+    "revenue_cents": 13425570,
+    "duplicates": 311,
+    "replays": 76,
+    "payments_failed": 157
+  },
+  "incoherences_envoyees": {
+    "issue_sans_creation": 14,
+    "issues_contradictoires": 27,
+    "montant_issue": 16,
+    "lignes_total": 18,
+    "montant_paiement": 15,
+    "paiement_sans_commande": 23
+  },
+  "tables": {
+    "orders": {
+      "attendues": 1941,
+      "trouvees": 1941,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    },
+    "order_items": {
+      "attendues": 3869,
+      "trouvees": 3869,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    },
+    "payments": {
+      "attendues": 1924,
+      "trouvees": 1924,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    },
+    "stock_movements": {
+      "attendues": 773,
+      "trouvees": 773,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    },
+    "warehouse_states": {
+      "attendues": 301,
+      "trouvees": 301,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    },
+    "quarantine": {
+      "attendues": 269,
+      "trouvees": 269,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    },
+    "sales_daily": {
+      "attendues": 1,
+      "trouvees": 1,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    },
+    "products": {
+      "attendues": 24,
+      "trouvees": 24,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    },
+    "sales_daily_category": {
+      "attendues": 7,
+      "trouvees": 7,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemple_difference": null
+    }
+  },
+  "motifs_quarantaine": {
+    "issue sans création": 14,
+    "issues contradictoires": 84,
+    "somme des lignes différente du total": 36,
+    "montant de l'issue différent de la création": 32,
+    "paiement sans commande": 23,
+    "commande en quarantaine": 61,
+    "montant du paiement différent de la commande": 15,
+    "champ obligatoire absent : warehouse_id": 2,
+    "stock au-delà de la capacité": 2
+  },
+  "commandes_connues": [
+    {
+      "cas": "confirmée",
+      "order_id": "1797444843684283",
+      "statut": "confirmee",
+      "total_cents": 5750,
+      "paiement": "succeeded",
+      "evenements_fusionnes": 2,
+      "conforme": true
+    },
+    {
+      "cas": "refusée",
+      "order_id": "1797444843684289",
+      "statut": "paiement_refuse",
+      "total_cents": 34920,
+      "paiement": "failed",
+      "evenements_fusionnes": 2,
+      "conforme": true
+    },
+    {
+      "cas": "confirmation republiée",
+      "order_id": "1797444843684316",
+      "statut": "confirmee",
+      "total_cents": 4980,
+      "paiement": "succeeded",
+      "evenements_fusionnes": 3,
+      "conforme": true
+    },
+    {
+      "cas": "issues contradictoires",
+      "order_id": "1797444843684291",
+      "statut": "absente de orders",
+      "total_cents": null,
+      "paiement": null,
+      "evenements_fusionnes": 3,
+      "conforme": true
+    }
+  ],
+  "commandes_connues_categorie": [
+    {
+      "cas": "commande sur deux catégories",
+      "order_id": "17974449317601",
+      "statut": "confirmee",
+      "categories": [
+        "robinetterie",
+        "douche"
+      ],
+      "total_cents": 4070,
+      "conforme": true
+    },
+    {
+      "cas": "produit hors catalogue",
+      "order_id": "17974449317602",
+      "statut": "confirmee",
+      "categories": [
+        "unknown"
+      ],
+      "total_cents": 1000,
+      "conforme": true
+    }
+  ],
+  "ventes_par_categorie": [
+    {
+      "sales_date": "2026-12-16",
+      "category": "jardin",
+      "currency": "EUR",
+      "orders": 551,
+      "quantity": 1182,
+      "revenue_cents": 3031680
+    },
+    {
+      "sales_date": "2026-12-16",
+      "category": "suivi_fuites",
+      "currency": "EUR",
+      "orders": 494,
+      "quantity": 1039,
+      "revenue_cents": 2550110
+    },
+    {
+      "sales_date": "2026-12-16",
+      "category": "recuperation_eau",
+      "currency": "EUR",
+      "orders": 480,
+      "quantity": 969,
+      "revenue_cents": 2539610
+    },
+    {
+      "sales_date": "2026-12-16",
+      "category": "mesure",
+      "currency": "EUR",
+      "orders": 554,
+      "quantity": 1193,
+      "revenue_cents": 1966070
+    },
+    {
+      "sales_date": "2026-12-16",
+      "category": "douche",
+      "currency": "EUR",
+      "orders": 579,
+      "quantity": 1240,
+      "revenue_cents": 1721400
+    },
+    {
+      "sales_date": "2026-12-16",
+      "category": "robinetterie",
+      "currency": "EUR",
+      "orders": 535,
+      "quantity": 1178,
+      "revenue_cents": 1099620
+    },
+    {
+      "sales_date": "2026-12-16",
+      "category": "unknown",
+      "currency": "EUR",
+      "orders": 1,
+      "quantity": 2,
+      "revenue_cents": 1000
+    }
+  ],
+  "catalogue": {
+    "produits": "24",
+    "lignes_sans_produit": "1",
+    "lignes_prix_different": "0",
+    "lignes": "7"
+  },
+  "kpi_temps_reel": {
+    "2026-12-16": {
+      "orders": 1860,
+      "revenue_cents": 13430640
+    }
+  },
+  "ventes_curated_eur": {
+    "2026-12-16": {
+      "orders": 1789,
+      "revenue_cents": 12909490
+    }
+  },
+  "confirmations_ecartees": {
+    "2026-12-16": {
+      "orders": 71,
+      "revenue_cents": 521150
+    }
+  },
+  "controles_job": [
+    "curated OK commandes : lus = retenus + quarantaine valeur=4121 attendu=4121",
+    "curated OK paiements : lus = retenus + quarantaine valeur=2023 attendu=2023",
+    "curated OK stock : lus = retenus + quarantaine valeur=775 attendu=775",
+    "curated OK entrepots : lus = retenus + quarantaine valeur=303 attendu=303",
+    "curated OK clé order_id unique dans orders valeur=1941 attendu=1941",
+    "curated OK clé order_id, line_no unique dans order_items valeur=3869 attendu=3869",
+    "curated OK clé payment_id unique dans payments valeur=1924 attendu=1924",
+    "curated OK clé event_id unique dans stock_movements valeur=773 attendu=773",
+    "curated OK clé event_id unique dans warehouse_states valeur=301 attendu=301",
+    "curated OK clé event_id unique dans quarantine valeur=269 attendu=269",
+    "curated OK clé (date, devise) unique dans sales_daily valeur=1 attendu=1",
+    "curated OK commandes dont les lignes ne font pas le total valeur=0 attendu=0",
+    "curated OK chiffre d'affaires de sales_daily = commandes confirmées valeur=12909490 attendu=12909490",
+    "curated OK clé product_id unique dans products valeur=24 attendu=24",
+    "curated OK clé (date, catégorie, devise) unique dans sales_daily_category valeur=7 attendu=7",
+    "curated OK jours dont le chiffre d'affaires par catégorie diffère de sales_daily valeur=0 attendu=0"
+  ],
+  "mesures": {
+    "duree_job_s": 34.7,
+    "duree_conteneur_s": 40.6,
+    "second_lancement_s": 46.2,
+    "evenements_staging": 7227,
+    "evenements_par_s": 208,
+    "fichiers": {
+      "orders": {
+        "lignes": 1941,
+        "fichiers": 1,
+        "taille_moyenne_ko": 66.4,
+        "version": 0
+      },
+      "order_items": {
+        "lignes": 3869,
+        "fichiers": 1,
+        "taille_moyenne_ko": 46.1,
+        "version": 0
+      },
+      "payments": {
+        "lignes": 1924,
+        "fichiers": 1,
+        "taille_moyenne_ko": 44.7,
+        "version": 0
+      },
+      "stock_movements": {
+        "lignes": 773,
+        "fichiers": 2,
+        "taille_moyenne_ko": 36.9,
+        "version": 0
+      },
+      "warehouse_states": {
+        "lignes": 301,
+        "fichiers": 2,
+        "taille_moyenne_ko": 10.1,
+        "version": 0
+      },
+      "quarantine": {
+        "lignes": 269,
+        "fichiers": 4,
+        "taille_moyenne_ko": 9.1,
+        "version": 0
+      },
+      "products": {
+        "lignes": 24,
+        "fichiers": 1,
+        "taille_moyenne_ko": 8.0,
+        "version": 0
+      },
+      "sales_daily": {
+        "lignes": 1,
+        "fichiers": 1,
+        "taille_moyenne_ko": 2.6,
+        "version": 0
+      },
+      "sales_daily_category": {
+        "lignes": 7,
+        "fichiers": 1,
+        "taille_moyenne_ko": 2.5,
+        "version": 0
+      }
+    }
+  },
+  "verifications": [
+    {
+      "verification": "messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "chaîne raw, staging et KPI à jour avant le lancement du job",
+      "ok": true
+    },
+    {
+      "verification": "job curate-events terminé sans écart (code 0, tous ses contrôles OK, dont le bilan lus = retenus + quarantaine)",
+      "ok": true
+    },
+    {
+      "verification": "orders = référence Kafka : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "order_items = référence Kafka : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "payments = référence Kafka : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "stock_movements = référence Kafka : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "warehouse_states = référence Kafka : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "quarantine = référence Kafka : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "sales_daily = référence Kafka : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "products = fichier du catalogue : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "sales_daily_category = référence Kafka et fichier du catalogue : 0 ligne absente, 0 en trop, 0 différente",
+      "ok": true
+    },
+    {
+      "verification": "motifs de quarantaine = référence, une ligne par événement écarté",
+      "ok": true
+    },
+    {
+      "verification": "chaque incohérence envoyée retrouvée en quarantaine avec son motif",
+      "ok": true
+    },
+    {
+      "verification": "4 commandes connues retrouvées comme attendu",
+      "ok": true
+    },
+    {
+      "verification": "KPI temps réel = référence Kafka, jour par jour",
+      "ok": true
+    },
+    {
+      "verification": "KPI temps réel = ventes curated + confirmations écartées en quarantaine, jour par jour",
+      "ok": true
+    },
+    {
+      "verification": "par jour, somme des catégories de sales_daily_category = chiffre d'affaires de sales_daily",
+      "ok": true
+    },
+    {
+      "verification": "2 commandes connues du KPI par catégorie : deux catégories, et produit hors catalogue rangé en unknown",
+      "ok": true
+    },
+    {
+      "verification": "job : 1 ligne sans produit au catalogue, celle de la commande faite à la main, et aucune à un autre prix",
+      "ok": true
+    },
+    {
+      "verification": "second lancement identique au premier, tables réécrites (version + 1)",
+      "ok": true
+    },
+    {
+      "verification": "contre-épreuve : référence qui compte deux fois les confirmations republiées différente de sales_daily",
+      "ok": true
+    },
+    {
+      "verification": "contre-épreuve : référence sans la règle des lignes différente de orders",
+      "ok": true
+    },
+    {
+      "verification": "contre-épreuve : référence qui compte aussi les commandes refusées différente de sales_daily_category",
+      "ok": true
+    }
+  ],
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "catalogue-raw",
+      "code": 0
+    },
+    {
+      "etape": "catalogue-staging",
+      "code": 0
+    },
+    {
+      "etape": "job-raw",
+      "code": 0
+    },
+    {
+      "etape": "job-staging",
+      "code": 0
+    },
+    {
+      "etape": "job-kpi",
+      "code": 0
+    },
+    {
+      "etape": "producteur-commandes",
+      "code": 0
+    },
+    {
+      "etape": "producteur-stock",
+      "code": 0
+    },
+    {
+      "etape": "producteur-entrepots",
+      "code": 0
+    },
+    {
+      "etape": "cas-supplementaires",
+      "code": 0
+    },
+    {
+      "etape": "arret-raw",
+      "code": 0
+    },
+    {
+      "etape": "logs-raw",
+      "code": 0
+    },
+    {
+      "etape": "arret-staging",
+      "code": 0
+    },
+    {
+      "etape": "logs-staging",
+      "code": 0
+    },
+    {
+      "etape": "arret-kpi",
+      "code": 0
+    },
+    {
+      "etape": "logs-kpi",
+      "code": 0
+    },
+    {
+      "etape": "curate-1",
+      "code": 0
+    },
+    {
+      "etape": "tables-1",
+      "code": 0
+    },
+    {
+      "etape": "curate-2",
+      "code": 0
+    },
+    {
+      "etape": "tables-2",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka",
+      "code": 0
+    }
+  ],
+  "statut": "OK"
+}

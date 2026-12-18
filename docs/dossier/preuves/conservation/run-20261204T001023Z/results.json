@@ -1,0 +1,57 @@
+{
+  "execution_utc": "20261204T001023Z",
+  "etat": "OK",
+  "controles": [
+    {
+      "controle": "table écrite il y a moins de 20 s : purge refusée, flux supposé actif",
+      "ok": true
+    },
+    {
+      "controle": "purge : les 600 lignes de plus de 30 jours supprimées, les autres gardées",
+      "ok": true
+    },
+    {
+      "controle": "plus aucune ligne de plus de 30 jours dans la version courante",
+      "ok": true
+    },
+    {
+      "controle": "avant VACUUM, les e-mails des lignes purgées restent lisibles dans la version d'avant",
+      "ok": true
+    },
+    {
+      "controle": "VACUUM efface les fichiers des 30 jours purgés, et seulement eux",
+      "ok": true
+    },
+    {
+      "controle": "après VACUUM, la version d'avant la purge n'est plus lisible : fichiers effacés",
+      "ok": true
+    },
+    {
+      "controle": "la version courante reste intacte après VACUUM",
+      "ok": true
+    }
+  ],
+  "table": "s3a://raw/preuve-conservation/20261204T001023Z/kafka_events",
+  "jours": 61,
+  "lignes_par_jour": 20,
+  "conservation_jours": 30,
+  "refus": {
+    "table": "s3a://raw/preuve-conservation/20261204T001023Z/kafka_events",
+    "etat": "flux actif",
+    "dernier_commit_s": 3
+  },
+  "purge": {
+    "table": "s3a://raw/preuve-conservation/20261204T001023Z/kafka_events",
+    "etat": "purgee",
+    "supprimees": 600,
+    "restantes": 620,
+    "version": 1
+  },
+  "purge_s": 10.6,
+  "lignes_anciennes_avant_vacuum": 600,
+  "jour_le_plus_ancien": "2026-11-04",
+  "fichiers_avant": 73,
+  "fichiers_apres": 37,
+  "vacuum_s": 18.0,
+  "ancienne_version_apres_vacuum": "illisible"
+}

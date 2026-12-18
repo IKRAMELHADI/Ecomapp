@@ -1,0 +1,422 @@
+{
+  "execution_utc": "20261216T183905Z",
+  "etat": "OK",
+  "controles": [
+    {
+      "controle": "minio-init crée les 9 comptes et leurs politiques",
+      "ok": true
+    },
+    {
+      "controle": "aucun service, à part minio et minio-init, ne reçoit le compte root",
+      "ok": true
+    },
+    {
+      "controle": "chaque service du lake utilise le compte prévu",
+      "ok": true
+    },
+    {
+      "controle": "lecture, écriture et suppression conformes au tableau (9 comptes, 19 chemins)",
+      "ok": true
+    },
+    {
+      "controle": "listes des buckets conformes au tableau",
+      "ok": true
+    },
+    {
+      "controle": "sans compte : liste, lecture et écriture refusées (403)",
+      "ok": true
+    },
+    {
+      "controle": "l'API Dashboard lit son KPI et se voit refuser la zone raw",
+      "ok": true
+    },
+    {
+      "controle": "un job de flux écrit une table Delta en consumption et se voit refuser curated",
+      "ok": true
+    },
+    {
+      "controle": "aucun objet témoin laissé dans le lake",
+      "ok": true
+    }
+  ],
+  "tests_elementaires": 558,
+  "ecarts": [],
+  "ecarts_listes": [],
+  "fuites_root": [],
+  "comptes_des_services": {
+    "build-catalog": "lake-maintenance",
+    "compact-lake": "lake-maintenance",
+    "curate-events": "lake-curated",
+    "curate-olist": "lake-curated",
+    "dashboard-api": "lake-api",
+    "data-exporter": "lake-exporter",
+    "features-olist": "lake-features",
+    "ingest-raw": "lake-ingest",
+    "load-catalog": "lake-ingest",
+    "load-olist": "lake-ingest",
+    "payment-failures": "lake-streaming",
+    "purge-lake": "lake-maintenance",
+    "quality-olist": "lake-staging",
+    "reco-aquasave": "lake-features",
+    "reco-olist": "lake-features",
+    "spark-alerts": "lake-streaming",
+    "spark-orders": "lake-streaming",
+    "spark-payments": "lake-streaming",
+    "stage-catalog": "lake-staging",
+    "stage-events": "lake-staging",
+    "stage-olist": "lake-staging"
+  },
+  "api": {
+    "s3://consumption/orders_per_minute": 372,
+    "s3://raw/kafka_events": "refusé"
+  },
+  "job_flux": {
+    "consumption": 3,
+    "curated": "refusé"
+  },
+  "attendu": {
+    "lake-ingest": {
+      "raw": "LES",
+      "checkpoints": "LES"
+    },
+    "lake-staging": {
+      "raw": "L",
+      "staging": "LES",
+      "consumption/olist_quality": "LES",
+      "checkpoints": "LES"
+    },
+    "lake-curated": {
+      "staging": "L",
+      "curated": "LES",
+      "consumption/olist_sales_daily": "LES",
+      "consumption/sales_daily": "LES"
+    },
+    "lake-streaming": {
+      "consumption/orders_per_minute": "LES",
+      "consumption/alerts": "LES",
+      "consumption/warehouse_fill": "LES",
+      "consumption/payment_failures": "LES",
+      "consumption/payment_peaks": "LES",
+      "consumption/cart_sessions": "LES",
+      "checkpoints": "LES"
+    },
+    "lake-api": {
+      "consumption": "L"
+    },
+    "lake-exporter": {
+      "checkpoints": "L"
+    },
+    "lake-maintenance": {
+      "raw": "LES",
+      "staging": "LES",
+      "curated": "LES",
+      "consumption": "LES",
+      "checkpoints": "LES"
+    },
+    "analyst": {
+      "curated": "L",
+      "consumption": "L"
+    },
+    "lake-features": {
+      "curated": "L",
+      "consumption/features": "LES",
+      "consumption/reco": "LES"
+    }
+  },
+  "objets": {
+    "lake-ingest": {
+      "raw/kafka_events": "LES",
+      "raw/olist": "LES",
+      "staging/events": "",
+      "staging/olist": "",
+      "curated/olist": "",
+      "curated/events": "",
+      "consumption/orders_per_minute": "",
+      "consumption/alerts": "",
+      "consumption/warehouse_fill": "",
+      "consumption/payment_failures": "",
+      "consumption/payment_peaks": "",
+      "consumption/cart_sessions": "",
+      "consumption/olist_quality": "",
+      "consumption/olist_sales_daily": "",
+      "consumption/sales_daily": "",
+      "consumption/data_catalog": "",
+      "consumption/features/olist_products": "",
+      "consumption/reco/olist_evaluation": "",
+      "checkpoints/orders_per_minute": "LES"
+    },
+    "lake-staging": {
+      "raw/kafka_events": "L",
+      "raw/olist": "L",
+      "staging/events": "LES",
+      "staging/olist": "LES",
+      "curated/olist": "",
+      "curated/events": "",
+      "consumption/orders_per_minute": "",
+      "consumption/alerts": "",
+      "consumption/warehouse_fill": "",
+      "consumption/payment_failures": "",
+      "consumption/payment_peaks": "",
+      "consumption/cart_sessions": "",
+      "consumption/olist_quality": "LES",
+      "consumption/olist_sales_daily": "",
+      "consumption/sales_daily": "",
+      "consumption/data_catalog": "",
+      "consumption/features/olist_products": "",
+      "consumption/reco/olist_evaluation": "",
+      "checkpoints/orders_per_minute": "LES"
+    },
+    "lake-curated": {
+      "raw/kafka_events": "",
+      "raw/olist": "",
+      "staging/events": "L",
+      "staging/olist": "L",
+      "curated/olist": "LES",
+      "curated/events": "LES",
+      "consumption/orders_per_minute": "",
+      "consumption/alerts": "",
+      "consumption/warehouse_fill": "",
+      "consumption/payment_failures": "",
+      "consumption/payment_peaks": "",
+      "consumption/cart_sessions": "",
+      "consumption/olist_quality": "",
+      "consumption/olist_sales_daily": "LES",
+      "consumption/sales_daily": "LES",
+      "consumption/data_catalog": "",
+      "consumption/features/olist_products": "",
+      "consumption/reco/olist_evaluation": "",
+      "checkpoints/orders_per_minute": ""
+    },
+    "lake-streaming": {
+      "raw/kafka_events": "",
+      "raw/olist": "",
+      "staging/events": "",
+      "staging/olist": "",
+      "curated/olist": "",
+      "curated/events": "",
+      "consumption/orders_per_minute": "LES",
+      "consumption/alerts": "LES",
+      "consumption/warehouse_fill": "LES",
+      "consumption/payment_failures": "LES",
+      "consumption/payment_peaks": "LES",
+      "consumption/cart_sessions": "LES",
+      "consumption/olist_quality": "",
+      "consumption/olist_sales_daily": "",
+      "consumption/sales_daily": "",
+      "consumption/data_catalog": "",
+      "consumption/features/olist_products": "",
+      "consumption/reco/olist_evaluation": "",
+      "checkpoints/orders_per_minute": "LES"
+    },
+    "lake-api": {
+      "raw/kafka_events": "",
+      "raw/olist": "",
+      "staging/events": "",
+      "staging/olist": "",
+      "curated/olist": "",
+      "curated/events": "",
+      "consumption/orders_per_minute": "L",
+      "consumption/alerts": "L",
+      "consumption/warehouse_fill": "L",
+      "consumption/payment_failures": "L",
+      "consumption/payment_peaks": "L",
+      "consumption/cart_sessions": "L",
+      "consumption/olist_quality": "L",
+      "consumption/olist_sales_daily": "L",
+      "consumption/sales_daily": "L",
+      "consumption/data_catalog": "L",
+      "consumption/features/olist_products": "L",
+      "consumption/reco/olist_evaluation": "L",
+      "checkpoints/orders_per_minute": ""
+    },
+    "lake-exporter": {
+      "raw/kafka_events": "",
+      "raw/olist": "",
+      "staging/events": "",
+      "staging/olist": "",
+      "curated/olist": "",
+      "curated/events": "",
+      "consumption/orders_per_minute": "",
+      "consumption/alerts": "",
+      "consumption/warehouse_fill": "",
+      "consumption/payment_failures": "",
+      "consumption/payment_peaks": "",
+      "consumption/cart_sessions": "",
+      "consumption/olist_quality": "",
+      "consumption/olist_sales_daily": "",
+      "consumption/sales_daily": "",
+      "consumption/data_catalog": "",
+      "consumption/features/olist_products": "",
+      "consumption/reco/olist_evaluation": "",
+      "checkpoints/orders_per_minute": "L"
+    },
+    "lake-maintenance": {
+      "raw/kafka_events": "LES",
+      "raw/olist": "LES",
+      "staging/events": "LES",
+      "staging/olist": "LES",
+      "curated/olist": "LES",
+      "curated/events": "LES",
+      "consumption/orders_per_minute": "LES",
+      "consumption/alerts": "LES",
+      "consumption/warehouse_fill": "LES",
+      "consumption/payment_failures": "LES",
+      "consumption/payment_peaks": "LES",
+      "consumption/cart_sessions": "LES",
+      "consumption/olist_quality": "LES",
+      "consumption/olist_sales_daily": "LES",
+      "consumption/sales_daily": "LES",
+      "consumption/data_catalog": "LES",
+      "consumption/features/olist_products": "LES",
+      "consumption/reco/olist_evaluation": "LES",
+      "checkpoints/orders_per_minute": "LES"
+    },
+    "analyst": {
+      "raw/kafka_events": "",
+      "raw/olist": "",
+      "staging/events": "",
+      "staging/olist": "",
+      "curated/olist": "L",
+      "curated/events": "L",
+      "consumption/orders_per_minute": "L",
+      "consumption/alerts": "L",
+      "consumption/warehouse_fill": "L",
+      "consumption/payment_failures": "L",
+      "consumption/payment_peaks": "L",
+      "consumption/cart_sessions": "L",
+      "consumption/olist_quality": "L",
+      "consumption/olist_sales_daily": "L",
+      "consumption/sales_daily": "L",
+      "consumption/data_catalog": "L",
+      "consumption/features/olist_products": "L",
+      "consumption/reco/olist_evaluation": "L",
+      "checkpoints/orders_per_minute": ""
+    },
+    "lake-features": {
+      "raw/kafka_events": "",
+      "raw/olist": "",
+      "staging/events": "",
+      "staging/olist": "",
+      "curated/olist": "L",
+      "curated/events": "L",
+      "consumption/orders_per_minute": "",
+      "consumption/alerts": "",
+      "consumption/warehouse_fill": "",
+      "consumption/payment_failures": "",
+      "consumption/payment_peaks": "",
+      "consumption/cart_sessions": "",
+      "consumption/olist_quality": "",
+      "consumption/olist_sales_daily": "",
+      "consumption/sales_daily": "",
+      "consumption/data_catalog": "",
+      "consumption/features/olist_products": "LES",
+      "consumption/reco/olist_evaluation": "LES",
+      "checkpoints/orders_per_minute": ""
+    }
+  },
+  "listes": {
+    "lake-ingest": {
+      "raw": true,
+      "staging": false,
+      "curated": false,
+      "consumption": false,
+      "checkpoints": true
+    },
+    "lake-staging": {
+      "raw": true,
+      "staging": true,
+      "curated": false,
+      "consumption": true,
+      "checkpoints": true
+    },
+    "lake-curated": {
+      "raw": false,
+      "staging": true,
+      "curated": true,
+      "consumption": true,
+      "checkpoints": false
+    },
+    "lake-streaming": {
+      "raw": false,
+      "staging": false,
+      "curated": false,
+      "consumption": true,
+      "checkpoints": true
+    },
+    "lake-api": {
+      "raw": false,
+      "staging": false,
+      "curated": false,
+      "consumption": true,
+      "checkpoints": false
+    },
+    "lake-exporter": {
+      "raw": false,
+      "staging": false,
+      "curated": false,
+      "consumption": false,
+      "checkpoints": true
+    },
+    "lake-maintenance": {
+      "raw": true,
+      "staging": true,
+      "curated": true,
+      "consumption": true,
+      "checkpoints": true
+    },
+    "analyst": {
+      "raw": false,
+      "staging": false,
+      "curated": true,
+      "consumption": true,
+      "checkpoints": false
+    },
+    "lake-features": {
+      "raw": false,
+      "staging": false,
+      "curated": true,
+      "consumption": true,
+      "checkpoints": false
+    }
+  },
+  "anonyme": {
+    "lister un bucket": 403,
+    "lire un objet": 403,
+    "écrire un objet": 403
+  },
+  "temoins_restants": 0,
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "minio",
+      "code": 0
+    },
+    {
+      "etape": "comptes",
+      "code": 0
+    },
+    {
+      "etape": "journal-comptes",
+      "code": 0
+    },
+    {
+      "etape": "config",
+      "code": 0
+    },
+    {
+      "etape": "api",
+      "code": 0
+    },
+    {
+      "etape": "job-flux",
+      "code": 0
+    },
+    {
+      "etape": "matrice",
+      "code": 0
+    }
+  ]
+}

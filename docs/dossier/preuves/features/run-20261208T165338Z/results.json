@@ -1,0 +1,457 @@
+{
+  "execution_utc": "20261208T165338Z",
+  "etat": "OK",
+  "controles": [
+    {
+      "controle": "le job features-olist passe ses 6 contrôles",
+      "ok": true
+    },
+    {
+      "controle": "olist_products identique au recalcul depuis les CSV (339143 lignes, 25 instantanés)",
+      "ok": true
+    },
+    {
+      "controle": "olist_copurchase identique au recalcul depuis les CSV (76502 lignes)",
+      "ok": true
+    },
+    {
+      "controle": "contre-épreuve : des instantanés qui voient un jour de trop sont détectés",
+      "ok": true
+    },
+    {
+      "controle": "l'API Dashboard (compte lake-api) lit les variables et les co-achats d'un produit, p95 < 500 ms",
+      "ok": true
+    }
+  ],
+  "job": [
+    "features OK produits du dernier instantané = produits vendus valeur=32729 attendu=32729",
+    "features OK commandes du dernier instantané = lignes (commande, produit) vendues valeur=101953 attendu=101953",
+    "features OK produits présents avant leur première vente valeur=0 attendu=0",
+    "features OK fenêtres 30 j ≤ 90 j ≤ 365 j ≤ total valeur=0 attendu=0",
+    "features OK total d'un produit en baisse d'un instantané au suivant valeur=0 attendu=0",
+    "features OK paires dont le produit manque à l'instantané valeur=0 attendu=0",
+    "features instantané 2016-10-01 produits=3 paires=2",
+    "features instantané 2016-11-01 produits=261 paires=60",
+    "features instantané 2016-12-01 produits=261 paires=60",
+    "features instantané 2017-01-01 produits=262 paires=60",
+    "features instantané 2017-02-01 produits=841 paires=156",
+    "features instantané 2017-03-01 produits=1899 paires=300",
+    "features instantané 2017-04-01 produits=3235 paires=492",
+    "features instantané 2017-05-01 produits=4342 paires=642",
+    "features instantané 2017-06-01 produits=5897 paires=924",
+    "features instantané 2017-07-01 produits=6978 paires=1180",
+    "features instantané 2017-08-01 produits=8370 paires=1528",
+    "features instantané 2017-09-01 produits=9957 paires=1910",
+    "features instantané 2017-10-01 produits=11462 paires=2228",
+    "features instantané 2017-11-01 produits=13076 paires=2702",
+    "features instantané 2017-12-01 produits=15681 paires=3408",
+    "features instantané 2018-01-01 produits=17324 paires=3852",
+    "features instantané 2018-02-01 produits=19293 paires=4440",
+    "features instantané 2018-03-01 produits=20967 paires=4716",
+    "features instantané 2018-04-01 produits=22791 paires=5190",
+    "features instantané 2018-05-01 produits=24831 paires=5800",
+    "features instantané 2018-06-01 produits=26708 paires=6380",
+    "features instantané 2018-07-01 produits=28606 paires=6884",
+    "features instantané 2018-08-01 produits=30640 paires=7372",
+    "features instantané 2018-09-01 produits=32729 paires=8108",
+    "features instantané 2018-10-01 produits=32729 paires=8108",
+    "features instantanés=25 de 2016-10-01 à 2018-10-01 tables=s3a://consumption/features/olist_products,s3a://consumption/features/olist_copurchase"
+  ],
+  "recalcul": {
+    "instantanes": [
+      "2016-10-01",
+      "2016-11-01",
+      "2016-12-01",
+      "2017-01-01",
+      "2017-02-01",
+      "2017-03-01",
+      "2017-04-01",
+      "2017-05-01",
+      "2017-06-01",
+      "2017-07-01",
+      "2017-08-01",
+      "2017-09-01",
+      "2017-10-01",
+      "2017-11-01",
+      "2017-12-01",
+      "2018-01-01",
+      "2018-02-01",
+      "2018-03-01",
+      "2018-04-01",
+      "2018-05-01",
+      "2018-06-01",
+      "2018-07-01",
+      "2018-08-01",
+      "2018-09-01",
+      "2018-10-01"
+    ],
+    "commandes_ventes": 98199,
+    "lignes_commande_produit": 101953,
+    "produits": {
+      "attendues": 339143,
+      "lake": 339143,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemples_absentes": [],
+      "exemples_en_trop": [],
+      "exemples_differentes": []
+    },
+    "paires": {
+      "attendues": 76502,
+      "lake": 76502,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemples_absentes": [],
+      "exemples_en_trop": [],
+      "exemples_differentes": []
+    },
+    "contre_epreuve": {
+      "produits": {
+        "attendues": 339143,
+        "lake": 340134,
+        "absentes": 0,
+        "en_trop": 991,
+        "differentes": 8297,
+        "exemples_absentes": [],
+        "exemples_en_trop": [
+          [
+            "2017-02-01",
+            "093be8c4566a25d70e577faa3539d7d3"
+          ],
+          [
+            "2017-02-01",
+            "095cb863f2b04911455ad33f5177062e"
+          ],
+          [
+            "2017-02-01",
+            "0fa8853b873ba06e7d27385fbb1411ca"
+          ],
+          [
+            "2017-02-01",
+            "147df4d924f569e480fbd77099707f08"
+          ],
+          [
+            "2017-02-01",
+            "1750753e77dc38c4afe6fc90f02c39bc"
+          ]
+        ],
+        "exemples_differentes": [
+          {
+            "cle": [
+              "2017-01-01",
+              "3ae08df6bcbfe23586dd431c40bddbb7"
+            ],
+            "attendu": [
+              "watches_gifts",
+              2990,
+              0,
+              1,
+              1,
+              1,
+              "2016-10-03T12:44:50"
+            ],
+            "obtenu": [
+              "watches_gifts",
+              2990,
+              0,
+              0,
+              1,
+              1,
+              "2016-10-03T12:44:50"
+            ]
+          },
+          {
+            "cle": [
+              "2017-01-01",
+              "fd7fd78fd3cbc1b0a6370a7909c0a629"
+            ],
+            "attendu": [
+              "sports_leisure",
+              2190,
+              0,
+              1,
+              1,
+              1,
+              "2016-10-03T19:56:50"
+            ],
+            "obtenu": [
+              "sports_leisure",
+              2190,
+              0,
+              0,
+              1,
+              1,
+              "2016-10-03T19:56:50"
+            ]
+          },
+          {
+            "cle": [
+              "2017-02-01",
+              "027cdd14a677a5834bc67a9789db5021"
+            ],
+            "attendu": [
+              "perfumery",
+              9847,
+              6,
+              6,
+              7,
+              7,
+              "2016-10-06T20:42:49"
+            ],
+            "obtenu": [
+              "perfumery",
+              9865,
+              7,
+              7,
+              8,
+              8,
+              "2016-10-06T20:42:49"
+            ]
+          },
+          {
+            "cle": [
+              "2017-02-01",
+              "25a1c5b2e0ccbf703cb7b69ffebfaf38"
+            ],
+            "attendu": [
+              "garden_tools",
+              4800,
+              1,
+              1,
+              1,
+              1,
+              "2017-01-24T10:52:34"
+            ],
+            "obtenu": [
+              "garden_tools",
+              4800,
+              3,
+              3,
+              3,
+              3,
+              "2017-01-24T10:52:34"
+            ]
+          },
+          {
+            "cle": [
+              "2017-02-01",
+              "3ba2b0de14984ce8f072c58be8d701dd"
+            ],
+            "attendu": [
+              "toys",
+              10499,
+              2,
+              2,
+              2,
+              2,
+              "2017-01-22T17:41:21"
+            ],
+            "obtenu": [
+              "toys",
+              10499,
+              3,
+              3,
+              3,
+              3,
+              "2017-01-22T17:41:21"
+            ]
+          }
+        ]
+      },
+      "paires": {
+        "attendues": 76502,
+        "lake": 76728,
+        "absentes": 0,
+        "en_trop": 226,
+        "differentes": 14,
+        "exemples_absentes": [],
+        "exemples_en_trop": [
+          [
+            "2017-03-01",
+            "4374f5c6e8ab35133a8dbc5517ec0388",
+            "fad4c004f68304a86535ea71c79cfaa4"
+          ],
+          [
+            "2017-03-01",
+            "62874f62bbdeec35f7cd827b1716c47e",
+            "a4e61cf10d2c48246eb1f9cb56af1e79"
+          ],
+          [
+            "2017-03-01",
+            "62874f62bbdeec35f7cd827b1716c47e",
+            "fbf19c12a50f1467bcae50364475ca26"
+          ],
+          [
+            "2017-03-01",
+            "72a30483855e2eafc67aee5dc2560482",
+            "ecbe1ef7e2903ff8b1d704ba78fa264d"
+          ],
+          [
+            "2017-03-01",
+            "98d61056e0568ba048e5d78038790e77",
+            "a50acd33ba7a8da8e9db65094fa990a4"
+          ]
+        ],
+        "exemples_differentes": [
+          {
+            "cle": [
+              "2017-06-01",
+              "3ce943997ff85cad84ec6770b35d6bcd",
+              "b7d94dc0640c7025dc8e3b46b52d8239"
+            ],
+            "attendu": 2,
+            "obtenu": 3
+          },
+          {
+            "cle": [
+              "2017-06-01",
+              "b7d94dc0640c7025dc8e3b46b52d8239",
+              "3ce943997ff85cad84ec6770b35d6bcd"
+            ],
+            "attendu": 2,
+            "obtenu": 3
+          },
+          {
+            "cle": [
+              "2017-07-01",
+              "4fcb3d9a5f4871e8362dfedbdb02b064",
+              "f4f67ccaece962d013a4e1d7dc3a61f7"
+            ],
+            "attendu": 10,
+            "obtenu": 11
+          },
+          {
+            "cle": [
+              "2017-07-01",
+              "f4f67ccaece962d013a4e1d7dc3a61f7",
+              "4fcb3d9a5f4871e8362dfedbdb02b064"
+            ],
+            "attendu": 10,
+            "obtenu": 11
+          },
+          {
+            "cle": [
+              "2017-10-01",
+              "368c6c730842d78016ad823897a372db",
+              "b0961721fd839e9982420e807758a2a6"
+            ],
+            "attendu": 1,
+            "obtenu": 2
+          }
+        ]
+      }
+    },
+    "coupures": {
+      "2018-03-01": {
+        "produits": 20967,
+        "paires": 4716,
+        "produits_avec_co_achat": 3009
+      },
+      "2018-06-01": {
+        "produits": 26708,
+        "paires": 6380,
+        "produits_avec_co_achat": 3967
+      }
+    },
+    "exemple": {
+      "cle": [
+        "2018-06-01",
+        "00066f42aeeb9f3007548bb9d3f33c38"
+      ],
+      "lake": [
+        "perfumery",
+        10165,
+        1,
+        1,
+        1,
+        1,
+        "2018-05-20T21:45:21"
+      ],
+      "recalcul": [
+        "perfumery",
+        10165,
+        1,
+        1,
+        1,
+        1,
+        "2018-05-20T21:45:21"
+      ]
+    }
+  },
+  "lecture_api": {
+    "versions": {
+      "olist_products": 1,
+      "olist_copurchase": 1
+    },
+    "ouverture_ms": {
+      "olist_products": 89.3,
+      "olist_copurchase": 8.4
+    },
+    "instantane": "2018-10-01",
+    "lectures": 200,
+    "produits_avec_co_achat": 30,
+    "p50_ms": 27.3,
+    "p95_ms": 31.6,
+    "max_ms": 46.5,
+    "exemple": {
+      "produit": {
+        "as_of": "2018-10-01",
+        "product_id": "c25174e1e4fd7fe5c3420869d61fe2a6",
+        "category": "toys",
+        "avg_price_cents": 5164,
+        "orders_30d": 0,
+        "orders_90d": 0,
+        "orders_365d": 7,
+        "orders_total": 11,
+        "first_sale_ts": "2017-05-18 13:58:08+00:00",
+        "currency": "BRL",
+        "curated_run_ts": "2026-12-03 23:50:41.127868+00:00",
+        "computed_at": "2026-12-08 16:53:54.630807+00:00"
+      },
+      "co_achats": [
+        {
+          "as_of": "2018-10-01",
+          "product_id": "c25174e1e4fd7fe5c3420869d61fe2a6",
+          "other_product_id": "a9f480bfc49f0b85e8394e1cdf685b4e",
+          "orders": 1,
+          "curated_run_ts": "2026-12-03 23:50:41.127868+00:00",
+          "computed_at": "2026-12-08 16:53:54.630807+00:00"
+        }
+      ]
+    }
+  },
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0,
+      "secondes": 1.0
+    },
+    {
+      "etape": "minio",
+      "code": 0,
+      "secondes": 0.3
+    },
+    {
+      "etape": "comptes",
+      "code": 0,
+      "secondes": 1.7
+    },
+    {
+      "etape": "job",
+      "code": 0,
+      "secondes": 24.1
+    },
+    {
+      "etape": "recalcul",
+      "code": 0,
+      "secondes": 37.4
+    },
+    {
+      "etape": "lecture-api",
+      "code": 0,
+      "secondes": 6.8
+    }
+  ]
+}

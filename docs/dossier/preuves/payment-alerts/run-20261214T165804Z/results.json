@@ -1,0 +1,919 @@
+{
+  "execution_utc": "20261214T165804Z",
+  "seuil_par_minute": 100,
+  "mesure": {
+    "count": 480,
+    "rate": 2,
+    "failure-burst": "150:240"
+  },
+  "rafale": {
+    "count": 10000,
+    "rate": 0,
+    "seed": 75
+  },
+  "doublons": 0.05,
+  "paiements_republies": 0.05,
+  "arret_apres_s": 100,
+  "duree_panne_s": 10,
+  "sondeur_s": 0.2,
+  "phases": [
+    {
+      "nom": "spark-ref",
+      "refus_ecrits_par": "spark",
+      "lot_s": 2,
+      "graine": 71,
+      "prefixe": "consumption/preuve-paiements/20261214T165804Z/spark-ref",
+      "reglages_demandes": {
+        "PAYMENTS_CACHE_BATCH": "false",
+        "PAYMENTS_DELTA_CHECKPOINT_INTERVAL": "10",
+        "PAYMENTS_AUTOCOMPACT_MIN_FILES": "50"
+      },
+      "reglages_lus": {
+        "PAYMENTS_CACHE_BATCH": "False",
+        "PAYMENTS_DELTA_CHECKPOINT_INTERVAL": "10",
+        "PAYMENTS_AUTOCOMPACT_MIN_FILES": "50"
+      },
+      "etapes_lots": {
+        "payment_failures": {
+          "lots": 121,
+          "ecriture_ms": {
+            "p50": 1235,
+            "p90": 1970,
+            "max": 3857
+          },
+          "lots_lents": 11,
+          "etat_ms_p50": 113,
+          "offsets_ms_p50": 45
+        },
+        "payment_peaks": {
+          "lots": 121,
+          "ecriture_ms": {
+            "p50": 1312,
+            "p90": 2065,
+            "max": 3352
+          },
+          "lots_lents": 13,
+          "etat_ms_p50": 215,
+          "offsets_ms_p50": 45
+        }
+      },
+      "lignes_refus_spark": null,
+      "journal_delta": {
+        "payment_failures": {
+          "versions": 125,
+          "operations": {
+            "WRITE": 118,
+            "OPTIMIZE": 4,
+            "SET TBLPROPERTIES": 2,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 12,
+          "fichiers_actifs": 27,
+          "proprietes": {
+            "delta.autoOptimize.autoCompact": "true",
+            "delta.checkpointInterval": "10"
+          }
+        },
+        "payment_peaks": {
+          "versions": 126,
+          "operations": {
+            "WRITE": 121,
+            "OPTIMIZE": 2,
+            "SET TBLPROPERTIES": 2,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 12,
+          "fichiers_actifs": 24,
+          "proprietes": {
+            "delta.autoOptimize.autoCompact": "true",
+            "delta.checkpointInterval": "10"
+          }
+        }
+      },
+      "reference": {
+        "messages_attendus": 537,
+        "messages_lus": 537,
+        "paiements": 480,
+        "refus_republies": 18,
+        "minutes_au_seuil": 0
+      },
+      "refus_attendus": 359,
+      "refus_table": 359,
+      "lignes_refus": 359,
+      "pics_attendus": {
+        "pic_echecs_paiement:2026-12-14T17:00Z": 120
+      },
+      "pics_table": {
+        "pic_echecs_paiement:2026-12-14T17:00Z": 120
+      },
+      "minutes_rafale": null,
+      "delai_evenement_api_s": {
+        "n": 359,
+        "p50": 2.61,
+        "p95": 3.56,
+        "p99": 4.05,
+        "max": 5.4
+      },
+      "delai_envoi_kafka_api_s": {
+        "n": 359,
+        "p50": 2.6,
+        "p95": 3.55,
+        "p99": 4.04,
+        "max": 5.4
+      },
+      "jamais_vues": 0,
+      "appels_api_ms": {
+        "n": 1287,
+        "p50": 130.6,
+        "p95": 223.5,
+        "p99": 261.5,
+        "max": 327.2
+      },
+      "lots_avec_donnees": 121,
+      "duree_lots_ms": {
+        "n": 121,
+        "p50": 1299,
+        "p95": 2297,
+        "p99": 3497,
+        "max": 3915
+      },
+      "reprise": null,
+      "debit": null,
+      "ok": {
+        "kafka": true,
+        "egal_spark": true,
+        "reglages": true,
+        "refus": true,
+        "minutes": true,
+        "gravites": true,
+        "api": true,
+        "reprise": true,
+        "rafale": true,
+        "contre_epreuves": true,
+        "scenario": true
+      }
+    },
+    {
+      "nom": "spark-leviers",
+      "refus_ecrits_par": "spark",
+      "lot_s": 2,
+      "graine": 76,
+      "prefixe": "consumption/preuve-paiements/20261214T165804Z/spark-leviers",
+      "reglages_demandes": {
+        "PAYMENTS_CACHE_BATCH": "true",
+        "PAYMENTS_DELTA_CHECKPOINT_INTERVAL": "100",
+        "PAYMENTS_AUTOCOMPACT_MIN_FILES": "200"
+      },
+      "reglages_lus": {
+        "PAYMENTS_CACHE_BATCH": "True",
+        "PAYMENTS_DELTA_CHECKPOINT_INTERVAL": "100",
+        "PAYMENTS_AUTOCOMPACT_MIN_FILES": "200"
+      },
+      "etapes_lots": {
+        "payment_failures": {
+          "lots": 121,
+          "ecriture_ms": {
+            "p50": 1260,
+            "p90": 1339,
+            "max": 3249
+          },
+          "lots_lents": 3,
+          "etat_ms_p50": 80,
+          "offsets_ms_p50": 48
+        },
+        "payment_peaks": {
+          "lots": 121,
+          "ecriture_ms": {
+            "p50": 1304,
+            "p90": 1397,
+            "max": 3143
+          },
+          "lots_lents": 2,
+          "etat_ms_p50": 149,
+          "offsets_ms_p50": 47
+        }
+      },
+      "lignes_refus_spark": null,
+      "journal_delta": {
+        "payment_failures": {
+          "versions": 114,
+          "operations": {
+            "WRITE": 109,
+            "OPTIMIZE": 2,
+            "SET TBLPROPERTIES": 2,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 1,
+          "fichiers_actifs": 38,
+          "proprietes": {
+            "delta.autoOptimize.autoCompact": "true",
+            "delta.checkpointInterval": "100"
+          }
+        },
+        "payment_peaks": {
+          "versions": 124,
+          "operations": {
+            "WRITE": 121,
+            "SET TBLPROPERTIES": 2,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 1,
+          "fichiers_actifs": 121,
+          "proprietes": {
+            "delta.autoOptimize.autoCompact": "true",
+            "delta.checkpointInterval": "100"
+          }
+        }
+      },
+      "reference": {
+        "messages_attendus": 521,
+        "messages_lus": 521,
+        "paiements": 480,
+        "refus_republies": 18,
+        "minutes_au_seuil": 0
+      },
+      "refus_attendus": 356,
+      "refus_table": 356,
+      "lignes_refus": 356,
+      "pics_attendus": {
+        "pic_echecs_paiement:2026-12-14T17:05Z": 120
+      },
+      "pics_table": {
+        "pic_echecs_paiement:2026-12-14T17:05Z": 120
+      },
+      "minutes_rafale": null,
+      "delai_evenement_api_s": {
+        "n": 356,
+        "p50": 2.52,
+        "p95": 3.39,
+        "p99": 3.62,
+        "max": 4.28
+      },
+      "delai_envoi_kafka_api_s": {
+        "n": 356,
+        "p50": 2.51,
+        "p95": 3.38,
+        "p99": 3.61,
+        "max": 4.27
+      },
+      "jamais_vues": 0,
+      "appels_api_ms": {
+        "n": 1003,
+        "p50": 208.3,
+        "p95": 473.5,
+        "p99": 609.9,
+        "max": 722.9
+      },
+      "lots_avec_donnees": 121,
+      "duree_lots_ms": {
+        "n": 121,
+        "p50": 1324,
+        "p95": 1457,
+        "p99": 2423,
+        "max": 3305
+      },
+      "reprise": null,
+      "debit": null,
+      "ok": {
+        "kafka": true,
+        "egal_spark": true,
+        "reglages": true,
+        "refus": true,
+        "minutes": true,
+        "gravites": true,
+        "api": true,
+        "reprise": true,
+        "rafale": true,
+        "contre_epreuves": true,
+        "scenario": true
+      }
+    },
+    {
+      "nom": "consommateur",
+      "refus_ecrits_par": "consommateur",
+      "lot_s": 2,
+      "graine": 77,
+      "prefixe": "consumption/preuve-paiements/20261214T165804Z/consommateur",
+      "reglages_demandes": {},
+      "reglages_lus": {
+        "PAYMENTS_CACHE_BATCH": "False",
+        "PAYMENTS_DELTA_CHECKPOINT_INTERVAL": "defaut",
+        "PAYMENTS_AUTOCOMPACT_MIN_FILES": "defaut"
+      },
+      "etapes_lots": {
+        "payment_failures": {
+          "lots": 479,
+          "ecriture_ms": {
+            "p50": 29,
+            "p90": 66,
+            "max": 216
+          },
+          "lots_lents": 0,
+          "etat_ms_p50": 0,
+          "offsets_ms_p50": 1
+        },
+        "payment_peaks": {
+          "lots": 121,
+          "ecriture_ms": {
+            "p50": 1329,
+            "p90": 2054,
+            "max": 3303
+          },
+          "lots_lents": 14,
+          "etat_ms_p50": 217,
+          "offsets_ms_p50": 46
+        }
+      },
+      "lignes_refus_spark": 347,
+      "journal_delta": {
+        "payment_failures": {
+          "versions": 366,
+          "operations": {
+            "WRITE": 347,
+            "OPTIMIZE": 18,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 3,
+          "fichiers_actifs": 5,
+          "proprietes": {
+            "delta.autoOptimize.autoCompact": "true"
+          }
+        },
+        "payment_peaks": {
+          "versions": 125,
+          "operations": {
+            "WRITE": 121,
+            "OPTIMIZE": 2,
+            "SET TBLPROPERTIES": 1,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 12,
+          "fichiers_actifs": 23,
+          "proprietes": {
+            "delta.autoOptimize.autoCompact": "true"
+          }
+        }
+      },
+      "reference": {
+        "messages_attendus": 526,
+        "messages_lus": 526,
+        "paiements": 480,
+        "refus_republies": 12,
+        "minutes_au_seuil": 0
+      },
+      "refus_attendus": 347,
+      "refus_table": 347,
+      "lignes_refus": 347,
+      "pics_attendus": {
+        "pic_echecs_paiement:2026-12-14T17:09Z": 119,
+        "pic_echecs_paiement:2026-12-14T17:10Z": 120
+      },
+      "pics_table": {
+        "pic_echecs_paiement:2026-12-14T17:09Z": 119,
+        "pic_echecs_paiement:2026-12-14T17:10Z": 120
+      },
+      "minutes_rafale": null,
+      "delai_evenement_api_s": {
+        "n": 347,
+        "p50": 0.29,
+        "p95": 0.42,
+        "p99": 0.45,
+        "max": 0.55
+      },
+      "delai_envoi_kafka_api_s": {
+        "n": 347,
+        "p50": 0.28,
+        "p95": 0.41,
+        "p99": 0.45,
+        "max": 0.54
+      },
+      "jamais_vues": 0,
+      "appels_api_ms": {
+        "n": 1305,
+        "p50": 99.0,
+        "p95": 168.7,
+        "p99": 204.0,
+        "max": 278.3
+      },
+      "lots_avec_donnees": 479,
+      "duree_lots_ms": {
+        "n": 479,
+        "p50": 31,
+        "p95": 81,
+        "p99": 166,
+        "max": 218
+      },
+      "reprise": null,
+      "debit": null,
+      "ok": {
+        "kafka": true,
+        "egal_spark": true,
+        "reglages": true,
+        "refus": true,
+        "minutes": true,
+        "gravites": true,
+        "api": true,
+        "reprise": true,
+        "rafale": true,
+        "contre_epreuves": true,
+        "scenario": true
+      }
+    },
+    {
+      "nom": "consommateur-arret",
+      "refus_ecrits_par": "consommateur",
+      "lot_s": 2,
+      "graine": 72,
+      "prefixe": "consumption/preuve-paiements/20261214T165804Z/consommateur-arret",
+      "reglages_demandes": {},
+      "reglages_lus": {
+        "PAYMENTS_CACHE_BATCH": "False",
+        "PAYMENTS_DELTA_CHECKPOINT_INTERVAL": "defaut",
+        "PAYMENTS_AUTOCOMPACT_MIN_FILES": "defaut"
+      },
+      "etapes_lots": {
+        "payment_failures": {
+          "lots": 456,
+          "ecriture_ms": {
+            "p50": 27,
+            "p90": 63,
+            "max": 188
+          },
+          "lots_lents": 0,
+          "etat_ms_p50": 0,
+          "offsets_ms_p50": 1
+        },
+        "payment_peaks": {
+          "lots": 98,
+          "ecriture_ms": {
+            "p50": 1990,
+            "p90": 2796,
+            "max": 4550
+          },
+          "lots_lents": 48,
+          "etat_ms_p50": 228,
+          "offsets_ms_p50": 47
+        }
+      },
+      "lignes_refus_spark": 5739,
+      "journal_delta": {
+        "payment_failures": {
+          "versions": 396,
+          "operations": {
+            "WRITE": 376,
+            "OPTIMIZE": 19,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 3,
+          "fichiers_actifs": 15,
+          "proprietes": {
+            "delta.autoOptimize.autoCompact": "true"
+          }
+        },
+        "payment_peaks": {
+          "versions": 155,
+          "operations": {
+            "OPTIMIZE": 52,
+            "WRITE": 101,
+            "SET TBLPROPERTIES": 1,
+            "CREATE TABLE": 1
+          },
+          "checkpoints": 15,
+          "fichiers_actifs": 1,
+          "proprietes": {
+            "delta.autoOptimize.autoCompact": "true"
+          }
+        }
+      },
+      "reference": {
+        "messages_attendus": 11700,
+        "messages_lus": 11700,
+        "paiements": 10681,
+        "refus_republies": 292,
+        "minutes_au_seuil": 1
+      },
+      "refus_attendus": 5739,
+      "refus_table": 5739,
+      "lignes_refus": 5739,
+      "pics_attendus": {
+        "pic_echecs_paiement:2026-12-14T17:14Z": 120,
+        "pic_echecs_paiement:2026-12-14T17:15Z": 107,
+        "pic_echecs_paiement:2026-12-14T17:18Z": 101,
+        "pic_echecs_paiement:2026-12-14T17:19Z": 5163
+      },
+      "pics_table": {
+        "pic_echecs_paiement:2026-12-14T17:14Z": 120,
+        "pic_echecs_paiement:2026-12-14T17:15Z": 107,
+        "pic_echecs_paiement:2026-12-14T17:18Z": 101,
+        "pic_echecs_paiement:2026-12-14T17:19Z": 5163
+      },
+      "minutes_rafale": "2026-12-14T17:19Z",
+      "delai_evenement_api_s": {
+        "n": 332,
+        "p50": 0.28,
+        "p95": 0.4,
+        "p99": 0.46,
+        "max": 0.47
+      },
+      "delai_envoi_kafka_api_s": {
+        "n": 332,
+        "p50": 0.27,
+        "p95": 0.4,
+        "p99": 0.45,
+        "max": 0.46
+      },
+      "jamais_vues": 0,
+      "appels_api_ms": {
+        "n": 2046,
+        "p50": 98.1,
+        "p95": 158.2,
+        "p99": 583.0,
+        "max": 747.1
+      },
+      "lots_avec_donnees": 480,
+      "duree_lots_ms": {
+        "n": 480,
+        "p50": 30.0,
+        "p95": 81,
+        "p99": 130,
+        "max": 189
+      },
+      "reprise": {
+        "refus_pendant_la_panne": 22,
+        "reprise_s": 0.86,
+        "interruption_s": 11.66
+      },
+      "debit": {
+        "messages_rafale": 10956,
+        "envoi_s": 1.4,
+        "rattrapage_s": 11.8,
+        "debit_bout_en_bout_msg_s": 932,
+        "lots_rafale": 22,
+        "plus_gros_lot": 500,
+        "debit_traitement_max_msg_s": 13236.0
+      },
+      "ok": {
+        "kafka": true,
+        "egal_spark": true,
+        "reglages": true,
+        "refus": true,
+        "minutes": true,
+        "gravites": true,
+        "api": true,
+        "reprise": true,
+        "rafale": true,
+        "contre_epreuves": true,
+        "scenario": true
+      }
+    }
+  ],
+  "verifications": [
+    {
+      "verification": "spark-ref : réglages lus par le job = réglages de la phase, intervalle de checkpoint posé sur les deux tables",
+      "ok": true
+    },
+    {
+      "verification": "spark-ref : messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "spark-ref : alertes de refus de la table = référence (montant par payment_id), une ligne par refus",
+      "ok": true
+    },
+    {
+      "verification": "spark-ref : paiements et refus par minute de la table = référence, pics = référence",
+      "ok": true
+    },
+    {
+      "verification": "spark-ref : gravité attention et seuil nul pour les refus, critique pour les pics",
+      "ok": true
+    },
+    {
+      "verification": "spark-ref : l'API sert les mêmes alertes que les tables",
+      "ok": true
+    },
+    {
+      "verification": "spark-ref : contre-épreuve, référence dédoublonnée par event_id différentes des tables",
+      "ok": true
+    },
+    {
+      "verification": "spark-ref : scénario avec des refus republiés, un pic",
+      "ok": true
+    },
+    {
+      "verification": "spark-leviers : réglages lus par le job = réglages de la phase, intervalle de checkpoint posé sur les deux tables",
+      "ok": true
+    },
+    {
+      "verification": "spark-leviers : messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "spark-leviers : alertes de refus de la table = référence (montant par payment_id), une ligne par refus",
+      "ok": true
+    },
+    {
+      "verification": "spark-leviers : paiements et refus par minute de la table = référence, pics = référence",
+      "ok": true
+    },
+    {
+      "verification": "spark-leviers : gravité attention et seuil nul pour les refus, critique pour les pics",
+      "ok": true
+    },
+    {
+      "verification": "spark-leviers : l'API sert les mêmes alertes que les tables",
+      "ok": true
+    },
+    {
+      "verification": "spark-leviers : contre-épreuve, référence dédoublonnée par event_id différentes des tables",
+      "ok": true
+    },
+    {
+      "verification": "spark-leviers : scénario avec des refus republiés, un pic",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : réglages lus par le job = réglages de la phase, intervalle de checkpoint posé sur les deux tables",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : alertes de refus de la table = référence (montant par payment_id), une ligne par refus",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : paiements et refus par minute de la table = référence, pics = référence",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : gravité attention et seuil nul pour les refus, critique pour les pics",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : l'API sert les mêmes alertes que les tables",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : contre-épreuve, référence dédoublonnée par event_id différentes des tables",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : scénario avec des refus republiés, un pic",
+      "ok": true
+    },
+    {
+      "verification": "consommateur : refus écrits par le consommateur = refus écrits à part par la requête Spark",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : réglages lus par le job = réglages de la phase, intervalle de checkpoint posé sur les deux tables",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : alertes de refus de la table = référence (montant par payment_id), une ligne par refus",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : paiements et refus par minute de la table = référence, pics = référence",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : gravité attention et seuil nul pour les refus, critique pour les pics",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : l'API sert les mêmes alertes que les tables (hors refus de la minute de la rafale de débit)",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : contre-épreuve, référence dédoublonnée par event_id et référence « ≥ seuil » différentes des tables",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : scénario avec des refus republiés, un pic et une minute au seuil pile",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : refus écrits par le consommateur = refus écrits à part par la requête Spark",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : job tué pendant l'envoi puis relancé, tous les refus de la panne servis ensuite",
+      "ok": true
+    },
+    {
+      "verification": "consommateur-arret : rafale de débit entièrement rattrapée",
+      "ok": true
+    }
+  ],
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "table-alertes-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "job-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "api-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-spark-ref-logs",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "tables-delta-spark-ref",
+      "code": 0
+    },
+    {
+      "etape": "table-alertes-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "job-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "api-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-spark-leviers-logs",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "tables-delta-spark-leviers",
+      "code": 0
+    },
+    {
+      "etape": "table-alertes-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "job-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "api-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-consommateur-logs",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-logs-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "tables-delta-consommateur",
+      "code": 0
+    },
+    {
+      "etape": "table-alertes-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "job-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "api-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "relance-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "producteur-mesure-consommateur-arret-logs",
+      "code": 0
+    },
+    {
+      "etape": "producteur-minute-100-refus",
+      "code": 0
+    },
+    {
+      "etape": "producteur-minute-101-refus",
+      "code": 0
+    },
+    {
+      "etape": "producteur-rafale",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "consommateur-logs-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-consommateur-arret",
+      "code": 0
+    },
+    {
+      "etape": "tables-delta-consommateur-arret",
+      "code": 0
+    }
+  ],
+  "statut": "OK"
+}

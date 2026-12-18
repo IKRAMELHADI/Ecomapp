@@ -1,0 +1,145 @@
+{
+  "execution_utc": "20261218T022501Z",
+  "seuil": 900,
+  "normal": {
+    "count": 900,
+    "rate": 5,
+    "seed": 41
+  },
+  "pic": {
+    "count": 2250,
+    "rate": 25,
+    "seed": 42
+  },
+  "doublons": 0.05,
+  "arret_apres_s": 30,
+  "duree_panne_s": 10,
+  "table": "consumption/preuve-alertes/20261218T022501Z/alerts",
+  "reference_kafka": {
+    "messages_attendus": 6576,
+    "messages_lus": 6576,
+    "commandes": 3150
+  },
+  "commandes_par_minute": {
+    "2026-12-18T02:25Z": 165,
+    "2026-12-18T02:26Z": 300,
+    "2026-12-18T02:27Z": 300,
+    "2026-12-18T02:28Z": 922,
+    "2026-12-18T02:29Z": 1463
+  },
+  "max_trafic_normal": 300,
+  "alertes_attendues": {
+    "pic_commandes:2026-12-18T02:28Z": 922,
+    "pic_commandes:2026-12-18T02:29Z": 1463
+  },
+  "alertes_table": {
+    "pic_commandes:2026-12-18T02:29Z": 1463,
+    "pic_commandes:2026-12-18T02:28Z": 922
+  },
+  "version_table": 5,
+  "delais": [
+    {
+      "alerte": "pic_commandes:2026-12-18T02:28Z",
+      "valeur": 922,
+      "seuil_franchi": "2026-12-18T02:28:59.124000+00:00",
+      "detection_s": 26.7,
+      "visible_api_s": 29.1
+    },
+    {
+      "alerte": "pic_commandes:2026-12-18T02:29Z",
+      "valeur": 1463,
+      "seuil_franchi": "2026-12-18T02:29:36.004000+00:00",
+      "detection_s": 4.9,
+      "visible_api_s": 6.6
+    }
+  ],
+  "verifications": [
+    {
+      "verification": "messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "aucune alerte pendant le trafic normal",
+      "ok": true
+    },
+    {
+      "verification": "au moins une minute au-delà du seuil pendant le pic",
+      "ok": true
+    },
+    {
+      "verification": "alertes de la table = minutes au-delà du seuil d'après Kafka, mêmes valeurs",
+      "ok": true
+    },
+    {
+      "verification": "une seule alerte par minute",
+      "ok": true
+    },
+    {
+      "verification": "l'API sert les mêmes alertes que la table",
+      "ok": true
+    },
+    {
+      "verification": "job tué pendant le pic puis relancé",
+      "ok": true
+    },
+    {
+      "verification": "retard entièrement rattrapé",
+      "ok": true
+    }
+  ],
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "infra",
+      "code": 0
+    },
+    {
+      "etape": "init",
+      "code": 0
+    },
+    {
+      "etape": "job",
+      "code": 0
+    },
+    {
+      "etape": "api",
+      "code": 0
+    },
+    {
+      "etape": "producteur-normal",
+      "code": 0
+    },
+    {
+      "etape": "producteur-pic",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "relance",
+      "code": 0
+    },
+    {
+      "etape": "producteur-pic-logs",
+      "code": 0
+    },
+    {
+      "etape": "job-logs",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka",
+      "code": 0
+    },
+    {
+      "etape": "table-delta",
+      "code": 0
+    }
+  ],
+  "statut": "OK"
+}

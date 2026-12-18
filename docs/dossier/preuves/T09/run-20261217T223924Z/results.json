@@ -1,0 +1,113 @@
+{
+  "execution_utc": "20261217T223924Z",
+  "parametres": {
+    "commandes": 3000,
+    "debit_par_s": 25,
+    "doublons": 0.1,
+    "republiees": 0.05,
+    "graine": 9,
+    "arret_apres_s": 30,
+    "duree_panne_s": 20,
+    "table": "s3a://consumption/t09/20261217T223924Z/orders_per_minute",
+    "checkpoint": "s3a://checkpoints/t09/20261217T223924Z"
+  },
+  "reference_kafka": {
+    "messages_attendus": 6747,
+    "messages_lus": 6747,
+    "invalides": 0,
+    "creees": 3000,
+    "refusees": 245,
+    "commandes": 2755,
+    "ca_cents": 19846140
+  },
+  "table_delta": {
+    "commandes": 2755,
+    "ca_cents": 19846140,
+    "fenetres": 3,
+    "lots_ecrits": 33,
+    "lots_distincts": 33
+  },
+  "pertes": 0,
+  "doublons_dans_la_table": 0,
+  "ca_identique": true,
+  "lot_reecrit": 0,
+  "dernier_lot_avant_arret": "15",
+  "premier_lot_apres_reprise": "16",
+  "lignes_rattrapees_premier_lot": 113,
+  "reprise_s": 26.2,
+  "lag_max": 2981,
+  "lag_final": 0,
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "infra",
+      "code": 0
+    },
+    {
+      "etape": "init",
+      "code": 0
+    },
+    {
+      "etape": "job",
+      "code": 0
+    },
+    {
+      "etape": "producteur",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal",
+      "code": 0
+    },
+    {
+      "etape": "relance",
+      "code": 0
+    },
+    {
+      "etape": "producteur-logs",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka",
+      "code": 0
+    },
+    {
+      "etape": "table-delta",
+      "code": 0
+    }
+  ],
+  "verifications": [
+    {
+      "verification": "Messages relus dans Kafka = messages attendus",
+      "ok": true
+    },
+    {
+      "verification": "Toute commande créée est confirmée ou refusée",
+      "ok": true
+    },
+    {
+      "verification": "Aucune commande perdue",
+      "ok": true
+    },
+    {
+      "verification": "Aucune commande comptée deux fois",
+      "ok": true
+    },
+    {
+      "verification": "Chiffre d'affaires identique à la référence",
+      "ok": true
+    },
+    {
+      "verification": "Aucun lot écrit deux fois dans Delta (txnVersion distincts)",
+      "ok": true
+    },
+    {
+      "verification": "Retard entièrement rattrapé (lag final = 0)",
+      "ok": true
+    }
+  ],
+  "statut": "OK"
+}

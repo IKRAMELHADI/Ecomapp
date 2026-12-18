@@ -1,0 +1,1115 @@
+{
+  "execution_utc": "20261216T171235Z",
+  "etat": "OK",
+  "controles": [
+    {
+      "controle": "le job reco-aquasave passe ses 6 contrôles",
+      "ok": true
+    },
+    {
+      "controle": "un seul instantané dans les tables",
+      "ok": true
+    },
+    {
+      "controle": "aquasave_recommendations identique au recalcul (96 lignes)",
+      "ok": true
+    },
+    {
+      "controle": "aquasave_products identique au recalcul (24 produits, 0 vendus sur la fenêtre)",
+      "ok": true
+    },
+    {
+      "controle": "textes et vecteurs identiques au recalcul depuis le fichier du catalogue (24)",
+      "ok": true
+    },
+    {
+      "controle": "voisins de la même catégorie : 35,4 %, au-dessus du hasard (13,0 %) et de chacun des 200 mélanges de fiches (au plus 26,0 %)",
+      "ok": true
+    },
+    {
+      "controle": "contre-épreuve : avec les fiches mélangées, les listes diffèrent de la table",
+      "ok": true
+    },
+    {
+      "controle": "l'API sert les 24 listes du recalcul, 4 produits actifs chacune",
+      "ok": true
+    },
+    {
+      "controle": "sans produit consulté : les produits populaires du recalcul, ou 503 s'il n'y en a pas",
+      "ok": true
+    },
+    {
+      "controle": "API : p95 < 500 ms sur 120 appels",
+      "ok": true
+    }
+  ],
+  "job": [
+    "reco OK produits avec variables = produits du catalogue valeur=24 attendu=24",
+    "reco OK produits avec vecteur = produits du catalogue valeur=24 attendu=24",
+    "reco OK produits sans leurs 4 voisins actifs valeur=0 attendu=0",
+    "reco OK produits qui se recommandent eux-mêmes valeur=0 attendu=0",
+    "reco OK produits recommandés deux fois au même produit valeur=0 attendu=0",
+    "reco OK produits recommandés inactifs ou absents du catalogue valeur=0 attendu=0",
+    "reco voisins=96 meme_categorie=35.4% hasard=13.0%",
+    "reco produits=24 actifs=24 vendus_sur_365j=0 lignes=similaire:96 liste_sans_produit=0",
+    "reco liste sans produit consulté vide : aucune commande confirmée en zone curated",
+    "reco modèle=similarite vecteurs=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 instantané=2026-12-17 tables=s3a://consumption/features/aquasave_products,s3a://consumption/features/aquasave_embeddings,s3a://consumption/reco/aquasave_recommendations,s3a://consumption/reco/aquasave_catalog"
+  ],
+  "recalcul": {
+    "instantanes": [
+      "2026-12-17"
+    ],
+    "produits": 24,
+    "actifs": 24,
+    "vendus": 0,
+    "listes": {
+      "attendues": 96,
+      "lake": 96,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0
+    },
+    "variables": {
+      "attendues": 24,
+      "lake": 24,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0
+    },
+    "vecteurs": {
+      "attendues": 24,
+      "lake": 24,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0
+    },
+    "statuts_identiques": true,
+    "meme_categorie": 0.3541666666666667,
+    "hasard": 0.13043478260869565,
+    "melanges": {
+      "essais": 200,
+      "moyenne": 0.130625,
+      "max": 0.2604166666666667
+    },
+    "contre_epreuve": {
+      "attendues": 96,
+      "lake": 96,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 96
+    },
+    "servies": {
+      "1001": [
+        [
+          1003,
+          "similaire"
+        ],
+        [
+          1004,
+          "similaire"
+        ],
+        [
+          1002,
+          "similaire"
+        ],
+        [
+          1010,
+          "similaire"
+        ]
+      ],
+      "1002": [
+        [
+          1010,
+          "similaire"
+        ],
+        [
+          1008,
+          "similaire"
+        ],
+        [
+          1005,
+          "similaire"
+        ],
+        [
+          1001,
+          "similaire"
+        ]
+      ],
+      "1003": [
+        [
+          1004,
+          "similaire"
+        ],
+        [
+          1001,
+          "similaire"
+        ],
+        [
+          1018,
+          "similaire"
+        ],
+        [
+          1015,
+          "similaire"
+        ]
+      ],
+      "1004": [
+        [
+          1003,
+          "similaire"
+        ],
+        [
+          1006,
+          "similaire"
+        ],
+        [
+          1018,
+          "similaire"
+        ],
+        [
+          1017,
+          "similaire"
+        ]
+      ],
+      "1005": [
+        [
+          1010,
+          "similaire"
+        ],
+        [
+          1008,
+          "similaire"
+        ],
+        [
+          1021,
+          "similaire"
+        ],
+        [
+          1002,
+          "similaire"
+        ]
+      ],
+      "1006": [
+        [
+          1004,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ],
+        [
+          1016,
+          "similaire"
+        ],
+        [
+          1012,
+          "similaire"
+        ]
+      ],
+      "1007": [
+        [
+          1012,
+          "similaire"
+        ],
+        [
+          1011,
+          "similaire"
+        ],
+        [
+          1013,
+          "similaire"
+        ],
+        [
+          1017,
+          "similaire"
+        ]
+      ],
+      "1008": [
+        [
+          1010,
+          "similaire"
+        ],
+        [
+          1005,
+          "similaire"
+        ],
+        [
+          1002,
+          "similaire"
+        ],
+        [
+          1018,
+          "similaire"
+        ]
+      ],
+      "1009": [
+        [
+          1011,
+          "similaire"
+        ],
+        [
+          1014,
+          "similaire"
+        ],
+        [
+          1020,
+          "similaire"
+        ],
+        [
+          1017,
+          "similaire"
+        ]
+      ],
+      "1010": [
+        [
+          1002,
+          "similaire"
+        ],
+        [
+          1008,
+          "similaire"
+        ],
+        [
+          1005,
+          "similaire"
+        ],
+        [
+          1018,
+          "similaire"
+        ]
+      ],
+      "1011": [
+        [
+          1019,
+          "similaire"
+        ],
+        [
+          1014,
+          "similaire"
+        ],
+        [
+          1015,
+          "similaire"
+        ],
+        [
+          1018,
+          "similaire"
+        ]
+      ],
+      "1012": [
+        [
+          1013,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ],
+        [
+          1011,
+          "similaire"
+        ],
+        [
+          1018,
+          "similaire"
+        ]
+      ],
+      "1013": [
+        [
+          1012,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ],
+        [
+          1021,
+          "similaire"
+        ],
+        [
+          1011,
+          "similaire"
+        ]
+      ],
+      "1014": [
+        [
+          1019,
+          "similaire"
+        ],
+        [
+          1015,
+          "similaire"
+        ],
+        [
+          1017,
+          "similaire"
+        ],
+        [
+          1011,
+          "similaire"
+        ]
+      ],
+      "1015": [
+        [
+          1019,
+          "similaire"
+        ],
+        [
+          1014,
+          "similaire"
+        ],
+        [
+          1017,
+          "similaire"
+        ],
+        [
+          1011,
+          "similaire"
+        ]
+      ],
+      "1016": [
+        [
+          1024,
+          "similaire"
+        ],
+        [
+          1006,
+          "similaire"
+        ],
+        [
+          1020,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ]
+      ],
+      "1017": [
+        [
+          1019,
+          "similaire"
+        ],
+        [
+          1018,
+          "similaire"
+        ],
+        [
+          1015,
+          "similaire"
+        ],
+        [
+          1014,
+          "similaire"
+        ]
+      ],
+      "1018": [
+        [
+          1017,
+          "similaire"
+        ],
+        [
+          1011,
+          "similaire"
+        ],
+        [
+          1019,
+          "similaire"
+        ],
+        [
+          1014,
+          "similaire"
+        ]
+      ],
+      "1019": [
+        [
+          1014,
+          "similaire"
+        ],
+        [
+          1017,
+          "similaire"
+        ],
+        [
+          1015,
+          "similaire"
+        ],
+        [
+          1011,
+          "similaire"
+        ]
+      ],
+      "1020": [
+        [
+          1018,
+          "similaire"
+        ],
+        [
+          1024,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ],
+        [
+          1016,
+          "similaire"
+        ]
+      ],
+      "1021": [
+        [
+          1022,
+          "similaire"
+        ],
+        [
+          1023,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ],
+        [
+          1013,
+          "similaire"
+        ]
+      ],
+      "1022": [
+        [
+          1021,
+          "similaire"
+        ],
+        [
+          1023,
+          "similaire"
+        ],
+        [
+          1024,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ]
+      ],
+      "1023": [
+        [
+          1011,
+          "similaire"
+        ],
+        [
+          1021,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ],
+        [
+          1022,
+          "similaire"
+        ]
+      ],
+      "1024": [
+        [
+          1016,
+          "similaire"
+        ],
+        [
+          1020,
+          "similaire"
+        ],
+        [
+          1022,
+          "similaire"
+        ],
+        [
+          1007,
+          "similaire"
+        ]
+      ]
+    },
+    "sans_produit": [],
+    "exemple": {
+      "produit": 1014,
+      "nom": "Kit goutte-à-goutte pour balcon",
+      "categorie": "jardin",
+      "recommandations": [
+        [
+          1019,
+          "Arrosoir de jardin 5 litres",
+          "recuperation_eau",
+          0.798
+        ],
+        [
+          1015,
+          "Tuyau poreux d'arrosage 10 mètres",
+          "jardin",
+          0.735
+        ],
+        [
+          1017,
+          "Récupérateur d'eau de pluie 100 litres",
+          "recuperation_eau",
+          0.699
+        ],
+        [
+          1011,
+          "Compteur de volume pour tuyau d'arrosage",
+          "mesure",
+          0.678
+        ]
+      ]
+    }
+  },
+  "api": {
+    "servies": {
+      "1001": [
+        200,
+        [
+          [
+            1003,
+            "similaire"
+          ],
+          [
+            1004,
+            "similaire"
+          ],
+          [
+            1002,
+            "similaire"
+          ],
+          [
+            1010,
+            "similaire"
+          ]
+        ]
+      ],
+      "1002": [
+        200,
+        [
+          [
+            1010,
+            "similaire"
+          ],
+          [
+            1008,
+            "similaire"
+          ],
+          [
+            1005,
+            "similaire"
+          ],
+          [
+            1001,
+            "similaire"
+          ]
+        ]
+      ],
+      "1003": [
+        200,
+        [
+          [
+            1004,
+            "similaire"
+          ],
+          [
+            1001,
+            "similaire"
+          ],
+          [
+            1018,
+            "similaire"
+          ],
+          [
+            1015,
+            "similaire"
+          ]
+        ]
+      ],
+      "1004": [
+        200,
+        [
+          [
+            1003,
+            "similaire"
+          ],
+          [
+            1006,
+            "similaire"
+          ],
+          [
+            1018,
+            "similaire"
+          ],
+          [
+            1017,
+            "similaire"
+          ]
+        ]
+      ],
+      "1005": [
+        200,
+        [
+          [
+            1010,
+            "similaire"
+          ],
+          [
+            1008,
+            "similaire"
+          ],
+          [
+            1021,
+            "similaire"
+          ],
+          [
+            1002,
+            "similaire"
+          ]
+        ]
+      ],
+      "1006": [
+        200,
+        [
+          [
+            1004,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ],
+          [
+            1016,
+            "similaire"
+          ],
+          [
+            1012,
+            "similaire"
+          ]
+        ]
+      ],
+      "1007": [
+        200,
+        [
+          [
+            1012,
+            "similaire"
+          ],
+          [
+            1011,
+            "similaire"
+          ],
+          [
+            1013,
+            "similaire"
+          ],
+          [
+            1017,
+            "similaire"
+          ]
+        ]
+      ],
+      "1008": [
+        200,
+        [
+          [
+            1010,
+            "similaire"
+          ],
+          [
+            1005,
+            "similaire"
+          ],
+          [
+            1002,
+            "similaire"
+          ],
+          [
+            1018,
+            "similaire"
+          ]
+        ]
+      ],
+      "1009": [
+        200,
+        [
+          [
+            1011,
+            "similaire"
+          ],
+          [
+            1014,
+            "similaire"
+          ],
+          [
+            1020,
+            "similaire"
+          ],
+          [
+            1017,
+            "similaire"
+          ]
+        ]
+      ],
+      "1010": [
+        200,
+        [
+          [
+            1002,
+            "similaire"
+          ],
+          [
+            1008,
+            "similaire"
+          ],
+          [
+            1005,
+            "similaire"
+          ],
+          [
+            1018,
+            "similaire"
+          ]
+        ]
+      ],
+      "1011": [
+        200,
+        [
+          [
+            1019,
+            "similaire"
+          ],
+          [
+            1014,
+            "similaire"
+          ],
+          [
+            1015,
+            "similaire"
+          ],
+          [
+            1018,
+            "similaire"
+          ]
+        ]
+      ],
+      "1012": [
+        200,
+        [
+          [
+            1013,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ],
+          [
+            1011,
+            "similaire"
+          ],
+          [
+            1018,
+            "similaire"
+          ]
+        ]
+      ],
+      "1013": [
+        200,
+        [
+          [
+            1012,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ],
+          [
+            1021,
+            "similaire"
+          ],
+          [
+            1011,
+            "similaire"
+          ]
+        ]
+      ],
+      "1014": [
+        200,
+        [
+          [
+            1019,
+            "similaire"
+          ],
+          [
+            1015,
+            "similaire"
+          ],
+          [
+            1017,
+            "similaire"
+          ],
+          [
+            1011,
+            "similaire"
+          ]
+        ]
+      ],
+      "1015": [
+        200,
+        [
+          [
+            1019,
+            "similaire"
+          ],
+          [
+            1014,
+            "similaire"
+          ],
+          [
+            1017,
+            "similaire"
+          ],
+          [
+            1011,
+            "similaire"
+          ]
+        ]
+      ],
+      "1016": [
+        200,
+        [
+          [
+            1024,
+            "similaire"
+          ],
+          [
+            1006,
+            "similaire"
+          ],
+          [
+            1020,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ]
+        ]
+      ],
+      "1017": [
+        200,
+        [
+          [
+            1019,
+            "similaire"
+          ],
+          [
+            1018,
+            "similaire"
+          ],
+          [
+            1015,
+            "similaire"
+          ],
+          [
+            1014,
+            "similaire"
+          ]
+        ]
+      ],
+      "1018": [
+        200,
+        [
+          [
+            1017,
+            "similaire"
+          ],
+          [
+            1011,
+            "similaire"
+          ],
+          [
+            1019,
+            "similaire"
+          ],
+          [
+            1014,
+            "similaire"
+          ]
+        ]
+      ],
+      "1019": [
+        200,
+        [
+          [
+            1014,
+            "similaire"
+          ],
+          [
+            1017,
+            "similaire"
+          ],
+          [
+            1015,
+            "similaire"
+          ],
+          [
+            1011,
+            "similaire"
+          ]
+        ]
+      ],
+      "1020": [
+        200,
+        [
+          [
+            1018,
+            "similaire"
+          ],
+          [
+            1024,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ],
+          [
+            1016,
+            "similaire"
+          ]
+        ]
+      ],
+      "1021": [
+        200,
+        [
+          [
+            1022,
+            "similaire"
+          ],
+          [
+            1023,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ],
+          [
+            1013,
+            "similaire"
+          ]
+        ]
+      ],
+      "1022": [
+        200,
+        [
+          [
+            1021,
+            "similaire"
+          ],
+          [
+            1023,
+            "similaire"
+          ],
+          [
+            1024,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ]
+        ]
+      ],
+      "1023": [
+        200,
+        [
+          [
+            1011,
+            "similaire"
+          ],
+          [
+            1021,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ],
+          [
+            1022,
+            "similaire"
+          ]
+        ]
+      ],
+      "1024": [
+        200,
+        [
+          [
+            1016,
+            "similaire"
+          ],
+          [
+            1020,
+            "similaire"
+          ],
+          [
+            1022,
+            "similaire"
+          ],
+          [
+            1007,
+            "similaire"
+          ]
+        ]
+      ]
+    },
+    "sans_produit": [
+      503,
+      []
+    ],
+    "appels": 120,
+    "p50_ms": 15.8,
+    "p95_ms": 19.7
+  },
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0,
+      "secondes": 1.1
+    },
+    {
+      "etape": "minio",
+      "code": 0,
+      "secondes": 0.4
+    },
+    {
+      "etape": "comptes",
+      "code": 0,
+      "secondes": 1.8
+    },
+    {
+      "etape": "job",
+      "code": 0,
+      "secondes": 27.6
+    },
+    {
+      "etape": "recalcul",
+      "code": 0,
+      "secondes": 5.1
+    },
+    {
+      "etape": "api",
+      "code": 0,
+      "secondes": 3.1
+    }
+  ]
+}

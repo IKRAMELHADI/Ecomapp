@@ -1,0 +1,174 @@
+{
+  "execution_utc": "20261217T232145Z",
+  "charge": {
+    "count": 2400,
+    "rate": 20,
+    "duplicates": 0.05
+  },
+  "sondage_s": 0.5,
+  "mesures": [
+    {
+      "intervalle_s": 10,
+      "table": "consumption/preuve-streaming/20261217T232145Z-10s/orders_per_minute",
+      "messages": 5025,
+      "messages_attendus": 5025,
+      "commandes": 2163,
+      "commandes_vues_par_l_api": 2163,
+      "sondages": 298,
+      "appel_api_p50_ms": 29,
+      "appel_api_p95_ms": 75,
+      "delai_p50_s": 7.01,
+      "delai_p95_s": 11.44,
+      "delai_max_s": 12.69,
+      "depuis_kafka_p50_s": 6.98,
+      "depuis_kafka_p95_s": 11.4,
+      "ecart_envoi_median_s": 0.03,
+      "lots_avec_donnees": 13,
+      "duree_lot_mediane_ms": 1750,
+      "duree_lot_max_ms": 3850,
+      "lag_max": 583,
+      "lag_final": 0,
+      "commits_ecriture": 13,
+      "compactions": 0,
+      "fichiers": 13
+    },
+    {
+      "intervalle_s": 2,
+      "table": "consumption/preuve-streaming/20261217T232145Z-2s/orders_per_minute",
+      "messages": 5046,
+      "messages_attendus": 5046,
+      "commandes": 2179,
+      "commandes_vues_par_l_api": 2179,
+      "sondages": 289,
+      "appel_api_p50_ms": 56,
+      "appel_api_p95_ms": 141,
+      "delai_p50_s": 2.6,
+      "delai_p95_s": 3.85,
+      "delai_max_s": 5.85,
+      "depuis_kafka_p50_s": 2.57,
+      "depuis_kafka_p95_s": 3.82,
+      "ecart_envoi_median_s": 0.03,
+      "lots_avec_donnees": 61,
+      "duree_lot_mediane_ms": 1355,
+      "duree_lot_max_ms": 3842,
+      "lag_max": 262,
+      "lag_final": 0,
+      "commits_ecriture": 61,
+      "compactions": 1,
+      "fichiers": 13
+    }
+  ],
+  "verifications": [
+    {
+      "verification": "10 s : toutes les commandes de Kafka vues par l'API",
+      "ok": true
+    },
+    {
+      "verification": "2 s : toutes les commandes de Kafka vues par l'API",
+      "ok": true
+    },
+    {
+      "verification": "10 s : retard rattrapé",
+      "ok": true
+    },
+    {
+      "verification": "2 s : retard rattrapé",
+      "ok": true
+    },
+    {
+      "verification": "10 s : appel à l'API plus court que le pas du sondeur (0.5 s) au p95",
+      "ok": true
+    },
+    {
+      "verification": "2 s : appel à l'API plus court que le pas du sondeur (0.5 s) au p95",
+      "ok": true
+    }
+  ],
+  "statut": "OK",
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "infra",
+      "code": 0
+    },
+    {
+      "etape": "init",
+      "code": 0
+    },
+    {
+      "etape": "job-10s",
+      "code": 0
+    },
+    {
+      "etape": "api-10s",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-10s",
+      "code": 0
+    },
+    {
+      "etape": "producteur-10s",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-10s",
+      "code": 0
+    },
+    {
+      "etape": "producteur-logs-10s",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-10s",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-10s",
+      "code": 0
+    },
+    {
+      "etape": "table-10s",
+      "code": 0
+    },
+    {
+      "etape": "job-2s",
+      "code": 0
+    },
+    {
+      "etape": "api-2s",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-2s",
+      "code": 0
+    },
+    {
+      "etape": "producteur-2s",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-2s",
+      "code": 0
+    },
+    {
+      "etape": "producteur-logs-2s",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-2s",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-2s",
+      "code": 0
+    },
+    {
+      "etape": "table-2s",
+      "code": 0
+    }
+  ]
+}

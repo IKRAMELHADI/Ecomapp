@@ -1,0 +1,385 @@
+{
+  "lance_le": "20261217T231142Z",
+  "etat": "OK",
+  "controles": [
+    {
+      "controle": "9 pannes de services détectées par « après » en moins de 10 s (maximum 5.94 s)",
+      "ok": true
+    },
+    {
+      "controle": "2 pannes de Kafka détectées par « après » en moins de 10 s (maximum 4.29 s)",
+      "ok": true
+    },
+    {
+      "controle": "conteneurs restés arrêtés jusqu'à l'alerte (pas de relance par Docker)",
+      "ok": true
+    },
+    {
+      "controle": "toutes les métriques attendues sont collectées",
+      "ok": true
+    },
+    {
+      "controle": "messages comptés par l'exporteur = offsets de Kafka",
+      "ok": true
+    },
+    {
+      "controle": "débit mesuré à 20 % près du débit envoyé (50 messages/s)",
+      "ok": true
+    },
+    {
+      "controle": "5 appels sans jeton comptés en 4xx par l'API",
+      "ok": true
+    },
+    {
+      "controle": "API prête : elle lit la table des KPI (aquasave_service_ready = 1)",
+      "ok": true
+    },
+    {
+      "controle": "panne de 60 s du job des KPI détectée par alerte en moins de 10 s",
+      "ok": true
+    },
+    {
+      "controle": "lag visible pendant la panne, alerte au-delà de 1000",
+      "ok": true
+    },
+    {
+      "controle": "après relance : lag revenu à son niveau d'avant la panne (194 messages au plus)",
+      "ok": true
+    },
+    {
+      "controle": "après relance : lag revenu à 0 une fois l'envoi terminé et alertes levées",
+      "ok": true
+    },
+    {
+      "controle": "âge du KPI sous 60 s après la reprise",
+      "ok": true
+    }
+  ],
+  "detection": {
+    "par_cible": {
+      "spark-orders:9108": {
+        "pannes": 3,
+        "borne_apres_s": 5,
+        "avant": {
+          "mediane_s": 9.48,
+          "max_s": 9.86,
+          "detectees": 3
+        },
+        "apres": {
+          "mediane_s": 2.86,
+          "max_s": 3.36,
+          "detectees": 3
+        }
+      },
+      "data-exporter:9108": {
+        "pannes": 3,
+        "borne_apres_s": 6,
+        "avant": {
+          "mediane_s": 7.28,
+          "max_s": 8.87,
+          "detectees": 3
+        },
+        "apres": {
+          "mediane_s": 4.87,
+          "max_s": 5.13,
+          "detectees": 3
+        }
+      },
+      "dashboard-api:8000": {
+        "pannes": 3,
+        "borne_apres_s": 7,
+        "avant": {
+          "mediane_s": 7.68,
+          "max_s": 7.94,
+          "detectees": 3
+        },
+        "apres": {
+          "mediane_s": 4.68,
+          "max_s": 5.94,
+          "detectees": 3
+        }
+      },
+      "kafka": {
+        "pannes": 2,
+        "borne_apres_s": 6,
+        "avant": {
+          "mediane_s": 3.27,
+          "max_s": 4.25,
+          "detectees": 2
+        },
+        "apres": {
+          "mediane_s": 3.27,
+          "max_s": 4.29,
+          "detectees": 2
+        }
+      }
+    },
+    "pannes": [
+      {
+        "panne": 1,
+        "cible": "spark-orders:9108",
+        "conteneur": "market-spark-orders",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 9.86,
+        "collecte_avant_s": 4.0,
+        "apres_s": 2.86,
+        "collecte_apres_s": 1.0
+      },
+      {
+        "panne": 2,
+        "cible": "data-exporter:9108",
+        "conteneur": "market-data-exporter",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 8.87,
+        "collecte_avant_s": 3.97,
+        "apres_s": 4.87,
+        "collecte_apres_s": 2.0
+      },
+      {
+        "panne": 3,
+        "cible": "dashboard-api:8000",
+        "conteneur": "market-dashboard-api",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 5.54,
+        "collecte_avant_s": 4.0,
+        "apres_s": 4.54,
+        "collecte_apres_s": 3.0
+      },
+      {
+        "panne": 4,
+        "cible": "spark-orders:9108",
+        "conteneur": "market-spark-orders",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 9.48,
+        "collecte_avant_s": 3.99,
+        "apres_s": 1.48,
+        "collecte_apres_s": 1.0
+      },
+      {
+        "panne": 5,
+        "cible": "data-exporter:9108",
+        "conteneur": "market-data-exporter",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 7.13,
+        "collecte_avant_s": 3.98,
+        "apres_s": 5.13,
+        "collecte_apres_s": 2.0
+      },
+      {
+        "panne": 6,
+        "cible": "dashboard-api:8000",
+        "conteneur": "market-dashboard-api",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 7.94,
+        "collecte_avant_s": 3.97,
+        "apres_s": 5.94,
+        "collecte_apres_s": 3.0
+      },
+      {
+        "panne": 7,
+        "cible": "spark-orders:9108",
+        "conteneur": "market-spark-orders",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 9.36,
+        "collecte_avant_s": 3.97,
+        "apres_s": 3.36,
+        "collecte_apres_s": 1.0
+      },
+      {
+        "panne": 8,
+        "cible": "data-exporter:9108",
+        "conteneur": "market-data-exporter",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 7.28,
+        "collecte_avant_s": 3.95,
+        "apres_s": 4.28,
+        "collecte_apres_s": 2.0
+      },
+      {
+        "panne": 9,
+        "cible": "dashboard-api:8000",
+        "conteneur": "market-dashboard-api",
+        "alerte": "DataServiceDown",
+        "reste_arrete": true,
+        "avant_s": 7.68,
+        "collecte_avant_s": 3.93,
+        "apres_s": 4.68,
+        "collecte_apres_s": 3.0
+      },
+      {
+        "panne": 10,
+        "cible": "kafka",
+        "conteneur": "market-kafka",
+        "alerte": "KafkaUnreachable",
+        "reste_arrete": true,
+        "avant_s": 2.29,
+        "collecte_avant_s": 1.03,
+        "apres_s": 4.29,
+        "collecte_apres_s": 1.03
+      },
+      {
+        "panne": 11,
+        "cible": "kafka",
+        "conteneur": "market-kafka",
+        "alerte": "KafkaUnreachable",
+        "reste_arrete": true,
+        "avant_s": 4.25,
+        "collecte_avant_s": 1.2,
+        "apres_s": 2.25,
+        "collecte_apres_s": 1.04
+      }
+    ]
+  },
+  "charge": {
+    "commandes": 3000,
+    "debit_envoye": 25,
+    "avant_s": 30,
+    "panne_s": 60,
+    "apres_s": 30
+  },
+  "metriques_absentes": [],
+  "messages_exportes": 540749.0,
+  "messages_kafka": 540749,
+  "debit_mesure": 49.9,
+  "appels_401_comptes": 5.0,
+  "alerte_panne_s": 2.5,
+  "alerte_lag_s": 35.4,
+  "lag_max_panne": 3066.0,
+  "lag_max_avant_panne": 194.0,
+  "reprise": {
+    "cible_revenue": 7.2,
+    "lag_rattrape": 21.5,
+    "lag_nul": 34.7,
+    "alertes_levees": 34.7
+  },
+  "relance_automatique_par_docker": false,
+  "age_kpi_s": 8.5,
+  "api_prete": 1.0,
+  "duree_lot_p95_s": 4.6,
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "plateforme",
+      "code": 0
+    },
+    {
+      "etape": "prometheus-avant",
+      "code": 0
+    },
+    {
+      "etape": "prometheus-apres",
+      "code": 0
+    },
+    {
+      "etape": "panne-01-market-spark-orders",
+      "code": 0
+    },
+    {
+      "etape": "relance-01-market-spark-orders",
+      "code": 0
+    },
+    {
+      "etape": "panne-02-market-data-exporter",
+      "code": 0
+    },
+    {
+      "etape": "relance-02-market-data-exporter",
+      "code": 0
+    },
+    {
+      "etape": "panne-03-market-dashboard-api",
+      "code": 0
+    },
+    {
+      "etape": "relance-03-market-dashboard-api",
+      "code": 0
+    },
+    {
+      "etape": "panne-04-market-spark-orders",
+      "code": 0
+    },
+    {
+      "etape": "relance-04-market-spark-orders",
+      "code": 0
+    },
+    {
+      "etape": "panne-05-market-data-exporter",
+      "code": 0
+    },
+    {
+      "etape": "relance-05-market-data-exporter",
+      "code": 0
+    },
+    {
+      "etape": "panne-06-market-dashboard-api",
+      "code": 0
+    },
+    {
+      "etape": "relance-06-market-dashboard-api",
+      "code": 0
+    },
+    {
+      "etape": "panne-07-market-spark-orders",
+      "code": 0
+    },
+    {
+      "etape": "relance-07-market-spark-orders",
+      "code": 0
+    },
+    {
+      "etape": "panne-08-market-data-exporter",
+      "code": 0
+    },
+    {
+      "etape": "relance-08-market-data-exporter",
+      "code": 0
+    },
+    {
+      "etape": "panne-09-market-dashboard-api",
+      "code": 0
+    },
+    {
+      "etape": "relance-09-market-dashboard-api",
+      "code": 0
+    },
+    {
+      "etape": "panne-10-market-kafka",
+      "code": 0
+    },
+    {
+      "etape": "relance-10-market-kafka",
+      "code": 0
+    },
+    {
+      "etape": "panne-11-market-kafka",
+      "code": 0
+    },
+    {
+      "etape": "relance-11-market-kafka",
+      "code": 0
+    },
+    {
+      "etape": "producteur",
+      "code": 0
+    },
+    {
+      "etape": "arret",
+      "code": 0
+    },
+    {
+      "etape": "relance",
+      "code": 0
+    }
+  ]
+}

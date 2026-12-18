@@ -1,0 +1,98 @@
+{
+  "lance_le": "2026-12-17 22:39:23.810130+00:00",
+  "etat": "OK",
+  "controles": [
+    {
+      "controle": "accès refusés et autorisés comme attendu",
+      "ok": true
+    },
+    {
+      "controle": "chiffres de l'API égaux au recalcul depuis la table, pour chaque jour",
+      "ok": true
+    },
+    {
+      "controle": "latence p95 sous 500 ms",
+      "ok": true
+    }
+  ],
+  "acces": [
+    {
+      "cas": "sans jeton",
+      "attendu": 401,
+      "obtenu": 401,
+      "ok": true
+    },
+    {
+      "cas": "jeton expiré",
+      "attendu": 401,
+      "obtenu": 401,
+      "ok": true
+    },
+    {
+      "cas": "mauvaise signature",
+      "attendu": 401,
+      "obtenu": 401,
+      "ok": true
+    },
+    {
+      "cas": "service_account",
+      "attendu": 403,
+      "obtenu": 403,
+      "ok": true
+    },
+    {
+      "cas": "analyst",
+      "attendu": 200,
+      "obtenu": 200,
+      "ok": true
+    },
+    {
+      "cas": "logistics",
+      "attendu": 200,
+      "obtenu": 200,
+      "ok": true
+    }
+  ],
+  "chiffres": [
+    {
+      "jour": "2026-12-16",
+      "api": [
+        20257,
+        146236900
+      ],
+      "table": [
+        20257,
+        146236900
+      ],
+      "heures": 3,
+      "version_api": 687,
+      "ok": true
+    },
+    {
+      "jour": "2026-12-17",
+      "api": [
+        16,
+        14590
+      ],
+      "table": [
+        16,
+        14590
+      ],
+      "heures": 6,
+      "version_api": 687,
+      "ok": true
+    }
+  ],
+  "latence": {
+    "appels": 300,
+    "p50_ms": 15.1,
+    "p95_ms": 19.0,
+    "max_ms": 28.0
+  },
+  "lecture_table": {
+    "lectures": 30,
+    "ouverture_a_chaque_appel_ms": 15.2,
+    "objet_garde_ms": 5.3,
+    "version": 687
+  }
+}

@@ -1,0 +1,402 @@
+{
+  "execution_utc": "20261218T032316Z",
+  "ecart_min": 30,
+  "watermark_min": 10,
+  "sessions": {
+    "count": 300,
+    "rate": 2,
+    "speed": 60,
+    "abandon": 0.3,
+    "duplicates": 0.05
+  },
+  "retards": 10,
+  "arret_apres_s": 90,
+  "duree_panne_s": 10,
+  "sondeur_s": 0.5,
+  "phases": [
+    {
+      "nom": "lot-30s",
+      "lot_s": 30,
+      "graine": 81,
+      "prefixe": "consumption/preuve-paniers/20261218T032316Z/lot-30s",
+      "envoi_s": 286.4,
+      "reference": {
+        "messages_attendus": 1489,
+        "messages_lus": 1489,
+        "evenements_panier": 782,
+        "sessions": 279,
+        "abandonnees": 76,
+        "payees": 203,
+        "sessions_reprises": 25,
+        "retards": 10
+      },
+      "lignes_table": 279,
+      "par_jour": {
+        "2026-12-18": {
+          "abandoned": 76,
+          "rate_pct": 27.2,
+          "source": "ok"
+        }
+      },
+      "resume_api": {
+        "2026-12-18": {
+          "abandoned": 76,
+          "rate_pct": 27.2,
+          "source": "ok"
+        }
+      },
+      "retards_ecartes_job": 10,
+      "retards_envoyes": 10,
+      "fraicheur_s": {
+        "n": 60,
+        "p50": 46.1,
+        "p95": 59.14,
+        "max": 64.35
+      },
+      "jamais_vues": 0,
+      "sessions_ouvertes_a_l_arret": 97,
+      "appels_api_ms": {
+        "summary": {
+          "n": 300,
+          "p50": 8.9,
+          "p95": 12.4,
+          "max": 38.1
+        },
+        "alerts": {
+          "n": 300,
+          "p50": 26.0,
+          "p95": 46.6,
+          "max": 60.7
+        },
+        "codes": [
+          200
+        ]
+      },
+      "sondeur_ms": {
+        "n": 826,
+        "p50": 26.7,
+        "p95": 43.3,
+        "max": 121.0
+      },
+      "lots_avec_donnees": 11,
+      "duree_lots_ms": {
+        "n": 11,
+        "p50": 3085,
+        "p95": 3686,
+        "max": 3719
+      },
+      "fichiers_delta": 1,
+      "taille_moyenne_fichier_octets": 30956,
+      "reprise": {
+        "rattrapage_apres_relance_s": 16.5,
+        "interruption_s": 28.2
+      },
+      "ok": {
+        "kafka": true,
+        "sessions": true,
+        "producteur": true,
+        "alertes": true,
+        "api_alertes": true,
+        "resume": true,
+        "retards": true,
+        "api_temps": true,
+        "reprise": true,
+        "contre_epreuves": true,
+        "scenario": true
+      }
+    },
+    {
+      "nom": "lot-15s",
+      "lot_s": 15,
+      "graine": 82,
+      "prefixe": "consumption/preuve-paniers/20261218T032316Z/lot-15s",
+      "envoi_s": 292.4,
+      "reference": {
+        "messages_attendus": 1432,
+        "messages_lus": 1432,
+        "evenements_panier": 741,
+        "sessions": 274,
+        "abandonnees": 87,
+        "payees": 187,
+        "sessions_reprises": 27,
+        "retards": 10
+      },
+      "lignes_table": 274,
+      "par_jour": {
+        "2026-12-18": {
+          "abandoned": 87,
+          "rate_pct": 31.8,
+          "source": "ok"
+        }
+      },
+      "resume_api": {
+        "2026-12-18": {
+          "abandoned": 87,
+          "rate_pct": 31.8,
+          "source": "ok"
+        }
+      },
+      "retards_ecartes_job": 10,
+      "retards_envoyes": 10,
+      "fraicheur_s": {
+        "n": 87,
+        "p50": 23.5,
+        "p95": 30.98,
+        "max": 31.24
+      },
+      "jamais_vues": 0,
+      "sessions_ouvertes_a_l_arret": 0,
+      "appels_api_ms": {
+        "summary": {
+          "n": 300,
+          "p50": 73.9,
+          "p95": 162.0,
+          "max": 251.7
+        },
+        "alerts": {
+          "n": 300,
+          "p50": 90.8,
+          "p95": 178.3,
+          "max": 209.8
+        },
+        "codes": [
+          200
+        ]
+      },
+      "sondeur_ms": {
+        "n": 841,
+        "p50": 67.5,
+        "p95": 160.8,
+        "max": 262.2
+      },
+      "lots_avec_donnees": 20,
+      "duree_lots_ms": {
+        "n": 20,
+        "p50": 1352.0,
+        "p95": 2318,
+        "max": 2521
+      },
+      "fichiers_delta": 41,
+      "taille_moyenne_fichier_octets": 5029,
+      "reprise": null,
+      "ok": {
+        "kafka": true,
+        "sessions": true,
+        "producteur": true,
+        "alertes": true,
+        "api_alertes": true,
+        "resume": true,
+        "retards": true,
+        "api_temps": true,
+        "reprise": true,
+        "contre_epreuves": true,
+        "scenario": true
+      }
+    }
+  ],
+  "verifications": [
+    {
+      "verification": "lot-30s : messages relus dans Kafka = messages attendus, aucun rejet",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : sessions closes de la table = référence (fin, mises à jour, caisse, dernier panier), une ligne par session",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : référence = sessions attendues par le producteur",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : alertes = sessions abandonnées de la référence (valeur), gravité attention",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : l'API sert les mêmes alertes que la table",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : paniers abandonnés et taux du jour de /summary = référence, jour par jour",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : 10 retards envoyés après coup écartés et comptés par le job, sessions inchangées",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : /summary et /alerts p95 < 500 ms sur 300 appels chacun, tous en 200",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : contre-épreuves, références à 20 min d'écart, sans passage en caisse et avec les retards gardés différentes de la table",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : scénario avec des sessions payées, abandonnées et reprises après une pause, et des sessions ouvertes à l'arrêt",
+      "ok": true
+    },
+    {
+      "verification": "lot-30s : job tué pendant l'envoi puis relancé, retard rattrapé",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : messages relus dans Kafka = messages attendus, aucun rejet",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : sessions closes de la table = référence (fin, mises à jour, caisse, dernier panier), une ligne par session",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : référence = sessions attendues par le producteur",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : alertes = sessions abandonnées de la référence (valeur), gravité attention",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : l'API sert les mêmes alertes que la table",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : paniers abandonnés et taux du jour de /summary = référence, jour par jour",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : 10 retards envoyés après coup écartés et comptés par le job, sessions inchangées",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : /summary et /alerts p95 < 500 ms sur 300 appels chacun, tous en 200",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : contre-épreuves, références à 20 min d'écart, sans passage en caisse et avec les retards gardés différentes de la table",
+      "ok": true
+    },
+    {
+      "verification": "lot-15s : scénario avec des sessions payées, abandonnées et reprises après une pause",
+      "ok": true
+    }
+  ],
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0
+    },
+    {
+      "etape": "table-kpi-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "job-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "api-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "producteur-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "arret-brutal-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "relance-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "producteur-lot-30s-logs",
+      "code": 0
+    },
+    {
+      "etape": "retards-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "appels-api-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "resume-lot-30s-2026-12-18",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "table-delta-lot-30s",
+      "code": 0
+    },
+    {
+      "etape": "table-kpi-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "job-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "api-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "sondeur-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "producteur-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "producteur-lot-15s-logs",
+      "code": 0
+    },
+    {
+      "etape": "retards-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "appels-api-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "resume-lot-15s-2026-12-18",
+      "code": 0
+    },
+    {
+      "etape": "arret-sondeur-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "job-logs-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "reference-kafka-lot-15s",
+      "code": 0
+    },
+    {
+      "etape": "table-delta-lot-15s",
+      "code": 0
+    }
+  ],
+  "statut": "OK"
+}

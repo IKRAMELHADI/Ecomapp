@@ -1,0 +1,542 @@
+{
+  "execution_utc": "20261216T181827Z",
+  "etat": "OK",
+  "controles": [
+    {
+      "controle": "le job reco-olist passe ses 7 contrôles",
+      "ok": true
+    },
+    {
+      "controle": "fenêtre de popularité identique au recalcul (365 j, choisie à la première coupure)",
+      "ok": true
+    },
+    {
+      "controle": "olist_evaluation identique au recalcul (12 lignes : 3 modèles, 2 coupures, k = 4 et 10)",
+      "ok": true
+    },
+    {
+      "controle": "modèle servi identique à la règle de décision recalculée (cascade)",
+      "ok": true
+    },
+    {
+      "controle": "olist_recommendations identique au recalcul (329520 lignes)",
+      "ok": true
+    },
+    {
+      "controle": "contre-épreuve : un modèle qui lit l'instantané du mois suivant est détecté et paraît meilleur",
+      "ok": true
+    }
+  ],
+  "job": [
+    "reco OK coupures présentes dans le feature store valeur=0 attendu=0",
+    "reco OK même nombre de cas pour tous les modèles d'une coupure valeur=0 attendu=0",
+    "reco OK hit@4 ≤ hit@10 pour chaque modèle valeur=0 attendu=0",
+    "reco OK 10 recommandations par produit du catalogue et sans produit consulté valeur=329520 attendu=329520",
+    "reco OK produits qui se recommandent eux-mêmes valeur=0 attendu=0",
+    "reco OK produits recommandés deux fois au même produit valeur=0 attendu=0",
+    "reco OK produits recommandés absents de l'instantané valeur=0 attendu=0",
+    "reco fenêtre de popularité 365 j, choisie à la coupure 2018-03-01 (hit@4 : 30 j 18/1478, 90 j 15/1478, 365 j 27/1478)",
+    "reco coupure=2018-03-01 modele=cascade k=4 cas=1478 hit=10.22% [8.77% ; 11.87%] categorie=75.98% couverture=2.62% inatteignables=668 bat_popularite=True",
+    "reco coupure=2018-03-01 modele=categorie k=4 cas=1478 hit=5.28% [4.25% ; 6.54%] categorie=75.17% couverture=1.05% inatteignables=668 bat_popularite=True",
+    "reco coupure=2018-03-01 modele=popularite k=4 cas=1478 hit=1.83% [1.26% ; 2.64%] categorie=36.27% couverture=0.02% inatteignables=668 bat_popularite=None",
+    "reco coupure=2018-06-01 modele=cascade k=4 cas=1360 hit=7.35% [6.08% ; 8.86%] categorie=75.37% couverture=2.27% inatteignables=570 bat_popularite=True",
+    "reco coupure=2018-06-01 modele=categorie k=4 cas=1360 hit=1.76% [1.19% ; 2.61%] categorie=74.34% couverture=0.81% inatteignables=570 bat_popularite=True",
+    "reco coupure=2018-06-01 modele=popularite k=4 cas=1360 hit=0.51% [0.25% ; 1.06%] categorie=43.09% couverture=0.02% inatteignables=570 bat_popularite=None",
+    "reco coupure=2018-03-01 modele=cascade k=10 cas=1478 hit=12.65% [11.05% ; 14.44%] categorie=76.25% couverture=4.07% inatteignables=668 bat_popularite=True",
+    "reco coupure=2018-03-01 modele=categorie k=10 cas=1478 hit=7.92% [6.65% ; 9.40%] categorie=75.17% couverture=2.36% inatteignables=668 bat_popularite=True",
+    "reco coupure=2018-03-01 modele=popularite k=10 cas=1478 hit=2.91% [2.17% ; 3.90%] categorie=53.65% couverture=0.05% inatteignables=668 bat_popularite=None",
+    "reco coupure=2018-06-01 modele=cascade k=10 cas=1360 hit=9.71% [8.24% ; 11.39%] categorie=75.81% couverture=3.53% inatteignables=570 bat_popularite=True",
+    "reco coupure=2018-06-01 modele=categorie k=10 cas=1360 hit=4.63% [3.64% ; 5.88%] categorie=74.49% couverture=1.94% inatteignables=570 bat_popularite=True",
+    "reco coupure=2018-06-01 modele=popularite k=10 cas=1360 hit=1.25% [0.78% ; 1.99%] categorie=55.96% couverture=0.04% inatteignables=570 bat_popularite=None",
+    "reco modèle servi=cascade retenus=cascade,categorie instantané=2018-10-01 tables=s3a://consumption/reco/olist_evaluation,s3a://consumption/reco/olist_recommendations"
+  ],
+  "recalcul": {
+    "fenetre": 365,
+    "fenetres_essayees": {
+      "30": 18,
+      "90": 15,
+      "365": 27
+    },
+    "cas": {
+      "2018-03-01": 1478,
+      "2018-06-01": 1360
+    },
+    "modele_servi": "cascade",
+    "servi_lake": [
+      [
+        "cascade",
+        365,
+        "2018-10-01"
+      ]
+    ],
+    "instantane": "2018-10-01",
+    "evaluation": {
+      "attendues": 12,
+      "lake": 12,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemples_absentes": [],
+      "exemples_en_trop": [],
+      "exemples_differentes": []
+    },
+    "recommandations": {
+      "attendues": 329520,
+      "lake": 329520,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 0,
+      "exemples_absentes": [],
+      "exemples_en_trop": [],
+      "exemples_differentes": []
+    },
+    "contre_epreuve": {
+      "attendues": 8,
+      "lake": 8,
+      "absentes": 0,
+      "en_trop": 0,
+      "differentes": 8,
+      "exemples_absentes": [],
+      "exemples_en_trop": [],
+      "exemples_differentes": [
+        {
+          "cle": [
+            "2018-03-01",
+            "cascade",
+            4
+          ],
+          "colonnes": [
+            "hits",
+            "category_hits",
+            "recommended_products",
+            "known_products",
+            "unreachable",
+            "hit_rate",
+            "ci_low",
+            "ci_high",
+            "category_hit_rate",
+            "coverage"
+          ],
+          "attendu": {
+            "hits": 151,
+            "category_hits": 1123,
+            "recommended_products": 549,
+            "known_products": 20967,
+            "unreachable": 668,
+            "hit_rate": 0.10216508795669824,
+            "ci_low": 0.08774128255171412,
+            "ci_high": 0.1186516274597203,
+            "category_hit_rate": 0.7598105548037889,
+            "coverage": 0.026184003433967665
+          },
+          "obtenu": {
+            "hits": 551,
+            "category_hits": 1217,
+            "recommended_products": 838,
+            "known_products": 22791,
+            "unreachable": 426,
+            "hit_rate": 0.37280108254397837,
+            "ci_low": 0.34850815698908777,
+            "ci_high": 0.39775352172205114,
+            "category_hit_rate": 0.8234100135317998,
+            "coverage": 0.0367689000043877
+          }
+        },
+        {
+          "cle": [
+            "2018-03-01",
+            "cascade",
+            10
+          ],
+          "colonnes": [
+            "hits",
+            "category_hits",
+            "recommended_products",
+            "known_products",
+            "unreachable",
+            "hit_rate",
+            "ci_low",
+            "ci_high",
+            "category_hit_rate",
+            "coverage"
+          ],
+          "attendu": {
+            "hits": 187,
+            "category_hits": 1127,
+            "recommended_products": 854,
+            "known_products": 20967,
+            "unreachable": 668,
+            "hit_rate": 0.12652232746955344,
+            "ci_low": 0.11053647739654675,
+            "ci_high": 0.14444462179786108,
+            "category_hit_rate": 0.7625169147496617,
+            "coverage": 0.04073067200839414
+          },
+          "obtenu": {
+            "hits": 594,
+            "category_hits": 1225,
+            "recommended_products": 1144,
+            "known_products": 22791,
+            "unreachable": 426,
+            "hit_rate": 0.401894451962111,
+            "ci_low": 0.3771842990100849,
+            "ci_high": 0.4271132723362723,
+            "category_hit_rate": 0.8288227334235453,
+            "coverage": 0.05019525251195647
+          }
+        },
+        {
+          "cle": [
+            "2018-03-01",
+            "popularite",
+            4
+          ],
+          "colonnes": [
+            "hits",
+            "category_hits",
+            "known_products",
+            "unreachable",
+            "hit_rate",
+            "ci_low",
+            "ci_high",
+            "category_hit_rate",
+            "coverage"
+          ],
+          "attendu": {
+            "hits": 27,
+            "category_hits": 536,
+            "known_products": 20967,
+            "unreachable": 668,
+            "hit_rate": 0.018267929634641408,
+            "ci_low": 0.0125847533997237,
+            "ci_high": 0.026448838314802336,
+            "category_hit_rate": 0.36265223274695535,
+            "coverage": 0.00023846997662994228
+          },
+          "obtenu": {
+            "hits": 33,
+            "category_hits": 574,
+            "known_products": 22791,
+            "unreachable": 426,
+            "hit_rate": 0.022327469553450607,
+            "ci_low": 0.01594190460460965,
+            "ci_high": 0.031189718640411947,
+            "category_hit_rate": 0.38836265223274696,
+            "coverage": 0.00021938484489491465
+          }
+        },
+        {
+          "cle": [
+            "2018-03-01",
+            "popularite",
+            10
+          ],
+          "colonnes": [
+            "category_hits",
+            "known_products",
+            "unreachable",
+            "category_hit_rate",
+            "coverage"
+          ],
+          "attendu": {
+            "category_hits": 793,
+            "known_products": 20967,
+            "unreachable": 668,
+            "category_hit_rate": 0.5365358592692828,
+            "coverage": 0.0005246339485858731
+          },
+          "obtenu": {
+            "category_hits": 791,
+            "known_products": 22791,
+            "unreachable": 426,
+            "category_hit_rate": 0.5351826792963464,
+            "coverage": 0.0004826466587688123
+          }
+        },
+        {
+          "cle": [
+            "2018-06-01",
+            "cascade",
+            4
+          ],
+          "colonnes": [
+            "hits",
+            "category_hits",
+            "recommended_products",
+            "known_products",
+            "unreachable",
+            "hit_rate",
+            "ci_low",
+            "ci_high",
+            "category_hit_rate",
+            "coverage"
+          ],
+          "attendu": {
+            "hits": 100,
+            "category_hits": 1025,
+            "recommended_products": 607,
+            "known_products": 26708,
+            "unreachable": 570,
+            "hit_rate": 0.07352941176470588,
+            "ci_low": 0.060826428999728246,
+            "ci_high": 0.08863491607142958,
+            "category_hit_rate": 0.7536764705882353,
+            "coverage": 0.022727272727272728
+          },
+          "obtenu": {
+            "hits": 520,
+            "category_hits": 1130,
+            "recommended_products": 926,
+            "known_products": 28606,
+            "unreachable": 371,
+            "hit_rate": 0.38235294117647056,
+            "ci_low": 0.35689069998482625,
+            "ci_high": 0.4084779469313552,
+            "category_hit_rate": 0.8308823529411765,
+            "coverage": 0.032370831294134095
+          }
+        }
+      ]
+    },
+    "gonflement": {
+      "2018-03-01 popularite": {
+        "honnete": 0.018267929634641408,
+        "fuite": 0.022327469553450607
+      },
+      "2018-03-01 cascade": {
+        "honnete": 0.10216508795669824,
+        "fuite": 0.37280108254397837
+      },
+      "2018-06-01 popularite": {
+        "honnete": 0.005147058823529412,
+        "fuite": 0.005147058823529412
+      },
+      "2018-06-01 cascade": {
+        "honnete": 0.07352941176470588,
+        "fuite": 0.38235294117647056
+      }
+    },
+    "resultats": {
+      "2018-03-01 cascade k=4": {
+        "cases": 1478,
+        "hits": 151,
+        "hit_rate": 0.10216508795669824,
+        "ci_low": 0.08774128255171412,
+        "ci_high": 0.1186516274597203,
+        "category_hit_rate": 0.7598105548037889,
+        "coverage": 0.026184003433967665,
+        "unreachable": 668,
+        "beats_popularity": true
+      },
+      "2018-03-01 cascade k=10": {
+        "cases": 1478,
+        "hits": 187,
+        "hit_rate": 0.12652232746955344,
+        "ci_low": 0.11053647739654675,
+        "ci_high": 0.14444462179786108,
+        "category_hit_rate": 0.7625169147496617,
+        "coverage": 0.04073067200839414,
+        "unreachable": 668,
+        "beats_popularity": true
+      },
+      "2018-03-01 categorie k=4": {
+        "cases": 1478,
+        "hits": 78,
+        "hit_rate": 0.05277401894451962,
+        "ci_low": 0.042490615280605756,
+        "ci_high": 0.06537624444313261,
+        "category_hit_rate": 0.7516914749661705,
+        "coverage": 0.01049267897171746,
+        "unreachable": 668,
+        "beats_popularity": true
+      },
+      "2018-03-01 categorie k=10": {
+        "cases": 1478,
+        "hits": 117,
+        "hit_rate": 0.07916102841677942,
+        "ci_low": 0.06646197145771776,
+        "ci_high": 0.09404209321424176,
+        "category_hit_rate": 0.7516914749661705,
+        "coverage": 0.0235608336910383,
+        "unreachable": 668,
+        "beats_popularity": true
+      },
+      "2018-03-01 popularite k=4": {
+        "cases": 1478,
+        "hits": 27,
+        "hit_rate": 0.018267929634641408,
+        "ci_low": 0.0125847533997237,
+        "ci_high": 0.026448838314802336,
+        "category_hit_rate": 0.36265223274695535,
+        "coverage": 0.00023846997662994228,
+        "unreachable": 668,
+        "beats_popularity": null
+      },
+      "2018-03-01 popularite k=10": {
+        "cases": 1478,
+        "hits": 43,
+        "hit_rate": 0.029093369418132613,
+        "ci_low": 0.021670147546407954,
+        "ci_high": 0.03895819491610626,
+        "category_hit_rate": 0.5365358592692828,
+        "coverage": 0.0005246339485858731,
+        "unreachable": 668,
+        "beats_popularity": null
+      },
+      "2018-06-01 cascade k=4": {
+        "cases": 1360,
+        "hits": 100,
+        "hit_rate": 0.07352941176470588,
+        "ci_low": 0.060826428999728246,
+        "ci_high": 0.08863491607142958,
+        "category_hit_rate": 0.7536764705882353,
+        "coverage": 0.022727272727272728,
+        "unreachable": 570,
+        "beats_popularity": true
+      },
+      "2018-06-01 cascade k=10": {
+        "cases": 1360,
+        "hits": 132,
+        "hit_rate": 0.09705882352941177,
+        "ci_low": 0.08244123272568107,
+        "ci_high": 0.11394638296224047,
+        "category_hit_rate": 0.7580882352941176,
+        "coverage": 0.03530777295192452,
+        "unreachable": 570,
+        "beats_popularity": true
+      },
+      "2018-06-01 categorie k=4": {
+        "cases": 1360,
+        "hits": 24,
+        "hit_rate": 0.01764705882352941,
+        "ci_low": 0.01188700924103583,
+        "ci_high": 0.026124443115308187,
+        "category_hit_rate": 0.7433823529411765,
+        "coverage": 0.008124906395087615,
+        "unreachable": 570,
+        "beats_popularity": true
+      },
+      "2018-06-01 categorie k=10": {
+        "cases": 1360,
+        "hits": 63,
+        "hit_rate": 0.04632352941176471,
+        "ci_low": 0.03637331441608817,
+        "ci_high": 0.058829530254436616,
+        "category_hit_rate": 0.7448529411764706,
+        "coverage": 0.019394937846338174,
+        "unreachable": 570,
+        "beats_popularity": true
+      },
+      "2018-06-01 popularite k=4": {
+        "cases": 1360,
+        "hits": 7,
+        "hit_rate": 0.005147058823529412,
+        "ci_low": 0.0024954139218761155,
+        "ci_high": 0.010586457169312186,
+        "category_hit_rate": 0.4308823529411765,
+        "coverage": 0.00018720982477160402,
+        "unreachable": 570,
+        "beats_popularity": null
+      },
+      "2018-06-01 popularite k=10": {
+        "cases": 1360,
+        "hits": 17,
+        "hit_rate": 0.0125,
+        "ci_low": 0.007818841803965004,
+        "ci_high": 0.019927488854961956,
+        "category_hit_rate": 0.5595588235294118,
+        "coverage": 0.00041186161449752884,
+        "unreachable": 570,
+        "beats_popularity": null
+      }
+    },
+    "exemple": {
+      "produit": "0011c512eb256aa0dbbb544d8dffcf6e",
+      "categorie": "auto",
+      "recommandations": [
+        [
+          "cae8c962ad47ff05a508e6fec4146e1a",
+          "co_achat",
+          "auto"
+        ],
+        [
+          "401717fdb76bea40aad511f64ab03c92",
+          "co_achat",
+          "auto"
+        ],
+        [
+          "5a6849f9db912b68be72145d959d61d2",
+          "co_achat",
+          "auto"
+        ],
+        [
+          "629e019a6f298a83aeecc7877964f935",
+          "categorie",
+          "auto"
+        ],
+        [
+          "1613b819ab5dae53aead2dbb4ebdb378",
+          "categorie",
+          "auto"
+        ],
+        [
+          "a50acd33ba7a8da8e9db65094fa990a4",
+          "categorie",
+          "auto"
+        ],
+        [
+          "4fcb3d9a5f4871e8362dfedbdb02b064",
+          "categorie",
+          "auto"
+        ],
+        [
+          "3cb39171fd36c50097f2dedbbe0dfe6e",
+          "categorie",
+          "auto"
+        ],
+        [
+          "1dec4c88c685d5a07bf01dcb0f8bf9f8",
+          "categorie",
+          "auto"
+        ],
+        [
+          "f4f67ccaece962d013a4e1d7dc3a61f7",
+          "categorie",
+          "auto"
+        ]
+      ]
+    }
+  },
+  "etapes": [
+    {
+      "etape": "build",
+      "code": 0,
+      "secondes": 1.1
+    },
+    {
+      "etape": "minio",
+      "code": 0,
+      "secondes": 0.5
+    },
+    {
+      "etape": "comptes",
+      "code": 0,
+      "secondes": 2.5
+    },
+    {
+      "etape": "features",
+      "code": 0,
+      "secondes": 28.6
+    },
+    {
+      "etape": "job",
+      "code": 0,
+      "secondes": 51.1
+    },
+    {
+      "etape": "recalcul",
+      "code": 0,
+      "secondes": 36.4
+    }
+  ]
+}

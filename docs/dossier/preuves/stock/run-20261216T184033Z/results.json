@@ -1,0 +1,409 @@
+{
+  "lance_le": "20261216T184033Z",
+  "etat": "OK",
+  "produits_du_lancement": [
+    4232166,
+    4232167,
+    4232168,
+    4232169,
+    4232170
+  ],
+  "controles": [
+    {
+      "controle": "à chaque étape, taux, produits et ruptures de l'API égaux au recalcul produit par produit",
+      "ok": true
+    },
+    {
+      "controle": "à chaque étape, les ruptures de mes produits sont celles du scénario (réservé = indisponible, tous entrepôts)",
+      "ok": true
+    },
+    {
+      "controle": "à chaque étape, low_stock (20 lignes au plus) et son total égaux au recalcul ligne par ligne, seuil 5",
+      "ok": true
+    },
+    {
+      "controle": "à chaque étape, mes lignes basses sont celles du scénario, ligne vide d'un entrepôt comprise",
+      "ok": true
+    },
+    {
+      "controle": "taux et liste suivent chaque mouvement de stock dès l'appel suivant, source ok",
+      "ok": true
+    },
+    {
+      "controle": "un autre jour : taux null, source autre_jour",
+      "ok": true
+    },
+    {
+      "controle": "Stock arrêté : 200 en moins de 3 s, taux null, source indisponible, commandes servies",
+      "ok": true
+    }
+  ],
+  "etapes": [
+    {
+      "etape": "avant",
+      "api": {
+        "products": 0,
+        "out_of_stock": 0,
+        "rate": null
+      },
+      "recalcul": {
+        "products": 0,
+        "out_of_stock": 0,
+        "rate": null
+      },
+      "statut": "ok",
+      "mes_produits_en_rupture": [],
+      "attendus": [],
+      "lignes_basses_api": 0,
+      "lignes_basses_recalcul": 0,
+      "low_stock_exact": true,
+      "mes_lignes_basses": [],
+      "lignes_basses_attendues": [],
+      "duree_ms": 53.8,
+      "ok": true
+    },
+    {
+      "etape": "stock créé",
+      "api": {
+        "products": 5,
+        "out_of_stock": 1,
+        "rate": 20.0
+      },
+      "recalcul": {
+        "products": 5,
+        "out_of_stock": 1,
+        "rate": 20.0
+      },
+      "statut": "ok",
+      "mes_produits_en_rupture": [
+        4
+      ],
+      "attendus": [
+        4
+      ],
+      "lignes_basses_api": 4,
+      "lignes_basses_recalcul": 4,
+      "low_stock_exact": true,
+      "mes_lignes_basses": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          4,
+          "a",
+          0
+        ],
+        [
+          3,
+          "a",
+          3
+        ],
+        [
+          2,
+          "a",
+          5
+        ]
+      ],
+      "lignes_basses_attendues": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          4,
+          "a",
+          0
+        ],
+        [
+          3,
+          "a",
+          3
+        ],
+        [
+          2,
+          "a",
+          5
+        ]
+      ],
+      "duree_ms": 30.4,
+      "ok": true
+    },
+    {
+      "etape": "produit 2 réservé en entier, produit 3 vendu",
+      "api": {
+        "products": 5,
+        "out_of_stock": 3,
+        "rate": 60.0
+      },
+      "recalcul": {
+        "products": 5,
+        "out_of_stock": 3,
+        "rate": 60.0
+      },
+      "statut": "ok",
+      "mes_produits_en_rupture": [
+        2,
+        3,
+        4
+      ],
+      "attendus": [
+        2,
+        3,
+        4
+      ],
+      "lignes_basses_api": 4,
+      "lignes_basses_recalcul": 4,
+      "low_stock_exact": true,
+      "mes_lignes_basses": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          2,
+          "a",
+          0
+        ],
+        [
+          3,
+          "a",
+          0
+        ],
+        [
+          4,
+          "a",
+          0
+        ]
+      ],
+      "lignes_basses_attendues": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          2,
+          "a",
+          0
+        ],
+        [
+          3,
+          "a",
+          0
+        ],
+        [
+          4,
+          "a",
+          0
+        ]
+      ],
+      "duree_ms": 47.1,
+      "ok": true
+    },
+    {
+      "etape": "réservation du produit 2 libérée",
+      "api": {
+        "products": 5,
+        "out_of_stock": 2,
+        "rate": 40.0
+      },
+      "recalcul": {
+        "products": 5,
+        "out_of_stock": 2,
+        "rate": 40.0
+      },
+      "statut": "ok",
+      "mes_produits_en_rupture": [
+        3,
+        4
+      ],
+      "attendus": [
+        3,
+        4
+      ],
+      "lignes_basses_api": 4,
+      "lignes_basses_recalcul": 4,
+      "low_stock_exact": true,
+      "mes_lignes_basses": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          3,
+          "a",
+          0
+        ],
+        [
+          4,
+          "a",
+          0
+        ],
+        [
+          2,
+          "a",
+          5
+        ]
+      ],
+      "lignes_basses_attendues": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          3,
+          "a",
+          0
+        ],
+        [
+          4,
+          "a",
+          0
+        ],
+        [
+          2,
+          "a",
+          5
+        ]
+      ],
+      "duree_ms": 38.3,
+      "ok": true
+    },
+    {
+      "etape": "produit 4 réapprovisionné",
+      "api": {
+        "products": 5,
+        "out_of_stock": 1,
+        "rate": 20.0
+      },
+      "recalcul": {
+        "products": 5,
+        "out_of_stock": 1,
+        "rate": 20.0
+      },
+      "statut": "ok",
+      "mes_produits_en_rupture": [
+        3
+      ],
+      "attendus": [
+        3
+      ],
+      "lignes_basses_api": 3,
+      "lignes_basses_recalcul": 3,
+      "low_stock_exact": true,
+      "mes_lignes_basses": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          3,
+          "a",
+          0
+        ],
+        [
+          2,
+          "a",
+          5
+        ]
+      ],
+      "lignes_basses_attendues": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          3,
+          "a",
+          0
+        ],
+        [
+          2,
+          "a",
+          5
+        ]
+      ],
+      "duree_ms": 31.8,
+      "ok": true
+    },
+    {
+      "etape": "après redémarrage d'Inventory",
+      "api": {
+        "products": 5,
+        "out_of_stock": 1,
+        "rate": 20.0
+      },
+      "recalcul": {
+        "products": 5,
+        "out_of_stock": 1,
+        "rate": 20.0
+      },
+      "statut": "ok",
+      "mes_produits_en_rupture": [
+        3
+      ],
+      "attendus": [
+        3
+      ],
+      "lignes_basses_api": 3,
+      "lignes_basses_recalcul": 3,
+      "low_stock_exact": true,
+      "mes_lignes_basses": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          3,
+          "a",
+          0
+        ],
+        [
+          2,
+          "a",
+          5
+        ]
+      ],
+      "lignes_basses_attendues": [
+        [
+          1,
+          "b",
+          0
+        ],
+        [
+          3,
+          "a",
+          0
+        ],
+        [
+          2,
+          "a",
+          5
+        ]
+      ],
+      "duree_ms": 30.7,
+      "ok": true
+    }
+  ],
+  "autre_jour": {
+    "taux": null,
+    "statut": "autre_jour"
+  },
+  "stock_arrete": {
+    "code": 200,
+    "taux": null,
+    "statut": "indisponible",
+    "commandes_toujours_servies": true,
+    "duree_ms": 2015.9
+  },
+  "retour_apres_redemarrage_s": 7.2
+}
