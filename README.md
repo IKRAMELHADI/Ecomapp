@@ -55,7 +55,7 @@ Environ 10 minutes. Ouvrir à l'avance l'application (une fenêtre `admin`, une 
 À savoir avant de commencer :
 
 - la gateway limite les connexions à 10 par minute depuis un même poste : attendre une minute après `parcours.py` avant de changer plusieurs fois de compte ;
-- relancer chaque service arrêté pendant la démo (`docker compose start …`) : une commande passée pendant l'arrêt de Paiement garde son stock réservé jusqu'à son expiration, 15 minutes plus tard ;
+- relancer chaque service arrêté pendant la démo (`docker compose start …`) et ne pas lancer `parcours.py` pendant l'arrêt de Paiement : une commande interrompue à ce moment garde son stock réservé tant qu'elle n'est pas reprise (« Reprendre le paiement » côté client) ;
 - ne pas lancer les preuves chronométrées de `data/validation/` pendant la démo : elles écrivent dans les mêmes topics et gonflent les KPI ;
 - si la console MinIO ne répond plus, `docker restart market-minio`.
 
