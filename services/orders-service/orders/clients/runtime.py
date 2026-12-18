@@ -14,10 +14,10 @@ class Runtime:
                     "user": settings.user, "password": settings.password, "autocommit": True,
                     "connect_timeout": 3, "options": "-c statement_timeout=3000 -c lock_timeout=3000",
                     "row_factory": dict_row})
-        self.inventory = InventoryClient(settings.inventory_url)
-        self.payments = PaymentsClient(settings.payments_url)
-        self.catalog = CatalogClient(settings.catalog_url)
-        self.auth = AuthClient(settings.auth_url)
+        self.inventory = InventoryClient(settings.inventory_url, "inventory")
+        self.payments = PaymentsClient(settings.payments_url, "payments")
+        self.catalog = CatalogClient(settings.catalog_url, "catalog")
+        self.auth = AuthClient(settings.auth_url, "auth")
 
     def close(self):
         self.pool.close()

@@ -189,8 +189,8 @@ def temporary_platform():
 def clean(platform):
     close_runtime()
     runtime=get_runtime()
-    runtime.inventory.breaker=CircuitBreaker()
-    runtime.payments.breaker=CircuitBreaker()
+    runtime.inventory.breaker=CircuitBreaker(name="inventory")
+    runtime.payments.breaker=CircuitBreaker(name="payments")
     with platform["connect"]() as connection:
         connection.execute("""
             TRUNCATE orders.outbox,inventory.outbox,payments.outbox,orders.checkout_requests,orders.order_items,orders.orders,orders.customers,

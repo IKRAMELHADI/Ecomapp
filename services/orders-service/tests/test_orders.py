@@ -258,8 +258,15 @@ def test_payments_stopped_and_restarted_resumes_same_order(client,inspect,platfo
     assert counts(inspect)==(1,1,1,1) and stock(inspect)==(18,0)
 
 
-def test_inventory_stopped_circuit_opens_and_recovers(client,inspect,platform):
+def circuit_metric(client,dependency):
+    line=f'aquasave_circuit_breaker_open{{dependency="{dependency}"}}'
+    return next(float(row.split()[-1]) for row in client.get("/metrics").content.decode().splitlines()
+                if row.startswith(line))
+
+
+def test_inventory_stopped_circuit_opens_and_recovers(client,inspect,platform,caplog):
     runtime=get_runtime()
+    assert circuit_metric(client,"inventory")==0
     platform["stop"]("inventory")
     try:
         for _ in range(3):
@@ -267,12 +274,16 @@ def test_inventory_stopped_circuit_opens_and_recovers(client,inspect,platform):
         assert runtime.inventory.breaker.failures==3
         assert order(client).status_code==503
         assert counts(inspect)==(1,1,0,0)
+        assert circuit_metric(client,"inventory")==1 and circuit_metric(client,"payments")==0
+        assert "circuit ouvert vers inventory" in caplog.text
     finally:
         platform["start"]("inventory")
     # Advance only the breaker clock; avoid a wall-clock sleep in the test.
     runtime.inventory.breaker.clock=lambda:runtime.inventory.breaker.open_until+1
     assert order(client).json()["status"]=="paid"
     assert runtime.inventory.breaker.failures==0 and stock(inspect)==(18,0)
+    assert circuit_metric(client,"inventory")==0
+    assert "circuit referme vers inventory" in caplog.text
 
 
 def test_circuit_half_open_allows_one_probe():

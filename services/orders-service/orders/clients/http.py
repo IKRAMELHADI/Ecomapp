@@ -1,4 +1,5 @@
 """Bounded calls with safe retries and one circuit breaker per dependency."""
+import logging
 import threading
 from aquasave_runtime import bearer
 import time
@@ -6,12 +7,18 @@ import httpx2 as httpx
 
 from orders.services.errors import DependencyUnavailable
 
+log = logging.getLogger("orders.circuit")
+
 
 class CircuitBreaker:
-    def __init__(self, threshold=3, cooldown=5, clock=time.monotonic):
-        self.threshold, self.cooldown, self.clock = threshold, cooldown, clock
+    def __init__(self, threshold=3, cooldown=5, clock=time.monotonic, name="dependance"):
+        self.threshold, self.cooldown, self.clock, self.name = threshold, cooldown, clock, name
         self.failures, self.open_until, self.probing = 0, 0, False
         self.lock = threading.Lock()
+
+    @property
+    def open(self):
+        return self.failures >= self.threshold
 
     def run(self, operation):
         with self.lock:
@@ -27,19 +34,23 @@ class CircuitBreaker:
                 self.probing = False
                 if self.failures >= self.threshold:
                     self.open_until = self.clock() + self.cooldown
+                    log.warning("circuit ouvert vers %s pour %s s apres %d echecs", self.name, self.cooldown,
+                                self.failures)
             raise
         else:
             with self.lock:
+                if self.open:
+                    log.warning("circuit referme vers %s", self.name)
                 self.failures, self.open_until, self.probing = 0, 0, False
             return result
 
 
 class HttpClient:
-    def __init__(self, base_url):
+    def __init__(self, base_url, name="dependance"):
         self.client = httpx.Client(base_url=base_url.rstrip("/"), follow_redirects=False,
                                   timeout=httpx.Timeout(3, connect=1, pool=1),
                                   limits=httpx.Limits(max_connections=5))
-        self.breaker = CircuitBreaker()
+        self.breaker = CircuitBreaker(name=name)
         self.bulkhead = threading.BoundedSemaphore(5)
 
     def post(self, path, body=None, key=None, correlation_id=None):

@@ -1,10 +1,15 @@
 import time
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_GET
+from prometheus_client import Gauge
 from orders.clients.runtime import get_runtime
 from aquasave_runtime import Telemetry, authorize
 
 telemetry = Telemetry("orders")
+# Lue au scrape : reste à 1 tant qu'aucun appel n'a réussi depuis l'ouverture (demi-ouvert compris).
+circuit = Gauge("aquasave_circuit_breaker_open", "Circuit ouvert vers une dependance", ["dependency"],
+                registry=telemetry.registry)
+DEPENDENCIES = ("inventory", "payments", "catalog", "auth")
 
 
 @require_GET
@@ -12,8 +17,11 @@ def probe(request):
     if request.path == "/health":
         return JsonResponse({"status": "ok"})
     metrics = request.path == "/metrics"
-    ok = telemetry.probe(get_runtime().pool, metrics)
+    runtime = get_runtime()
+    ok = telemetry.probe(runtime.pool, metrics)
     if metrics:
+        for name in DEPENDENCIES:
+            circuit.labels(name).set(int(getattr(runtime, name).breaker.open))
         return HttpResponse(telemetry.render(), content_type="text/plain; version=0.0.4; charset=utf-8")
     return JsonResponse({"ready": ok}, status=200 if ok else 503)
 
