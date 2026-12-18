@@ -282,6 +282,67 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 7,
+      "title": "Circuit breaker de Commandes",
+      "description": "État du circuit vers chaque dépendance appelée par Commandes ; reste ouvert tant qu'aucun appel n'a réussi.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "aquasave-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by(dependency)(aquasave_circuit_breaker_open{job=\"orders\"})",
+          "legendFormat": "{{dependency}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "aquasave-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Fermé",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "Ouvert",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
     }
   ]
 }
